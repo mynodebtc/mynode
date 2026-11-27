@@ -165,9 +165,9 @@
 {% endif %}
 
 {% if show_reboot_required_notice %}
-<div class="main_page_warning_block">
+<div class="main_page_info_block">
     <p style="text-align: center;"><b>Reboot to Finish Updates</b></p>
-    <p style="text-align: center;">Operating system updates were installed that take effect after a reboot. Reboot your device from the <a href="/settings#device">Settings</a> page when convenient.</p>
+    <p style="text-align: center;">Routine operating system updates were installed and take effect after a reboot. Your node is working normally. Reboot your device from the <a href="/settings#device">Settings</a> page when convenient.</p>
     <p style="text-align: center;">
         <a href="/clear-reboot-required-notice" class="ui-button ui-widget ui-corner-all settings_button_small">OK</a>
     </p>
@@ -175,11 +175,13 @@
 {% endif %}
 
 {% if show_kernel_update_notice %}
-<div class="main_page_warning_block">
-    <p style="text-align: center;"><b>Linux Kernel Update Available</b></p>
-    <p style="text-align: center;">A newer Linux kernel is available for your device. Upgrade OS packages on the <a href="/settings#os_packages">Settings</a> page, then reboot your device.</p>
+<div class="main_page_info_block">
+    <p style="text-align: center;"><b>Operating System Update Available</b></p>
+    <p style="text-align: center;">A routine Linux update{% if kernel_update_version %} ({{kernel_update_version}}){% endif %} is ready to install. Your node is working normally.
+        Install it when convenient. Your device reboots to finish.</p>
     <p style="text-align: center;">
-        <a href="/clear-kernel-update-notice" class="ui-button ui-widget ui-corner-all settings_button_small">OK</a>
+        <button class="home_upgrade_os_packages ui-button ui-widget ui-corner-all settings_button_small" style="margin: 5px;">Update</button>
+        <a href="/clear-kernel-update-notice" style="margin: 5px;" class="ui-button ui-widget ui-corner-all settings_button_small">Not Now</a>
     </p>
 </div>
 {% endif %}

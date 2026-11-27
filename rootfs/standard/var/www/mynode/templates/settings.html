@@ -25,14 +25,7 @@
                     confirmOsReleaseUpgrade({{ os_release_upgrade.next_version|tojson }}, {{ os_release_upgrade.next_codename|tojson }});
                 });
                 $("#upgrade_os_packages").on("click", function() {
-                    var okFunction = function() {
-                        window.location.href="/settings/upgrade-os-packages"
-                    }
-                    openConfirmDialog("confirm-dialog",
-                                      "Upgrade OS Packages",
-                                      "This will install available updates for the operating system packages and reboot your device. It does not upgrade MyNode itself.\n\n" +
-                                      "Would you still like to upgrade the OS packages?",
-                                      okFunction)
+                    confirmOsPackagesUpgrade();
                 });
                 $("#enable_auto_upgrade").on("click", function() {
                     var okFunction = function() {

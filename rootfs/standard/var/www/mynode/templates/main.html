@@ -12,6 +12,9 @@
                 confirmOsReleaseUpgrade({{ os_release_upgrade.next_version|tojson }}, {{ os_release_upgrade.next_codename|tojson }});
             });
             {% endif %}
+            $(document).on("click", ".home_upgrade_os_packages", function() {
+                confirmOsPackagesUpgrade();
+            });
             // While the dock is vertical its tooltips open to the right, so they
             // do not cover the icon below. The narrow-width fallback is a row
             // again, where the default placement below the icon is correct.

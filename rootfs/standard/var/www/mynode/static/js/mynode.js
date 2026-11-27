@@ -60,6 +60,18 @@ function confirmOsReleaseUpgrade(nextVersion, nextCodename) {
                       okFunction)
 }
 
+// Confirm, then install available OS package updates (Settings and the home page)
+function confirmOsPackagesUpgrade() {
+    var okFunction = function() {
+        window.location.href="/settings/upgrade-os-packages"
+    }
+    openConfirmDialog("confirm-dialog",
+                      "Upgrade OS Packages",
+                      "This will install available updates for the operating system packages and reboot your device. It does not upgrade MyNode itself.\n\n" +
+                      "Would you still like to upgrade the OS packages?",
+                      okFunction)
+}
+
 // Ask for the admin password, then POST it with the given fields to action
 function openPasswordDialog(title, message, action, fields={}, onSubmit=null) {
     var form = $("<form>", {method: "POST", action: action});

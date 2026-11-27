@@ -867,6 +867,7 @@ def index():
             "kernel_cve_mitigated_device": is_kernel_cve_mitigated_device(),
             "show_reboot_required_notice": show_reboot_required_notice(),
             "show_kernel_update_notice": show_kernel_update_notice(),
+            "kernel_update_version": get_kernel_update_version_string(),
             "node_version_warning": get_node_version_warning(),
             "node_version": get_node_version(),
             "notifications": get_active_notifications(),

@@ -1075,34 +1075,74 @@ def update_kernel_update_cache():
         return
 
     update_version = None
+    update_from_security = False
     try:
         output = to_string(subprocess.check_output(["apt-cache", "policy"] + KERNEL_PACKAGES,
                                                    stderr=subprocess.DEVNULL, timeout=60))
     except Exception as e:
         log_message("Unable to check for kernel updates: {}".format(str(e)))
         return
+    # For each package, apt-cache policy prints:
+    #   linux-image-amd64:
+    #     Installed: 6.1.192-2
+    #     Candidate: 6.1.192-3
+    #     Version table:
+    #        6.1.192-3 500
+    #           500 http://security.debian.org/debian-security bookworm-security/main amd64 Packages
+    #    *** 6.1.192-2 100
+    #           100 /var/lib/dpkg/status
     installed = None
+    pending = None
+    in_pending_version = False
     for line in output.splitlines():
-        line = line.strip()
-        if line.startswith("Installed:"):
-            installed = line.split(":", 1)[1].strip()
-        elif line.startswith("Candidate:"):
-            candidate = line.split(":", 1)[1].strip()
+        text = line.strip()
+        version_line = re.match(r"^ (?:\*\*\*| {3}) (\S+) -?\d+$", line)
+        source_line = re.match(r"^ {8}-?\d+ \S+ (\S+)", line)
+        if not line.startswith(" ") and line.endswith(":"):
+            installed = None
+            pending = None
+            in_pending_version = False
+        elif text.startswith("Installed:"):
+            installed = text.split(":", 1)[1].strip()
+        elif text.startswith("Candidate:"):
+            candidate = text.split(":", 1)[1].strip()
             if installed not in [None, "(none)"] and candidate not in ["(none)", installed]:
                 update_version = candidate
-            installed = None
+                update_from_security = False
+                pending = candidate
+        elif version_line:
+            in_pending_version = pending is not None and version_line.group(1) == pending
+        elif source_line and in_pending_version:
+            if source_line.group(1).split("/")[0].endswith("-security"):
+                update_from_security = True
 
     cached_data["kernel_update_key"] = key
     cached_data["kernel_update_version"] = update_version
+    cached_data["kernel_update_from_security"] = update_from_security
 
 # Returns the version of a newer kernel package that can be installed, or None
 def get_kernel_update_version():
     return cached_data.get("kernel_update_version")
 
+# The kernel update version without its epoch or build suffix (1:6.12.47-1+rpt1~bookworm -> 6.12.47-1)
+def get_kernel_update_version_string():
+    update_version = get_kernel_update_version()
+    if update_version is None:
+        return None
+    return re.split(r"[+~]", update_version.split(":", 1)[-1])[0]
+
+def is_unattended_upgrades_enabled():
+    # Buster's repos are archived, so mynode_unattended_upgrades.sh leaves them off there
+    return get_debian_codename() != "buster" and not settings_file_exists("unattended_upgrades_disabled")
+
 # Dismissing the notice hides it until a different kernel version is available
 def show_kernel_update_notice():
     update_version = get_kernel_update_version()
     if update_version is None:
+        return False
+    # Automatic security updates install kernels from the Debian security archive on their own,
+    # and the reboot notice follows
+    if cached_data.get("kernel_update_from_security") and is_unattended_upgrades_enabled():
         return False
     if os.path.isfile("/run/mynode/hide_kernel_update_notice"):
         return to_string(get_file_contents("/run/mynode/hide_kernel_update_notice")) != update_version
