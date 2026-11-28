@@ -58,10 +58,23 @@ if [ $DRIVE_MOUNTED = 1 ] && has_cert $HDD_DIR; then
     fi
 fi
 
+# Files made by earlier versions keep the modes they were made with. Give them the modes new
+# files get at the end of this script.
+set_file_modes() {
+    if has_cert $1; then
+        chmod 600 $1/$domain.key $1/$domain.pem
+        chmod 644 $1/$domain.crt
+    fi
+}
+
 if has_cert $OUTPUT_DIR; then
     # Verify files are stored on HDD
     if [ $DRIVE_MOUNTED = 1 ] && ! has_cert $HDD_DIR; then
         cp -f $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
+    fi
+    set_file_modes $OUTPUT_DIR
+    if [ $DRIVE_MOUNTED = 1 ]; then
+        set_file_modes $HDD_DIR
     fi
     exit 0
 fi
