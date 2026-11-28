@@ -241,6 +241,22 @@ DELIM
     done
 }
 
+# Earlier versions named the files myNode.local. Nothing reads those any more.
+remove_old_names() {
+    local dirs=$OUTPUT_DIR
+    if [ $DRIVE_MOUNTED = 1 ]; then
+        dirs="$dirs $HDD_DIR"
+    fi
+    local dir
+    for dir in $dirs; do
+        rm -f $dir/myNode.local.crt $dir/myNode.local.key $dir/myNode.local.pem
+    done
+}
+
+has_leaf_files() {
+    [ -f $1/$domain.crt ] && [ -f $1/$domain.key ] && [ -f $1/$domain.pem ]
+}
+
 CA_AVAILABLE=0
 if [ $DRIVE_MOUNTED = 1 ]; then
     if ! ca_is_current; then
@@ -250,8 +266,8 @@ if [ $DRIVE_MOUNTED = 1 ]; then
 
     # Use the copy on the drive when the OS drive has none, or has one that no longer passes, such
     # as the temporary certificate made before the drive was mounted
-    if ! leaf_is_current && [ -f $HDD_DIR/$domain.pem ]; then
-        cp -f $HDD_DIR/* $OUTPUT_DIR/
+    if ! leaf_is_current && has_leaf_files $HDD_DIR; then
+        cp -f $HDD_DIR/$domain.crt $HDD_DIR/$domain.key $HDD_DIR/$domain.pem $OUTPUT_DIR/
     fi
 else
     # Without the drive there is no CA, so the only job is letting nginx start. Keep any certificate
@@ -265,12 +281,14 @@ fi
 
 if leaf_is_current; then
     # Verify files are stored on HDD
-    if [ $DRIVE_MOUNTED = 1 ] && [ ! -f $HDD_DIR/$domain.pem ]; then
-        cp -f $OUTPUT_DIR/* $HDD_DIR/
+    if [ $DRIVE_MOUNTED = 1 ] && ! has_leaf_files $HDD_DIR; then
+        cp -f $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
     fi
+    remove_old_names
     echo "Certificate is current."
     exit 0
 fi
 
 echo "Creating certificate"
 issue_leaf
+remove_old_names
