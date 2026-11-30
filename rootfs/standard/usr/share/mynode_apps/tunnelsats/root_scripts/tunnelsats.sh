@@ -10,7 +10,7 @@ set -e  # Exit on error
 # GLOBAL VARIABLES
 # ---------------------------------------------------------------------------
 
-VERSION="3.2"
+VERSION="3.5.1"
 # Version of the machine-readable CLI contract (--json documents, exit codes, error codes).
 # Bumped only for incompatible changes; platforms such as RaspiBlitz pin it.
 TS_CONTRACT=1
@@ -21,10 +21,7 @@ PLATFORM=""
 LN_IMPL=""
 node_user=""
 restarted_systemd_service=""
-stopped_docker_containers=""
 stopped_wireguard_interface=""
-# Lightning daemon container selected by setup_docker_network to own the tunnel IP (may be stopped)
-tunnel_target_container=""
 WG_CONFIG_BACKUP=""
 
 # Command line state (set by ts_parse_cli)
@@ -51,7 +48,7 @@ TS_USAGE_ERROR=""
 TS_OPTS_GIVEN=()
 TS_ARGV=()
 # Identifiers accepted by --platform and --impl (the values used internally for PLATFORM and LN_IMPL)
-TS_PLATFORMS="raspiblitz umbrel mynode baremetal"
+TS_PLATFORMS="raspiblitz mynode baremetal"
 TS_IMPLS="lnd cln lit"
 # Values accepted by --network
 TS_NETWORKS="mainnet testnet signet"
@@ -77,15 +74,6 @@ LNCLI_BIN="${LNCLI_BIN:-}"
 RUNUSER_BIN="${RUNUSER_BIN:-runuser}"
 TS_FS_ROOT="${TS_FS_ROOT:-}"
 
-# Shared Lightning daemon container resolvers (used by the installer and the generated network monitor)
-LND_CONTAINER_REGEX='(^|[[:space:]]|[-_])(lightning[-_])?lnd([-._]lnd)?([-._][0-9]+)?$'
-CLN_CONTAINER_REGEX='(core-lightning.*lightningd|lightning.*cln|lightningd|(^|[[:space:]])(core-lightning|clightning)([-._][0-9]+)?$)'
-LN_CONTAINER_EXCLUDE_REGEX='[-_](app|web|ui)([-_]|$)'
-TUNNEL_CONTAINER_IP="10.9.9.9"
-# Prints "attached <static-ip> <live-ip>" when attached to docker-tunnelsats, empty otherwise.
-# Static IPAM config is included because stopped containers report an empty live IPAddress.
-TUNNEL_NET_INSPECT_FMT='{{with index .NetworkSettings.Networks "docker-tunnelsats"}}attached {{if .IPAMConfig}}{{.IPAMConfig.IPv4Address}}{{end}} {{.IPAddress}}{{end}}'
-
 # ---------------------------------------------------------------------------
 # COLOR & FORMATTING FUNCTIONS
 # ---------------------------------------------------------------------------
@@ -106,15 +94,53 @@ print_line() {
     echo ""
 }
 
+# Prints the sha256 of the running script file; fails if it cannot be computed.
+ts_script_sha256() {
+    local file="$TS_SCRIPT_PATH" out=""
+    if [[ ! -f "$file" ]] || [[ ! -r "$file" ]]; then
+        return 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        out=$(sha256sum -b "$file" 2>/dev/null) || return 1
+    elif command -v shasum >/dev/null 2>&1; then
+        out=$(shasum -a 256 "$file" 2>/dev/null) || return 1
+    else
+        return 1
+    fi
+    out="${out%% *}"
+    if [[ ! "$out" =~ ^[0-9a-f]{64}$ ]]; then
+        return 1
+    fi
+    echo "$out"
+}
+
+# Prints the 8-character short sha256 prefix of the running script file, or nothing if unavailable.
+ts_script_short_sha() {
+    local sha=""
+    if sha=$(ts_script_sha256); then
+        echo "${sha:0:8}"
+        return 0
+    fi
+    return 1
+}
+
 print_header() {
     local subtitle="$1"
-    local title="Tunnel⚡Sats Setup Tool v${VERSION}"
-    local width=42
+    local short_sha=""
+    short_sha=$(ts_script_short_sha) || short_sha=""
+    local title="Tunnel⚡Sats Setup Tool v${VERSION}${short_sha:+ (${short_sha})}"
+    local width=46
     
     # Calculate visible length (⚡ counts as 2 columns but 1 character)
     local title_len=${#title}
     if [[ "$title" == *"⚡"* ]]; then
         title_len=$((title_len + 1))
+    fi
+    if (( title_len + 4 > width )); then
+        width=$((title_len + 4))
+    fi
+    if (( ${#subtitle} + 4 > width )); then
+        width=$((${#subtitle} + 4))
     fi
     
     local title_padding=$(( (width - title_len) / 2 ))
@@ -456,80 +482,46 @@ print_node_config_instructions() {
     local context="${3:-install}"  # 'install' or 'status'
     
     if [[ "$LN_IMPL" == "lnd" ]]; then
-        if [[ "$PLATFORM" == "umbrel" ]]; then
-             echo -e "Edit: ${BOLD}${BLUE}~/umbrel/app-data/lightning/data/lnd/lnd.conf${NC}"
-             if [[ "$context" == "install" ]]; then
-                 echo -e "${YELLOW}Note: If 'tor.streamisolation' or 'tor.skip-proxy...' are already enabled in UI,${NC}"
-                 echo -e "${YELLOW}      do NOT duplicate them.${NC}"
-             fi
-             echo ""
-             echo "#########################################"
-             echo -e "${BOLD}${BLUE}[Application Options]${NC}"
-             echo -e "${YELLOW}externalhosts=${vpn_dns}:${vpn_port}${NC}"
-             echo ""
-             echo -e "${BOLD}${BLUE}[Tor]${NC}"
-             echo -e "${YELLOW}tor.streamisolation=false${NC}"
-             echo -e "${YELLOW}tor.skip-proxy-for-clearnet-targets=true${NC}"
-             echo "#########################################"
-        else
-             local lnd_user="${node_user:-bitcoin}"
-             local lnd_path="/home/$lnd_user/.lnd/lnd.conf"
-             
-             # Forensic path guessing for Bare Metal
-             [[ ! -f "$lnd_path" ]] && [[ -f "/home/bitcoin/.lnd/lnd.conf" ]] && lnd_path="/home/bitcoin/.lnd/lnd.conf"
-             [[ ! -f "$lnd_path" ]] && [[ -f "/home/lnd/.lnd/lnd.conf" ]] && lnd_path="/home/lnd/.lnd/lnd.conf"
-             [[ ! -f "$lnd_path" ]] && [[ -f "/data/lnd/lnd.conf" ]] && lnd_path="/data/lnd/lnd.conf"
-             [[ ! -f "$lnd_path" ]] && [[ -f "/mnt/hdd/lnd/lnd.conf" ]] && lnd_path="/mnt/hdd/lnd/lnd.conf"
-             [[ "$PLATFORM" == "mynode" ]] && lnd_path="/mnt/hdd/mynode/settings/lnd_extra_config.conf"
-             # The managed raspiblitz install knows the file the unit reads (TS_NODE_CONF_FILE)
-             [[ -n "${TS_NODE_CONF_FILE:-}" ]] && lnd_path="$TS_NODE_CONF_FILE"
-             
-             echo -e "Edit: ${BOLD}${BLUE}sudo nano $lnd_path${NC}"
-             if [[ "$PLATFORM" == "mynode" ]]; then
-                 echo -e "${YELLOW}Note: MyNode regenerates /mnt/hdd/mynode/lnd/lnd.conf on restart from${NC}"
-                 echo -e "${YELLOW}      /mnt/hdd/mynode/settings/lnd_extra_config.conf (also editable in the${NC}"
-                 echo -e "${YELLOW}      MyNode Web GUI under LND -> Config -> Additional LND Config).${NC}"
-             fi
-             if [[ "$context" == "install" ]]; then
-                 echo -e "${YELLOW}Note: Place settings in their respective sections. Do NOT duplicate categories.${NC}"
-             fi
-             echo ""
-             echo "#########################################"
-             echo -e "${BOLD}${BLUE}[Application Options]${NC}"
-             echo -e "${YELLOW}listen=0.0.0.0:9735${NC}"
-             echo -e "${YELLOW}externalhosts=${vpn_dns}:${vpn_port}${NC}"
-             echo ""
-             echo -e "${BOLD}${BLUE}[Tor]${NC}"
-             echo -e "${YELLOW}tor.streamisolation=false${NC}"
-             echo -e "${YELLOW}tor.skip-proxy-for-clearnet-targets=true${NC}"
-             echo "#########################################"
-        fi
+         local lnd_user="${node_user:-bitcoin}"
+         local lnd_path="/home/$lnd_user/.lnd/lnd.conf"
+         
+         # Forensic path guessing for Bare Metal
+         [[ ! -f "$lnd_path" ]] && [[ -f "/home/bitcoin/.lnd/lnd.conf" ]] && lnd_path="/home/bitcoin/.lnd/lnd.conf"
+         [[ ! -f "$lnd_path" ]] && [[ -f "/home/lnd/.lnd/lnd.conf" ]] && lnd_path="/home/lnd/.lnd/lnd.conf"
+         [[ ! -f "$lnd_path" ]] && [[ -f "/data/lnd/lnd.conf" ]] && lnd_path="/data/lnd/lnd.conf"
+         [[ ! -f "$lnd_path" ]] && [[ -f "/mnt/hdd/lnd/lnd.conf" ]] && lnd_path="/mnt/hdd/lnd/lnd.conf"
+         [[ "$PLATFORM" == "mynode" ]] && lnd_path="/mnt/hdd/mynode/settings/lnd_extra_config.conf"
+         # The managed raspiblitz install knows the file the unit reads (TS_NODE_CONF_FILE)
+         [[ -n "${TS_NODE_CONF_FILE:-}" ]] && lnd_path="$TS_NODE_CONF_FILE"
+         
+         echo -e "Edit: ${BOLD}${BLUE}sudo nano $lnd_path${NC}"
+         if [[ "$PLATFORM" == "mynode" ]]; then
+             echo -e "${YELLOW}Note: MyNode regenerates /mnt/hdd/mynode/lnd/lnd.conf on restart from${NC}"
+             echo -e "${YELLOW}      /mnt/hdd/mynode/settings/lnd_extra_config.conf (also editable in the${NC}"
+             echo -e "${YELLOW}      MyNode Web GUI under LND -> Config -> Additional LND Config).${NC}"
+         fi
+         if [[ "$context" == "install" ]]; then
+             echo -e "${YELLOW}Note: Place settings in their respective sections. Do NOT duplicate categories.${NC}"
+         fi
+         echo ""
+         echo "#########################################"
+         echo -e "${BOLD}${BLUE}[Application Options]${NC}"
+         echo -e "${YELLOW}listen=0.0.0.0:9735${NC}"
+         echo -e "${YELLOW}externalhosts=${vpn_dns}:${vpn_port}${NC}"
+         echo ""
+         echo -e "${BOLD}${BLUE}[Tor]${NC}"
+         echo -e "${YELLOW}tor.streamisolation=false${NC}"
+         echo -e "${YELLOW}tor.skip-proxy-for-clearnet-targets=true${NC}"
+         echo "#########################################"
         
     elif [[ "$LN_IMPL" == "cln" ]]; then
-        if [[ "$PLATFORM" == "umbrel" ]]; then
-             echo -e "1. Edit: ${BOLD}${BLUE}sudo nano ~/umbrel/app-data/core-lightning/data/lightningd/bitcoin/config${NC}"
-             echo "#########################################"
-             echo -e "${YELLOW}bind-addr=0.0.0.0:9735${NC}"
-             echo -e "${YELLOW}announce-addr=${vpn_dns}:${vpn_port}${NC}"
-             echo -e "${YELLOW}always-use-proxy=false${NC}"
-             echo "#########################################"
-             echo ""
-             echo "2. Edit: nano ~/umbrel/app-data/core-lightning/exports.sh"
-             echo "#########################################"
-             echo -e "${BOLD}export APP_CORE_LIGHTNING_DAEMON_PORT=\"9735\"${NC}"
-             echo "#########################################"
-             echo ""
-             echo "3. Edit: ~/umbrel/app-data/core-lightning/docker-compose.yml"
-             echo "   Comment out '--bind-addr' if present."
-        else
-             echo -e "Edit: ${BOLD}${BLUE}${TS_NODE_CONF_FILE:-config}${NC}"
-             echo ""
-             echo "#########################################"
-             echo -e "${YELLOW}bind-addr=0.0.0.0:9735${NC}"
-             echo -e "${YELLOW}announce-addr=${vpn_dns}:${vpn_port}${NC}"
-             echo -e "${YELLOW}always-use-proxy=false${NC}"
-             echo "#########################################"
-        fi
+         echo -e "Edit: ${BOLD}${BLUE}${TS_NODE_CONF_FILE:-config}${NC}"
+         echo ""
+         echo "#########################################"
+         echo -e "${YELLOW}bind-addr=0.0.0.0:9735${NC}"
+         echo -e "${YELLOW}announce-addr=${vpn_dns}:${vpn_port}${NC}"
+         echo -e "${YELLOW}always-use-proxy=false${NC}"
+         echo "#########################################"
         
     elif [[ "$LN_IMPL" == "lit" ]]; then
          local lit_path="$HOME/.lit/lit.conf"
@@ -970,8 +962,9 @@ Commands:
 
 Options (accepted before or after the command):
   --config <file>           WireGuard config to use (install, adopt, status, restart)
-  --platform <id>           raspiblitz, umbrel, mynode or baremetal
-                            (install, adopt, uninstall, status, restart)
+  --platform <id>           raspiblitz, mynode or baremetal
+                            (install, adopt, uninstall, status, restart;
+                            Umbrel uses the native TunnelSats Umbrel App)
   --impl <id>               lnd, cln or lit (install, adopt, uninstall, status, restart)
   --yes                     Answer yes to confirmation prompts
   --remove-packages         uninstall: also remove nftables and wireguard-tools
@@ -1040,6 +1033,7 @@ EOF
 }
 
 cmd_pre_check() {
+    reject_umbrel_platform
     print_header "Compatibility Check"
     
     echo "Checking system requirements..."
@@ -1098,7 +1092,7 @@ cmd_pre_check() {
     fi
     echo ""
     
-    # Check for systemd services or docker
+    # Check for systemd services
     print_step 3 3 "Looking for Lightning implementation..."
     if [[ -f /etc/systemd/system/lnd.service ]]; then
         print_success "Found lnd.service"
@@ -1107,17 +1101,7 @@ cmd_pre_check() {
         print_success "Found lightningd.service"
         ((rating+=1))
     else
-        print_info "Checking for Docker containers..."
-        local dockerProcess=$(docker ps --format 'table {{.Image}} {{.Names}} {{.Ports}}' 2>/dev/null | grep -E "0.0.0.0:9735|0.0.0.0:9736" | awk '{print $2}' || echo "")
-        if [[ ${dockerProcess} == *lnd* ]]; then
-            print_success "Found LND container"
-            ((rating+=1))
-        elif [[ ${dockerProcess} == *clightning* ]] || [[ ${dockerProcess} == *core-lightning* ]]; then
-            print_success "Found CLN container"
-            ((rating+=1))
-        else
-            print_error "No suitable Lightning implementation found"
-        fi
+        print_error "No suitable Lightning implementation found"
     fi
     echo ""
     
@@ -1144,61 +1128,66 @@ cmd_pre_check() {
 
 # Helper functions for install command
 
-check_umbrel_version() {
-    local version_file="${UMBREL_VERSION_FILE:-/opt/umbreld/package.json}"
-    if [[ -f "$version_file" ]]; then
-        local version
-        if command -v jq &>/dev/null; then
-            version=$(jq -r '.version // empty' "$version_file" 2>/dev/null || true)
-        else
-            version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$version_file" 2>/dev/null | head -n 1 || true)
-        fi
-        if [[ -z "$version" ]]; then
-            echo "Warning: could not determine Umbrel OS version from $version_file" >&2
-            return 0
-        fi
-        if [[ -n "$version" ]]; then
-            local major
-            local minor
-            major=$(echo "$version" | cut -d. -f1 | sed 's/^[^0-9]*//; s/[^0-9].*$//')
-            minor=$(echo "$version" | cut -d. -f2 | sed 's/^[^0-9]*//; s/[^0-9].*$//')
-            
-            major=${major:-0}
-            minor=${minor:-0}
-            
-            if (( 10#$major > 1 || (10#$major == 1 && 10#$minor >= 6) )); then
-                echo "" >&2
-                print_error "TunnelSats CLI setup is discontinued for Umbrel OS versions 1.6 and above."
-                echo -e "Please install TunnelSats natively through the Umbrel Community App Store:" >&2
-                echo -e "  ${BLUE}URL: https://github.com/Tunnelsats/ts-umbrel-app${NC}" >&2
-                echo -e "  ${YELLOW}(Umbrel > App Store > Settings > Add App Store)${NC}" >&2
-                echo -e "More details: https://github.com/Tunnelsats/tunnelsats/discussions/193" >&2
-                echo "" >&2
-                exit 1
-            fi
-        fi
-    fi
-}
-
 # Platform markers in detection order: "<platform> <d|f> <path>" (directory or file).
 TS_PLATFORM_MARKERS=(
     "raspiblitz d /home/admin/config.scripts"
+    "umbrel f /opt/umbreld/package.json"
     "umbrel d /home/umbrel/umbrel"
     "umbrel d /umbrel"
     "umbrel f /usr/bin/umbrel"
     "mynode d /usr/share/mynode"
 )
 
+# Succeeds if any Umbrel marker in TS_PLATFORM_MARKERS exists under optional root $1,
+# independent of ts_guess_platform ordering (so mixed markers still fail closed).
+ts_has_umbrel_marker() {
+    local root="${1:-}" marker platform rest kind path check_path
+    for marker in "${TS_PLATFORM_MARKERS[@]}"; do
+        platform="${marker%% *}"
+        [[ "$platform" != "umbrel" ]] && continue
+        rest="${marker#* }"
+        kind="${rest%% *}"
+        path="${rest#* }"
+        check_path="${root}${path}"
+        if [[ "$path" == "/opt/umbreld/package.json" ]] && [[ -z "$root" ]] && [[ -n "${UMBREL_VERSION_FILE:-}" ]]; then
+            check_path="$UMBREL_VERSION_FILE"
+        fi
+        if { [[ "$kind" == "d" ]] && [[ -d "$check_path" ]]; } || { [[ "$kind" == "f" ]] && [[ -f "$check_path" ]]; }; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+TS_UMBREL_UNSUPPORTED_MSG="Umbrel is not supported by tunnelsats.sh (detected: umbrel); install the native TunnelSats Umbrel app via the Official Umbrel App Store (https://apps.umbrel.com/app/tunnelsats) or Community App Store (https://github.com/Tunnelsats/ts-umbrel-app); see https://tunnelsats.com/guide?os=umbrel"
+
+reject_umbrel_platform() {
+    if [[ "${PLATFORM:-}" == "umbrel" ]] || [[ "${TS_OPT_PLATFORM:-}" == "umbrel" ]] || \
+       ts_has_umbrel_marker "${TS_FS_ROOT:-}"; then
+        echo "" >&2
+        print_error "Umbrel is not supported by tunnelsats.sh. Please install the native TunnelSats app:"
+        echo -e "  - Official Umbrel App Store (umbrelOS 1.0+, Secure Mode): ${BLUE}https://apps.umbrel.com/app/tunnelsats${NC}" >&2
+        echo -e "  - Community App Store (umbrelOS 1.0+, Automatic Mode): ${BLUE}https://github.com/Tunnelsats/ts-umbrel-app${NC}" >&2
+        echo -e "  - Setup Guide: ${BLUE}https://tunnelsats.com/guide?os=umbrel${NC}" >&2
+        echo "" >&2
+        exit 1
+    fi
+}
+
 # Prints the platform suggested by the first matching marker (nothing if none matches).
 # $1 = optional filesystem root prefix (detect passes TS_FS_ROOT).
 ts_guess_platform() {
-    local root="${1:-}" marker platform rest kind path
+    local root="${1:-}" marker platform rest kind path check_path
     for marker in "${TS_PLATFORM_MARKERS[@]}"; do
         platform="${marker%% *}"
         rest="${marker#* }"
         kind="${rest%% *}"
         path="${rest#* }"
-        if { [[ "$kind" == "d" ]] && [[ -d "${root}${path}" ]]; } || { [[ "$kind" == "f" ]] && [[ -f "${root}${path}" ]]; }; then
+        check_path="${root}${path}"
+        if [[ "$path" == "/opt/umbreld/package.json" ]] && [[ -z "$root" ]] && [[ -n "${UMBREL_VERSION_FILE:-}" ]]; then
+            check_path="$UMBREL_VERSION_FILE"
+        fi
+        if { [[ "$kind" == "d" ]] && [[ -d "$check_path" ]]; } || { [[ "$kind" == "f" ]] && [[ -f "$check_path" ]]; }; then
             echo "$platform"
             return 0
         fi
@@ -1207,8 +1196,9 @@ ts_guess_platform() {
 }
 
 detect_platform() {
+    reject_umbrel_platform
     local guess=""
-    guess=$(ts_guess_platform)
+    guess=$(ts_guess_platform "${TS_FS_ROOT:-}")
 
     # --platform answers both questions below without interaction
     if [[ -n "$TS_OPT_PLATFORM" ]]; then
@@ -1227,122 +1217,22 @@ detect_platform() {
         fi
     fi
 
-    ts_require_interaction "--platform <id>" "Select [1-4]: "
+    ts_require_interaction "--platform <id>" "Select [1-3]: "
     echo "What Lightning node package are you running?" >&2
     echo "  1) RaspiBlitz" >&2
-    echo "  2) Umbrel" >&2
-    echo "  3) myNode" >&2
-    echo "  4) RaspiBolt / Bare Metal" >&2
+    echo "  2) myNode" >&2
+    echo "  3) RaspiBolt / Bare Metal" >&2
     echo "" >&2
-    ts_ask answer "--platform <id>" "Select [1-4]: "
+    ts_ask answer "--platform <id>" "Select [1-3]: "
     
     case $answer in
         1) PLATFORM="raspiblitz" ;;
-        2) 
-            PLATFORM="umbrel"
-            ;;
-        3) PLATFORM="mynode" ;;
-        4) PLATFORM="baremetal" ;;
+        2) PLATFORM="mynode" ;;
+        3) PLATFORM="baremetal" ;;
         *) print_error "Invalid selection"; exit 1 ;;
     esac
     return 0
 }
-
-get_lightning_docker_containers() {
-    # Returns container IDs matching the lightning daemon for $LN_IMPL
-    # $1 (optional): extra flags for docker ps (e.g. "-a" to list stopped containers as well)
-    local extra_flags="${1:-}"
-    if ! command -v docker >/dev/null 2>&1; then
-        return 0
-    fi
-    local regex
-    if [[ "$LN_IMPL" == "cln" ]]; then
-        regex="$CLN_CONTAINER_REGEX"
-    elif [[ "$LN_IMPL" == "lnd" ]]; then
-        regex="$LND_CONTAINER_REGEX"
-    else
-        # If LN_IMPL is not set, match either implementation
-        regex="${LND_CONTAINER_REGEX}|${CLN_CONTAINER_REGEX}"
-    fi
-    docker ps $extra_flags --format "{{.ID}} {{.Names}}" 2>/dev/null | \
-        grep -Ei "$regex" | \
-        grep -Eiv "$LN_CONTAINER_EXCLUDE_REGEX" | \
-        awk '{print $1}'
-}
-
-# Selects exactly one Lightning daemon container to own the static tunnel IP (10.9.9.9).
-# Preference: the daemon stopped for this restart > running daemons > newest stopped daemon.
-# Fails (return 1) if multiple candidates would compete for the same static IP.
-select_tunnel_target_container() {
-    local candidates=""
-    if [[ -n "$stopped_docker_containers" ]]; then
-        candidates="$stopped_docker_containers"
-    else
-        candidates=$(get_lightning_docker_containers)
-    fi
-    if [[ -z "$candidates" ]]; then
-        # No daemon running: keep the stopped container that already owns the tunnel IP (sticky owner),
-        # otherwise fall back to the newest one (docker ps -a lists newest first).
-        local c
-        for c in $(get_lightning_docker_containers "-a"); do
-            if [[ " $(docker inspect -f "$TUNNEL_NET_INSPECT_FMT" "$c" 2>/dev/null || true) " == *" ${TUNNEL_CONTAINER_IP} "* ]]; then
-                candidates="$c"
-                break
-            fi
-        done
-        [[ -z "$candidates" ]] && candidates=$(get_lightning_docker_containers "-a" | head -n 1)
-    fi
-    local count
-    count=$(printf '%s\n' $candidates | grep -c . || true)
-    if [[ "$count" -gt 1 ]]; then
-        print_error "Multiple running ${LN_IMPL} daemon containers found ($(echo $candidates)). Only one can own the tunnel IP ${TUNNEL_CONTAINER_IP}."
-        return 1
-    fi
-    echo "$candidates"
-}
-
-# Ensures exactly the given container holds 10.9.9.9 on docker-tunnelsats.
-# Reattaches it if attached with another address and releases the static IP from stale (stopped) containers.
-attach_container_to_tunnel_network() {
-    local cid="$1"
-    local state
-    state=$(docker inspect -f "$TUNNEL_NET_INSPECT_FMT" "$cid" 2>/dev/null || true)
-    if [[ " $state " == *" ${TUNNEL_CONTAINER_IP} "* ]]; then
-        return 0
-    fi
-
-    if [[ -n "$state" ]]; then
-        print_info "Container ($cid) is attached to docker-tunnelsats with a different address; reattaching with ${TUNNEL_CONTAINER_IP}..."
-        if ! docker network disconnect -f docker-tunnelsats "$cid" >/dev/null 2>&1; then
-            print_error "Failed to detach container ($cid) from docker-tunnelsats"
-            return 1
-        fi
-    fi
-
-    local other other_state
-    for other in $(get_lightning_docker_containers "-a"); do
-        [[ "$other" == "$cid" ]] && continue
-        other_state=$(docker inspect -f "$TUNNEL_NET_INSPECT_FMT" "$other" 2>/dev/null || true)
-        [[ " $other_state " == *" ${TUNNEL_CONTAINER_IP} "* ]] || continue
-        if [[ "$(docker inspect -f '{{.State.Running}}' "$other" 2>/dev/null)" == "true" ]]; then
-            print_error "Running container ($other) already holds ${TUNNEL_CONTAINER_IP} on docker-tunnelsats. Refusing to evict it."
-            return 1
-        fi
-        print_info "Releasing ${TUNNEL_CONTAINER_IP} from stale stopped container ($other)..."
-        if ! docker network disconnect -f docker-tunnelsats "$other" >/dev/null 2>&1; then
-            print_error "Failed to detach stale container ($other) from docker-tunnelsats"
-            return 1
-        fi
-    done
-
-    print_info "Connecting container ($cid) to docker-tunnelsats network (${TUNNEL_CONTAINER_IP})..."
-    if ! docker network connect --ip "$TUNNEL_CONTAINER_IP" docker-tunnelsats "$cid" >/dev/null 2>&1; then
-        print_error "Failed to connect container ($cid) to docker-tunnelsats network"
-        return 1
-    fi
-    return 0
-}
-
 
 # Succeeds if LIT runs in integrated mode (it manages its own LND).
 # $1 = optional filesystem root prefix (detect passes TS_FS_ROOT).
@@ -1373,19 +1263,7 @@ ts_guess_ln_impl_systemd() {
 
 detect_ln_implementation() {
     local guess=""
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        local lnd_containers
-        lnd_containers=$(LN_IMPL=lnd get_lightning_docker_containers)
-        local cln_containers
-        cln_containers=$(LN_IMPL=cln get_lightning_docker_containers)
-        if [[ -n "$lnd_containers" ]]; then
-            guess="lnd"
-        elif [[ -n "$cln_containers" ]]; then
-            guess="cln"
-        fi
-    else
-        guess=$(ts_guess_ln_impl_systemd)
-    fi
+    guess=$(ts_guess_ln_impl_systemd "${TS_FS_ROOT:-}")
 
     if [[ -n "$guess" ]]; then
         if [[ -n "$TS_OPT_IMPL" ]]; then
@@ -1400,21 +1278,19 @@ detect_ln_implementation() {
         fi
         if [[ "$use_guess" =~ ^[Yy]$ ]] || [[ -z "$use_guess" ]]; then
             LN_IMPL="$guess"
-            # Detect node user for non-Docker
-            if [[ "$PLATFORM" != "umbrel" ]]; then
-                local s_file=""
-                [[ "$LN_IMPL" == "lnd" ]] && s_file="/etc/systemd/system/lnd.service"
-                [[ "$LN_IMPL" == "cln" ]] && s_file="/etc/systemd/system/lightningd.service"
-                if [[ "$LN_IMPL" == "lit" ]]; then
-                    s_file="/etc/systemd/system/litd.service"
-                    [[ ! -f "$s_file" ]] && s_file="/etc/systemd/system/lit.service"
-                fi
-                if [[ -f "$s_file" ]]; then
-                    node_user=$(grep "^User=" "$s_file" | cut -d'=' -f2 | xargs)
-                fi
-                [[ -z "$node_user" ]] && [[ "$PLATFORM" == "raspiblitz" ]] && node_user="bitcoin"
-                [[ -z "$node_user" ]] && node_user=$(whoami)
+            # Detect node user for systemd service
+            local s_file=""
+            [[ "$LN_IMPL" == "lnd" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lnd.service"
+            [[ "$LN_IMPL" == "cln" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lightningd.service"
+            if [[ "$LN_IMPL" == "lit" ]]; then
+                s_file="${TS_FS_ROOT:-}/etc/systemd/system/litd.service"
+                [[ ! -f "$s_file" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lit.service"
             fi
+            if [[ -f "$s_file" ]]; then
+                node_user=$(grep "^User=" "$s_file" | cut -d'=' -f2 | xargs)
+            fi
+            [[ -z "$node_user" ]] && [[ "$PLATFORM" == "raspiblitz" ]] && node_user="bitcoin"
+            [[ -z "$node_user" ]] && node_user=$(whoami)
             return 0
         fi
     fi
@@ -1464,7 +1340,7 @@ detect_ln_implementation() {
                 LN_IMPL="lit"
                 
                 # Verify Integrated Mode or warn
-                if ! ts_lit_integrated_mode; then
+                if ! ts_lit_integrated_mode "${TS_FS_ROOT:-}"; then
                     print_warning "LIT Integrated mode not detected in config."
                     ts_confirm lit_confirm "Are you sure LIT is managing its own LND? [y/N]: "
                     if [[ ! "$lit_confirm" =~ ^[Yy]$ ]]; then
@@ -1472,8 +1348,8 @@ detect_ln_implementation() {
                         exit 0
                     fi
                 fi
-                local s_file="/etc/systemd/system/litd.service"
-                [[ ! -f "$s_file" ]] && s_file="/etc/systemd/system/lit.service"
+                local s_file="${TS_FS_ROOT:-}/etc/systemd/system/litd.service"
+                [[ ! -f "$s_file" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lit.service"
                 node_user=$(grep "^User=" "$s_file" 2>/dev/null | cut -d'=' -f2 | xargs)
                 [[ -z "$node_user" ]] && node_user="bitcoin"
             else
@@ -1510,16 +1386,14 @@ install_dependencies() {
         print_success "nftables already installed"
     fi
     
-    # Install cgroup-tools (non-Docker only)
-    if [[ "$PLATFORM" != "umbrel" ]]; then
-        if ! command -v cgcreate &>/dev/null; then
-            print_info "Installing cgroup-tools..."
-            apt-get install -y cgroup-tools > /dev/null 2>&1 && \
-                print_success "cgroup-tools installed" || \
-                { print_error "Failed to install cgroup-tools"; exit 1; }
-        else
-            print_success "cgroup-tools already installed"
-        fi
+    # Install cgroup-tools
+    if ! command -v cgcreate &>/dev/null; then
+        print_info "Installing cgroup-tools..."
+        apt-get install -y cgroup-tools > /dev/null 2>&1 && \
+            print_success "cgroup-tools installed" || \
+            { print_error "Failed to install cgroup-tools"; exit 1; }
+    else
+        print_success "cgroup-tools already installed"
     fi
     
     # Install resolvconf
@@ -1568,7 +1442,7 @@ sanitize_wireguard_config() {
     # Extract base config:
     # 1. Stop processing at any TunnelSats marker (#Tunnelsats-Setup)
     # 2. Drop any secondary [Interface] blocks that appear after [Peer]
-    # 3. Strip any PreUp, PostUp, PreDown, PostDown, FwMark, or Table directives (tolerant of indentation and casing)
+    # 3. Strip any PreUp, PostUp, PreDown, PostDown, FwMark, Table, SaveConfig, or ListenPort directives (tolerant of indentation and casing)
     local clean_content
     clean_content=$(awk '
         BEGIN { in_peer=0; found_marker=0; in_secondary=0 }
@@ -1690,10 +1564,49 @@ configure_wireguard() {
         fi
     fi
     
-    # Fetch all local networks and exclude them from kill switch
-    local localNetworks=$(ip route | grep -v default | awk '{print $1}' | grep -v "$WG_INTERFACE" | grep -v "10.9.0" | tr '\n' ',' | sed 's/,$//')
-    if [ -z "$localNetworks" ]; then
-        localNetworks="10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
+    # Build overlap-safe IPv4 LAN set elements: canonical local/Tailscale ranges plus validated
+    # IPv4/CIDR routes from table main (excluding default, /0, the tunnel interface, and 10.9.0.*)
+    local lan4_elements="10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16"
+    local extra_routes=""
+    extra_routes=$(ip route 2>/dev/null | awk -v wg="$WG_INTERFACE" '
+        BEGIN {
+            seen["10.0.0.0/8"] = 1
+            seen["100.64.0.0/10"] = 1
+            seen["127.0.0.0/8"] = 1
+            seen["169.254.0.0/16"] = 1
+            seen["172.16.0.0/12"] = 1
+            seen["192.168.0.0/16"] = 1
+        }
+        $1 == "default" { next }
+        {
+            for (i = 1; i <= NF; i++) {
+                if (wg != "" && $i == wg) next
+            }
+            cidr = $1
+            if (cidr ~ /^10\.9\.0(\.|\/|$)/) next
+            if (cidr !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/) next
+            n = split(cidr, parts, "/")
+            ip = parts[1]
+            if (ip == "0.0.0.0") next
+            if (n == 2) {
+                if (length(parts[2]) > 2 || parts[2] !~ /^[1-9][0-9]*$/) next
+                pfx = parts[2] + 0
+                if (pfx < 1 || pfx > 32) next
+            }
+            split(ip, o, ".")
+            ok = 1
+            for (i = 1; i <= 4; i++) {
+                if (length(o[i]) > 3 || o[i] !~ /^(0|[1-9][0-9]*)$/ || (o[i] + 0) > 255) { ok = 0; break }
+            }
+            if (!ok) next
+            if (!seen[cidr]++) {
+                out = (out == "" ? cidr : out ", " cidr)
+            }
+        }
+        END { print out }
+    ' || true)
+    if [[ -n "$extra_routes" ]]; then
+        lan4_elements="${lan4_elements}, ${extra_routes}"
     fi
     
     # Ownership-scoped table 51820 guard executed by the PostUp/PostDown hooks below
@@ -1704,98 +1617,49 @@ configure_wireguard() {
         exit 1
     fi
 
-    # Apply network rules based on platform
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        print_info "Applying Docker network rules..."
-        if [ "$ipv6_disabled" -eq 0 ]; then
-            touch "${WG_DIR:-/etc/wireguard}/.tunnelsats-ipv6-disabled" 2>/dev/null || true
+    # Apply network rules for non-Docker systemd platforms
+    print_info "Applying non-Docker network rules..."
+    
+    local killswitchNonDocker=""
+    local killswitchNonDocker6=""
+    local legacy_p2p_ports=""
+    local legacy_reply_failclosed=0
+    ts_legacy_collect_p2p_ports
+    legacy_p2p_ports="$TS_LEGACY_P2P_PORTS"
+    if [[ -n "$TS_LEGACY_P2P_UNVERIFIED" ]]; then
+        legacy_reply_failclosed=1
+        print_warning "Could not verify all Lightning P2P listeners (${TS_LEGACY_P2P_UNVERIFIED}); disabling generic symmetric reply marking (fail-closed)."
+    fi
+    local legacy_rpc_ports="" rp
+    for rp in 8080 10009 10080; do
+        if [[ ", ${legacy_p2p_ports}, " != *", ${rp}, "* ]]; then
+            legacy_rpc_ports="${legacy_rpc_ports:+${legacy_rpc_ports}, }${rp}"
         fi
-        
-        # Pre-resolve subnet to avoid command failure in PostUp
-        # Pre-resolve subnet and bridge_id to avoid command failure in PostUp
-        local dockersubnet=""
-        local bridge_id=""
-        local inspect_output
-
-        if inspect_output=$(docker network inspect "docker-tunnelsats" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}} {{.Id}}' 2>/dev/null); then
-            local bridge_id_full
-            read -r dockersubnet bridge_id_full <<< "$inspect_output"
-            bridge_id=${bridge_id_full:0:12}
-        fi
-
-        [[ -z "$dockersubnet" ]] && dockersubnet="10.9.9.0/25" # Fallback to standard
-
-        # Dynamically determine the bridge interface for the tunnelsats network
-        local bridge_name
-        [[ -z "$bridge_id" ]] && bridge_name="br-6c3d330ad9f5" || bridge_name="br-$bridge_id"
-        
-        local vpn_port=$(ts_config_vpn_port "$target_path")
-        [[ -z "$vpn_port" ]] && vpn_port=9735 # fallback (no valid port comment)
-
-        local inputDocker="
-
-#Tunnelsats-Setupv2-Docker
-
-[Interface]
-DNS = 8.8.8.8
-Table = off
-
-PreUp = sysctl -w net.ipv6.conf.all.disable_ipv6=1; sysctl -w net.ipv6.conf.default.disable_ipv6=1
-PreUp = $route_guard arm $dockersubnet
-PostUp = $route_guard check %i $dockersubnet
-PostUp = for n in 1 2 3 4 5 6 7 8 9 10; do ip rule del priority 21820 from all table main suppress_prefixlength 0 2>/dev/null || break; done
-PostUp = for n in 1 2 3 4 5 6 7 8 9 10; do ip rule del priority 21821 from $dockersubnet table 51820 2>/dev/null || break; done
-PostUp = $route_guard clean %i
-
-PostUp = ip route add blackhole default metric 3 table 51820
-PostUp = ip route add default dev %i metric 2 table 51820
-PostUp = ip rule add from all table main suppress_prefixlength 0 priority 21820
-PostUp = ip rule add from $dockersubnet table 51820 priority 21821
-PostUp = ip route add 10.9.0.0/24 dev %i proto kernel scope link; ping -c1 10.9.0.1
-
-PostUp = iptables -t nat -I PREROUTING -i %i -p tcp --dport $vpn_port -j DNAT --to-destination 10.9.9.9:9735
-PostUp = iptables -I FORWARD -i %i -o $bridge_name -j ACCEPT
-PostUp = iptables -I FORWARD -i $bridge_name -o %i -j ACCEPT
-PostUp = ip6tables -I FORWARD -i $bridge_name -j DROP 2>/dev/null || true
-PostUp = ip6tables -I FORWARD -o $bridge_name -j DROP 2>/dev/null || true
-
-PostUp = sysctl -w net.ipv4.conf.all.rp_filter=0
-PostUp = sysctl -w net.ipv6.conf.all.disable_ipv6=1
-PostUp = sysctl -w net.ipv6.conf.default.disable_ipv6=1
-PostUp = $route_guard release $dockersubnet
-
-PostDown = iptables -t nat -D PREROUTING -i %i -p tcp --dport $vpn_port -j DNAT --to-destination 10.9.9.9:9735
-PostDown = iptables -D FORWARD -i %i -o $bridge_name -j ACCEPT
-PostDown = iptables -D FORWARD -i $bridge_name -o %i -j ACCEPT
-PostDown = ip6tables -D FORWARD -i $bridge_name -j DROP 2>/dev/null || true
-PostDown = ip6tables -D FORWARD -o $bridge_name -j DROP 2>/dev/null || true
-
-PostDown = ip rule del priority 21820 from all table main suppress_prefixlength 0 2>/dev/null || true
-PostDown = ip rule del priority 21821 from $dockersubnet table 51820 2>/dev/null || true
-PostDown = $route_guard clean %i || true
-PostDown = sysctl -w net.ipv4.conf.all.rp_filter=1
-"
-        echo -e "$inputDocker" >> "$target_path"
-        
-    else
-        print_info "Applying non-Docker network rules..."
-        
-        local killswitchNonDocker=""
-        local killswitchNonDocker6=""
-        # Node uid for the guard's blackhole ip rule fallback (emergency block without nft)
-        local failclosed_host_uid
-        failclosed_host_uid=$(resolve_failclosed_host_uid)
-        if [[ "$failclosed_host_uid" =~ ^[1-9][0-9]{0,9}$ ]]; then
-            killswitchNonDocker6=" ; add rule inet %i out6 meta skuid ${failclosed_host_uid} ip6 daddr != { ::1/128, fc00::/7, fe80::/10 } counter drop"
-        fi
-        # Enable cgroup-aware killswitch for all non-Docker systemd platforms
-        if [[ "$PLATFORM" == "raspiblitz" || "$PLATFORM" == "baremetal" || "$PLATFORM" == "mynode" ]]; then
-            # Cgroup-aware killswitch: Only drop if user is node_user AND packet is in the tunnelsats cgroup (1118498)
-            # This allows other services (like bitcoind) sharing the same user to reach clearnet/tor normally
-            killswitchNonDocker="PostUp = nft \"insert rule ip %i nat skuid ${node_user} meta cgroup 1118498 fib daddr type != local ip daddr != { $localNetworks } meta oifname != %i counter drop\"\n"
-        fi
-        
-        local inputNonDocker="
+    done
+    local legacy_mangle_rpc_rule=""
+    if [[ "$legacy_reply_failclosed" -eq 0 ]] && [[ -n "$legacy_rpc_ports" ]]; then
+        legacy_mangle_rpc_rule=" ; add rule ip %i mangle ct state established,related ct direction reply tcp sport { ${legacy_rpc_ports} } return"
+    fi
+    local legacy_in_reply_rule=""
+    if [[ "$legacy_reply_failclosed" -eq 0 ]]; then
+        legacy_in_reply_rule=" ; add rule inet %i in iifname != lo iifname != %i ct state new tcp dport != { $legacy_p2p_ports } ct mark set ct mark and 0x00ffffff or 0x4000000"
+    fi
+    # Node uid for the guard's blackhole ip rule fallback (emergency block without nft)
+    local failclosed_host_uid
+    failclosed_host_uid=$(resolve_failclosed_host_uid)
+    local legacy_p2p_drop4=""
+    if [[ "$failclosed_host_uid" =~ ^[1-9][0-9]{0,9}$ ]]; then
+        killswitchNonDocker6=" ; add rule inet %i out6 meta skuid ${failclosed_host_uid} ip6 daddr != { ::1/128, fc00::/7, fe80::/10 } counter drop"
+        legacy_p2p_drop4=" ; add rule ip %i postroutingmangle meta skuid ${failclosed_host_uid} tcp sport { $legacy_p2p_ports } fib daddr type != local ip daddr != @lan4 meta oifname != %i counter drop"
+    fi
+    # Enable cgroup-aware killswitch for all non-Docker systemd platforms
+    if [[ "$PLATFORM" == "raspiblitz" || "$PLATFORM" == "baremetal" || "$PLATFORM" == "mynode" ]]; then
+        # Cgroup-aware killswitch: Only drop if user is node_user AND packet is in the tunnelsats cgroup (1118498)
+        # This allows other services (like bitcoind) sharing the same user to reach clearnet/tor normally
+        killswitchNonDocker="PostUp = nft \"insert rule ip %i nat skuid ${node_user} meta cgroup 1118498 fib daddr type != local ip daddr != @lan4 meta oifname != %i counter drop\"\n"
+    fi
+    
+    local inputNonDocker="
 
 #Tunnelsats-Setupv2-Non-Docker
 
@@ -1817,13 +1681,15 @@ PostUp = ip route add  10.9.0.0/24 dev %i  proto kernel scope link; ping -c1 10.
 PostUp = sysctl -w net.ipv4.conf.all.rp_filter=0
 
 PostUp = nft add table ip %i
-PostUp = nft add chain ip %i prerouting '{ type filter hook prerouting priority mangle -1; policy accept; }'; nft add rule ip %i prerouting meta mark set ct mark
-PostUp = nft add chain ip %i mangle '{ type route hook output priority mangle -1; policy accept; }'; nft add rule ip %i mangle tcp sport != { 8080, 10009 } meta mark and 0xff000000 != 0x2000000 meta cgroup 1118498 meta mark set 0x1000000
-PostUp = nft \"add chain ip %i nat { type nat hook postrouting priority srcnat -1; policy accept; } ; insert rule ip %i nat fib daddr type != local ip daddr != { $localNetworks } oifname != %i ct mark and 0xff000000 == 0x1000000 drop ; add rule ip %i nat oifname %i ct mark and 0xff000000 == 0x1000000 masquerade\"
-${killswitchNonDocker}PostUp = nft \"add chain ip %i postroutingmangle { type filter hook postrouting priority mangle -1; policy accept; } ; add rule ip %i postroutingmangle meta mark and 0xff000000 == 0x1000000 ct mark set meta mark and 0x00ffffff xor 0x1000000\"
+PostUp = nft \"add set ip %i lan4 { type ipv4_addr; flags interval; auto-merge; elements = { $lan4_elements }; }\"
+PostUp = nft add chain ip %i prerouting '{ type filter hook prerouting priority mangle -1; policy accept; }'; nft add rule ip %i prerouting ct mark and 0xff000000 == 0x1000000 meta mark set meta mark and 0x00ffffff or 0x1000000
+PostUp = nft \"add chain ip %i mangle { type route hook output priority mangle -1; policy accept; } ; add rule ip %i mangle ct state established,related ct direction reply ct mark and 0xff000000 == 0x4000000 return${legacy_mangle_rpc_rule} ; add rule ip %i mangle meta mark and 0xff000000 != 0x2000000 meta cgroup 1118498 meta mark set 0x1000000\"
+PostUp = nft \"add chain ip %i nat { type nat hook postrouting priority srcnat -1; policy accept; } ; insert rule ip %i nat fib daddr type != local ip daddr != @lan4 oifname != %i ct mark and 0xff000000 == 0x1000000 drop ; add rule ip %i nat oifname %i ct mark and 0xff000000 == 0x1000000 masquerade\"
+${killswitchNonDocker}PostUp = nft \"add chain ip %i postroutingmangle { type filter hook postrouting priority mangle -1; policy accept; }${legacy_p2p_drop4} ; add rule ip %i postroutingmangle meta mark and 0xff000000 == 0x1000000 ct mark set meta mark and 0x00ffffff xor 0x1000000\"
 PostUp = nft \"add chain ip %i input { type filter hook input priority filter -1; policy accept; } ; add rule ip %i input iifname %i ct state established,related counter accept ; add rule ip %i input iifname %i tcp dport != 9735 counter drop ; add rule ip %i input iifname %i udp dport != 9735 counter drop\"
 PostUp = nft add table inet %i
-PostUp = nft \"add chain inet %i out6 { type filter hook output priority filter - 1; policy accept; } ; add rule inet %i out6 meta cgroup 1118498 ip6 daddr != { ::1/128, fc00::/7, fe80::/10 } counter drop${killswitchNonDocker6}\"
+PostUp = nft \"add chain inet %i in { type filter hook input priority filter - 1; policy accept; }${legacy_in_reply_rule}\"
+PostUp = nft \"add chain inet %i out6 { type filter hook output priority filter - 1; policy accept; } ; add rule inet %i out6 ct state established,related ct direction reply ct mark and 0xff000000 == 0x4000000 return ; add rule inet %i out6 meta cgroup 1118498 ip6 daddr != { ::1/128, fc00::/7, fe80::/10 } counter drop${killswitchNonDocker6}\"
 PostUp = $route_guard release 10.9.9.0/25 $failclosed_host_uid
 
 
@@ -1834,8 +1700,7 @@ PostDown = ip rule del priority 21821 from all fwmark 0x1000000/0xff000000 table
 PostDown = $route_guard clean %i || true
 PostDown = sysctl -w net.ipv4.conf.all.rp_filter=1
 "
-        echo -e "$inputNonDocker" >> "$target_path"
-    fi
+    echo -e "$inputNonDocker" >> "$target_path"
     
     # Verify rules were applied
     if grep -q "Tunnelsats-Setupv2" "$target_path"; then
@@ -2321,24 +2186,15 @@ ts_release_failclosed() {
     ts_release_failclosed_rules
 }
 
-# Docker tunnel subnet for ts_arm_failclosed / ts_release_failclosed: inspects docker-tunnelsats
-# on Docker platforms and falls back to 10.9.9.0/25.
+# Default tunnel subnet for ts_arm_failclosed / ts_release_failclosed.
 resolve_failclosed_subnet() {
-    local subnet=""
-    if [[ "$PLATFORM" == "umbrel" ]] && command -v docker >/dev/null 2>&1; then
-        subnet=$(docker network inspect "docker-tunnelsats" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null | awk '{print $1}')
-    fi
-    echo "${subnet:-10.9.9.0/25}"
+    echo "10.9.9.0/25"
 }
 
-# Host uid argument for ts_arm_failclosed: "" on Docker platforms (no host daemon to cover),
-# the node user's uid on systemd platforms, or "unresolved" if it is unknown or root (the
-# fallback then reports that it cannot cover the host daemon instead of blocking root).
+# Host uid argument for ts_arm_failclosed: the node user's uid on systemd platforms, or
+# "unresolved" if it is unknown or root (the fallback then reports that it cannot cover the
+# host daemon instead of blocking root).
 resolve_failclosed_host_uid() {
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        echo ""
-        return 0
-    fi
     local uid=""
     [[ -n "$node_user" ]] && uid=$(id -u "$node_user" 2>/dev/null || true)
     if [[ "$uid" =~ ^[0-9]+$ ]] && [[ "$uid" != "0" ]]; then
@@ -2429,48 +2285,30 @@ GUARD
 stop_lightning_daemon_for_safe_restart() {
     # Identify and stop running Lightning daemon BEFORE any route/network mutation,
     # independently of WireGuard unit state (fail-closed leak prevention).
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        local running_cids
-        running_cids=$(get_lightning_docker_containers)
-        if [[ "$(printf '%s\n' $running_cids | grep -c . || true)" -gt 1 ]]; then
-            print_error "Multiple running ${LN_IMPL} daemon containers found ($(echo $running_cids)). Only one can own the tunnel IP ${TUNNEL_CONTAINER_IP}. Aborting before any changes."
+    local service_name="${LN_IMPL}"
+    [[ "$LN_IMPL" == "cln" ]] && service_name="lightningd"
+    if [[ "$LN_IMPL" == "lit" ]]; then
+        service_name="litd"
+        systemctl list-units --type=service 2>/dev/null | grep -q "lit.service" && service_name="lit"
+    fi
+
+    local target_service=""
+    if [[ -n "$service_name" ]] && systemctl is-active --quiet "${service_name}.service" 2>/dev/null; then
+        target_service="${service_name}.service"
+    elif systemctl is-active --quiet lnd.service 2>/dev/null; then
+        target_service="lnd.service"
+    elif systemctl is-active --quiet lightningd.service 2>/dev/null; then
+        target_service="lightningd.service"
+    fi
+
+    if [[ -n "$target_service" ]]; then
+        print_info "Stopping ${target_service} for leak-proof tunnel restart..."
+        if systemctl stop "${target_service}"; then
+            restarted_systemd_service="${target_service}"
+            print_success "${target_service} stopped (Leak-proof mode)"
+        else
+            print_error "Failed to stop ${target_service} safely. Aborting before network/route changes to prevent traffic leaks."
             exit 1
-        fi
-        if [[ -n "$running_cids" ]]; then
-            print_info "Stopping ${LN_IMPL} daemon container for leak-proof tunnel restart..."
-            if ! docker stop $running_cids >/dev/null 2>&1; then
-                print_error "Failed to safely stop ${LN_IMPL} container. Aborting before network/route changes to prevent traffic leaks."
-                exit 1
-            fi
-            stopped_docker_containers="$running_cids"
-            print_success "${LN_IMPL} daemon container stopped (Leak-proof mode)"
-        fi
-    else
-        local service_name="${LN_IMPL}"
-        [[ "$LN_IMPL" == "cln" ]] && service_name="lightningd"
-        if [[ "$LN_IMPL" == "lit" ]]; then
-            service_name="litd"
-            systemctl list-units --type=service 2>/dev/null | grep -q "lit.service" && service_name="lit"
-        fi
-
-        local target_service=""
-        if [[ -n "$service_name" ]] && systemctl is-active --quiet "${service_name}.service" 2>/dev/null; then
-            target_service="${service_name}.service"
-        elif systemctl is-active --quiet lnd.service 2>/dev/null; then
-            target_service="lnd.service"
-        elif systemctl is-active --quiet lightningd.service 2>/dev/null; then
-            target_service="lightningd.service"
-        fi
-
-        if [[ -n "$target_service" ]]; then
-            print_info "Stopping ${target_service} for leak-proof tunnel restart..."
-            if systemctl stop "${target_service}"; then
-                restarted_systemd_service="${target_service}"
-                print_success "${target_service} stopped (Leak-proof mode)"
-            else
-                print_error "Failed to stop ${target_service} safely. Aborting before network/route changes to prevent traffic leaks."
-                exit 1
-            fi
         fi
     fi
 
@@ -2484,147 +2322,6 @@ stop_lightning_daemon_for_safe_restart() {
         stopped_wireguard_interface="$WG_INTERFACE"
         print_success "WireGuard service stopped"
     fi
-}
-
-setup_docker_network() {
-    print_info "Setting up Docker tunnelsats network..."
-    
-    # Create Docker network
-    local dockersubnet="10.9.9.0/25"
-    if ! docker network ls 2>/dev/null | grep -q "docker-tunnelsats"; then
-        docker network create "docker-tunnelsats" --subnet $dockersubnet \
-            -o "com.docker.network.driver.mtu"="1420" &>/dev/null && \
-            print_success "Docker network created" || \
-            { print_error "Failed to create Docker network"; exit 1; }
-    else
-        print_info "Docker network already exists"
-    fi
-    
-    # Clean routing tables from prior failed starts, strictly scoped to TunnelSats ownership
-    check_and_cleanup_routing_table "$WG_INTERFACE"
-    
-    # Attach exactly one resolved lightning daemon to docker-tunnelsats with the static tunnel IP.
-    # Only one container can own 10.9.9.9; stale stopped leftovers must not compete for it.
-    local target_cid
-    if ! target_cid=$(select_tunnel_target_container); then
-        exit 1
-    fi
-    if [[ -z "$target_cid" ]]; then
-        print_error "No ${LN_IMPL} daemon container found to attach to docker-tunnelsats"
-        exit 1
-    fi
-    if ! attach_container_to_tunnel_network "$target_cid"; then
-        exit 1
-    fi
-    tunnel_target_container="$target_cid"
-
-    # Create Docker network monitor script with shared container resolver regex
-    local container_regex
-    if [[ "$LN_IMPL" == "cln" ]]; then
-        container_regex="$CLN_CONTAINER_REGEX"
-    else
-        container_regex="$LND_CONTAINER_REGEX"
-    fi
-
-    local wg_dir="${WG_DIR:-/etc/wireguard}"
-    local systemd_dir="${SYSTEMD_DIR:-/etc/systemd/system}"
-    mkdir -p "$wg_dir" "$systemd_dir" 2>/dev/null || true
-
-    local monitor_script=""
-    IFS= read -r -d '' monitor_script <<'EOF' || true
-#!/bin/sh
-# Generated by tunnelsats.sh - keeps exactly one Lightning daemon attached to docker-tunnelsats at __TUNNEL_IP__
-sysctl -w net.ipv6.conf.all.disable_ipv6=1 >/dev/null 2>&1 || true
-sysctl -w net.ipv6.conf.default.disable_ipv6=1 >/dev/null 2>&1 || true
-NET="docker-tunnelsats"
-TUNNEL_IP="__TUNNEL_IP__"
-if [ "$(docker network ls 2> /dev/null | grep -c "$NET")" -eq 0 ]; then
-  if ! docker network create "$NET" --subnet "10.9.9.0/25" -o "com.docker.network.driver.mtu"="1420" > /dev/null; then
-    exit 1
-  fi
-fi
-
-list_ln() {
-  docker ps $1 --format "{{.ID}} {{.Names}}" 2>/dev/null | grep -Ei '__CONTAINER_REGEX__' | grep -Eiv '__EXCLUDE_REGEX__' | awk '{print $1}'
-}
-tunnel_state() {
-  docker inspect -f '__INSPECT_FMT__' "$1" 2>/dev/null
-}
-
-running=$(list_ln "")
-if [ "$(printf '%s\n' $running | grep -c .)" -gt 1 ]; then
-  echo "Multiple running Lightning daemon containers; refusing to share $TUNNEL_IP" >&2
-  exit 1
-fi
-target="$running"
-if [ -z "$target" ]; then
-  # No daemon running (e.g. installer restart window): never move the tunnel IP away from its current owner
-  for c in $(list_ln "-a"); do
-    case " $(tunnel_state "$c") " in *" $TUNNEL_IP "*) exit 0 ;; esac
-  done
-  target=$(list_ln "-a" | head -n 1)
-fi
-[ -z "$target" ] && exit 0
-
-state=$(tunnel_state "$target")
-case " $state " in *" $TUNNEL_IP "*) exit 0 ;; esac
-if [ -n "$state" ]; then
-  docker network disconnect -f "$NET" "$target" > /dev/null 2>&1 || exit 1
-fi
-
-for other in $(list_ln "-a"); do
-  [ "$other" = "$target" ] && continue
-  case " $(tunnel_state "$other") " in
-    *" $TUNNEL_IP "*)
-      [ "$(docker inspect -f '{{.State.Running}}' "$other" 2>/dev/null)" = "true" ] && exit 1
-      docker network disconnect -f "$NET" "$other" > /dev/null 2>&1 || exit 1
-      ;;
-  esac
-done
-
-docker network connect --ip "$TUNNEL_IP" "$NET" "$target" > /dev/null 2>&1 || exit 1
-exit 0
-EOF
-    monitor_script="${monitor_script//__CONTAINER_REGEX__/"$container_regex"}"
-    monitor_script="${monitor_script//__EXCLUDE_REGEX__/"$LN_CONTAINER_EXCLUDE_REGEX"}"
-    monitor_script="${monitor_script//__INSPECT_FMT__/"$TUNNEL_NET_INSPECT_FMT"}"
-    monitor_script="${monitor_script//__TUNNEL_IP__/"$TUNNEL_CONTAINER_IP"}"
-    printf '%s' "$monitor_script" > "$wg_dir/tunnelsats-docker-network.sh"
-    
-    chmod +x "$wg_dir/tunnelsats-docker-network.sh"
-    bash "$wg_dir/tunnelsats-docker-network.sh" &>/dev/null
-    
-    # Create systemd service and timer
-    cat > "$systemd_dir/tunnelsats-docker-network.service" <<'EOF'
-[Unit]
-Description=Adding Lightning Container to the tunnel
-StartLimitInterval=200
-StartLimitBurst=5
-[Service]
-Type=oneshot
-ExecStart=/bin/bash /etc/wireguard/tunnelsats-docker-network.sh
-[Install]
-WantedBy=multi-user.target
-EOF
-    
-    cat > "$systemd_dir/tunnelsats-docker-network.timer" <<'EOF'
-[Unit]
-Description=5min timer for tunnelsats-docker-network.service
-[Timer]
-OnBootSec=60
-OnUnitActiveSec=60
-Persistent=true
-[Install]
-WantedBy=timers.target
-EOF
-    
-    systemctl daemon-reload
-    systemctl enable tunnelsats-docker-network.service &>/dev/null
-    systemctl start tunnelsats-docker-network.service &>/dev/null
-    systemctl enable tunnelsats-docker-network.timer &>/dev/null
-    systemctl start tunnelsats-docker-network.timer &>/dev/null
-    
-    print_success "Docker network configured"
 }
 
 setup_dns_resolver() {
@@ -2754,15 +2451,14 @@ configure_lightning() {
         fi
     fi
     
-    # For non-Docker setups, modify systemd service to use cgexec
-    if [[ "$PLATFORM" != "umbrel" ]]; then
-        setup_cgroups
+    # Modify systemd service to use cgexec
+    setup_cgroups
 
-        # 1. Create Drop-in Dependency
-        if [[ -n "$service_dir" ]]; then
-            if [[ ! -d "$service_dir" ]]; then mkdir -p "$service_dir"; fi
-            
-            cat > "${service_dir}/tunnelsats-cgroup.conf" << EOF
+    # 1. Create Drop-in Dependency
+    if [[ -n "$service_dir" ]]; then
+        if [[ ! -d "$service_dir" ]]; then mkdir -p "$service_dir"; fi
+        
+        cat > "${service_dir}/tunnelsats-cgroup.conf" << EOF
 #Don't edit this file its generated by tunnelsats scripts
 [Unit]
 Description=${LN_IMPL} service - powered by tunnelsats
@@ -2771,39 +2467,37 @@ After=tunnelsats-create-cgroup.service
 Wants=wg-quick@${WG_INTERFACE}.service
 After=wg-quick@${WG_INTERFACE}.service
 EOF
+    fi
+    
+    # 2. Modify ExecStart to use cgexec
+    if [[ -f "$service_file" ]]; then
+        if ! grep -q "cgexec" "$service_file"; then
+            sed -i 's|ExecStart=|ExecStart=/usr/bin/cgexec -g net_cls:splitted_processes |g' "$service_file"
+            print_success "${LN_IMPL} service updated to use cgroup"
+        else
+            print_info "${LN_IMPL} service already uses cgroup"
         fi
-        
-        # 2. Modify ExecStart to use cgexec
-        if [[ -f "$service_file" ]]; then
-            if ! grep -q "cgexec" "$service_file"; then
-                sed -i 's|ExecStart=|ExecStart=/usr/bin/cgexec -g net_cls:splitted_processes |g' "$service_file"
-                print_success "${LN_IMPL} service updated to use cgroup"
-            else
-                print_info "${LN_IMPL} service already uses cgroup"
-            fi
+    fi
+    
+    # 3. Handle RaspiBlitz API (blitzapi) dependency if present
+    if [[ -f /etc/systemd/system/blitzapi.service ]]; then
+        if [[ ! -d /etc/systemd/system/blitzapi.service.d ]]; then
+            mkdir -p /etc/systemd/system/blitzapi.service.d
         fi
-        
-        # 3. Handle RaspiBlitz API (blitzapi) dependency if present
-        if [[ -f /etc/systemd/system/blitzapi.service ]]; then
-            if [[ ! -d /etc/systemd/system/blitzapi.service.d ]]; then
-                mkdir -p /etc/systemd/system/blitzapi.service.d
-            fi
-            cat > /etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf << EOF
+        cat > /etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf << EOF
 #Don't edit this file its generated by tunnelsats scripts
 [Unit]
 Description=blitzapi needs the wg service before it can start successfully
 Requires=wg-quick@${WG_INTERFACE}.service
 After=wg-quick@${WG_INTERFACE}.service
 EOF
-             print_success "Added blitzapi dependency"
-        fi
-
-        systemctl daemon-reload
+         print_success "Added blitzapi dependency"
     fi
+
+    systemctl daemon-reload
     
-    # Create splitting processes script (non-Docker)
-    if [[ "$PLATFORM" != "umbrel" ]]; then
-        cat > /etc/wireguard/tunnelsats-splitting-processes.sh << 'EOF'
+    # Create splitting processes script
+    cat > /etc/wireguard/tunnelsats-splitting-processes.sh << 'EOF'
 #!/bin/sh
 # add Lightning pid(s) to cgroup
 pgrep -x lnd | xargs -I % sh -c 'echo % >> /sys/fs/cgroup/net_cls/splitted_processes/tasks' &> /dev/null
@@ -2816,10 +2510,10 @@ else
   echo "> ${count} Process(es) successfully excluded"
 fi
 EOF
-        chmod +x /etc/wireguard/tunnelsats-splitting-processes.sh
-        
-        # Create systemd service for splitting processes
-        cat > /etc/systemd/system/tunnelsats-splitting-processes.service << EOF
+    chmod +x /etc/wireguard/tunnelsats-splitting-processes.sh
+    
+    # Create systemd service for splitting processes
+    cat > /etc/systemd/system/tunnelsats-splitting-processes.service << EOF
 [Unit]
 Description=Adding Lightning Process to the tunnel
 [Service]
@@ -2828,9 +2522,9 @@ ExecStart=/bin/bash /etc/wireguard/tunnelsats-splitting-processes.sh
 [Install]
 WantedBy=multi-user.target
 EOF
-        
-        # Create timer
-        cat > /etc/systemd/system/tunnelsats-splitting-processes.timer << EOF
+    
+    # Create timer
+    cat > /etc/systemd/system/tunnelsats-splitting-processes.timer << EOF
 [Unit]
 Description=1min timer for tunnelsats-splitting-processes.service
 [Timer]
@@ -2840,16 +2534,14 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
-        
-        systemctl daemon-reload
-        systemctl enable tunnelsats-splitting-processes.service &>/dev/null
-        systemctl start tunnelsats-splitting-processes.service &>/dev/null
-        systemctl enable tunnelsats-splitting-processes.timer &>/dev/null
-        systemctl start tunnelsats-splitting-processes.timer &>/dev/null
-        
-        print_success "Splitting processes service configured"
-    fi
     
+    systemctl daemon-reload
+    systemctl enable tunnelsats-splitting-processes.service &>/dev/null
+    systemctl start tunnelsats-splitting-processes.service &>/dev/null
+    systemctl enable tunnelsats-splitting-processes.timer &>/dev/null
+    systemctl start tunnelsats-splitting-processes.timer &>/dev/null
+    
+    print_success "Splitting processes service configured"
     print_success "${LN_IMPL} configured for tunneling"
 }
 
@@ -2893,7 +2585,7 @@ enable_services() {
         echo "$out"
         
         # Arm the emergency fail-closed block (nft, or the blackhole ip rule fallback) so no
-        # clearnet leak is possible. Covers local host traffic and forwarded Docker traffic.
+        # clearnet leak is possible.
         if ! ts_arm_failclosed "$failclosed_subnet" "$failclosed_uid"; then
             print_error "Emergency fail-closed block could NOT be armed (nft and the blackhole ip rule fallback both failed): Lightning traffic is NOT blocked. Keep the Lightning daemon stopped until the tunnel is up."
         fi
@@ -2902,7 +2594,7 @@ enable_services() {
         echo ""
         print_info "Checking status..."
         systemctl status wg-quick@${WG_INTERFACE} --no-pager -l || true
-        if [[ -n "$restarted_systemd_service" ]] || [[ -n "$stopped_docker_containers" ]]; then
+        if [[ -n "$restarted_systemd_service" ]]; then
             echo ""
             print_warning "Lightning service was kept stopped to prevent clearnet IP leakage."
         fi
@@ -2918,15 +2610,7 @@ enable_services() {
 # Restarts the Lightning daemon that stop_lightning_daemon_for_safe_restart stopped.
 # Returns 1 on failure. Callers must only invoke this once a tunnel is verified active.
 restart_stopped_lightning_daemon() {
-    if [[ -n "$stopped_docker_containers" ]]; then
-        print_info "Restarting ${LN_IMPL} daemon container under tunnel..."
-        if docker start ${stopped_docker_containers} >/dev/null 2>&1; then
-            print_success "${LN_IMPL} daemon container restarted"
-        else
-            print_error "Failed to restart ${LN_IMPL} daemon container"
-            return 1
-        fi
-    elif [[ -n "$restarted_systemd_service" ]]; then
+    if [[ -n "$restarted_systemd_service" ]]; then
         print_info "Restarting ${restarted_systemd_service} under tunnel..."
         if systemctl start "${restarted_systemd_service}"; then
             print_success "${restarted_systemd_service} restarted"
@@ -2947,7 +2631,7 @@ rollback_failed_install() {
     trap - EXIT
     [[ "$rc" -eq 0 ]] && return 0
 
-    if [[ -z "$stopped_docker_containers" ]] && [[ -z "$restarted_systemd_service" ]]; then
+    if [[ -z "$restarted_systemd_service" ]]; then
         exit "$rc"
     fi
 
@@ -2989,10 +2673,6 @@ rollback_failed_install() {
         print_error "TunnelSats policy routing (table 51820) is not active. Lightning daemon kept stopped to prevent clearnet IP leakage."
         exit "$rc"
     fi
-    if [[ -n "$stopped_docker_containers" ]] && ! attach_container_to_tunnel_network "$stopped_docker_containers"; then
-        print_error "Lightning container could not be attached to docker-tunnelsats. Lightning daemon kept stopped to prevent clearnet IP leakage."
-        exit "$rc"
-    fi
     print_success "Previous tunnel (${restore_iface}) restored"
 
     if restart_stopped_lightning_daemon; then
@@ -3009,52 +2689,7 @@ verify_installation() {
         exit 1
     fi
 
-    # Verify the Lightning daemon container(s) on docker-tunnelsats:
-    # - containers the installer stopped and restarted must be running with live IP 10.9.9.9
-    # - the selected target that was already stopped before installation stays stopped and
-    #   only needs its static 10.9.9.9 attachment (it gets the tunnel IP when the user starts it)
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        if command -v docker >/dev/null 2>&1; then
-            local target="$tunnel_target_container"
-            if [[ -z "$target" ]]; then
-                if ! target=$(select_tunnel_target_container); then
-                    exit 1
-                fi
-            fi
-            local verify_cids
-            verify_cids=$(printf '%s\n' $stopped_docker_containers $target | awk 'NF && !seen[$0]++')
-            if [[ -z "$verify_cids" ]]; then
-                print_error "No Lightning daemon container found during verification"
-                exit 1
-            fi
-            local cid
-            for cid in $verify_cids; do
-                local restarted_by_installer=0
-                [[ " $(echo $stopped_docker_containers) " == *" ${cid} "* ]] && restarted_by_installer=1
-
-                if docker ps -q --no-trunc | grep -q "^${cid}"; then
-                    local container_ip
-                    container_ip=$(docker inspect -f '{{with index .NetworkSettings.Networks "docker-tunnelsats"}}{{.IPAddress}}{{end}}' "$cid" 2>/dev/null)
-                    if [[ "$container_ip" != "$TUNNEL_CONTAINER_IP" ]]; then
-                        print_error "Container (${cid}) is not attached to docker-tunnelsats with expected IP ${TUNNEL_CONTAINER_IP} (found: ${container_ip:-none})"
-                        exit 1
-                    fi
-                    print_success "Container (${cid}) verified running on docker-tunnelsats (${TUNNEL_CONTAINER_IP})"
-                elif [[ "$restarted_by_installer" -eq 1 ]]; then
-                    print_error "Restarted container (${cid}) is not running"
-                    exit 1
-                else
-                    local tunnel_state
-                    tunnel_state=$(docker inspect -f "$TUNNEL_NET_INSPECT_FMT" "$cid" 2>/dev/null || true)
-                    if [[ " $tunnel_state " != *" ${TUNNEL_CONTAINER_IP} "* ]]; then
-                        print_error "Stopped container (${cid}) is not attached to docker-tunnelsats with static IP ${TUNNEL_CONTAINER_IP}"
-                        exit 1
-                    fi
-                    print_success "Container (${cid}) attached to docker-tunnelsats (${TUNNEL_CONTAINER_IP}); it was stopped before installation and was left stopped"
-                fi
-            done
-        fi
-    elif [[ -n "$restarted_systemd_service" ]]; then
+    if [[ -n "$restarted_systemd_service" ]]; then
         if ! systemctl is-active --quiet "${restarted_systemd_service}"; then
             print_error "${restarted_systemd_service} is not running after restart"
             exit 1
@@ -3067,8 +2702,8 @@ verify_installation() {
         print_warning "WireGuard tunnel not detected (may be starting)"
     fi
 
-    # Pre-flight Listening Check (Non-Docker)
-    if [[ "$PLATFORM" != "umbrel" ]] && [[ -n "$LN_IMPL" ]]; then
+    # Pre-flight Listening Check
+    if [[ -n "$LN_IMPL" ]]; then
         local port=9735
         if ss -tulpn | grep -q "127.0.0.1:${port}"; then
             echo ""
@@ -3081,13 +2716,11 @@ verify_installation() {
 
 # Prints, after the standard uninstall, the command that takes the former VPN address out of LND's
 # node announcement: LND 0.20 and later announces the addresses it saved again at every start when its
-# config sets no externalip, and this uninstall does not start LND again. $1 = 1 on Docker (Umbrel),
-# $2 = the LND container (may be empty), then the TunnelSats configs; the address is the endpoint's
+# config sets no externalip, and this uninstall does not start LND again. The address is the endpoint's
 # IPv4 (looked up for at most TS_V_RESOLVE_TIMEOUT seconds, as in verify) with the forwarded port.
 ts_print_announce_command() {
-    local docker="$1" container="${2:-<lnd container>}" conf addr prefix="lncli"
+    local conf addr
     local -a addrs=()
-    shift 2
     for conf in "$@"; do
         ts_v_read_endpoint "$conf"
         if [[ -n "$TS_V_ENDPOINT_IP" ]] && valid_ipv4 "$TS_V_ENDPOINT_IP" && [[ -n "$TS_V_VPN_PORT" ]]; then
@@ -3097,21 +2730,19 @@ ts_print_announce_command() {
             fi
         fi
     done
-    if [[ "$docker" -eq 1 ]]; then
-        prefix="docker exec ${container} lncli"
-    fi
     echo "LND 0.20 and later keeps announcing the addresses it saved, the former VPN address too."
     echo "Once LND runs again, remove that address from its node announcement:"
     if [[ ${#addrs[@]} -eq 0 ]]; then
-        echo -e "  ${BOLD}${prefix} peers updatenodeannouncement --address_remove <ip>:<port>${NC}"
+        echo -e "  ${BOLD}lncli peers updatenodeannouncement --address_remove <ip>:<port>${NC}"
         echo "  (the address that lncli getinfo lists under uris)"
     fi
     for addr in "${addrs[@]}"; do
-        echo -e "  ${BOLD}${prefix} peers updatenodeannouncement --address_remove ${addr}${NC}"
+        echo -e "  ${BOLD}lncli peers updatenodeannouncement --address_remove ${addr}${NC}"
     done
 }
 
 cmd_uninstall() {
+    reject_umbrel_platform
     print_header "Uninstall Wizard"
     
     echo ""
@@ -3136,42 +2767,16 @@ cmd_uninstall() {
     done
     
     # 1. Detect Platform & Implementation for Cleanup
-    local umbrel_user=${SUDO_USER:-${USER}}
     detect_platform
     detect_ln_implementation
     local ln_impl="${LN_IMPL}"
-    local is_docker=0
     local home_dir=""
-    local lnd_container=""
-
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        is_docker=1
-        home_dir="/home/$umbrel_user"
-    fi
 
     # 2. Stop Services & Clean Dependencies
     print_step 1 6 "Stopping Lightning services..."
     
     if [[ "$ln_impl" == "lnd" ]]; then
-        if [[ $is_docker -eq 1 ]]; then
-             local filter_name="_lnd"
-             print_info "Stopping ${ln_impl} containers..."
-             local container_ids=$(docker ps --filter "name=${filter_name}" --format "{{.ID}}")
-             if [[ -n "$container_ids" ]]; then
-                 for id in ${container_ids}; do
-                     local c_name=$(docker inspect --format '{{.Name}}' "$id" | sed 's/^\///')
-                     lnd_container="${lnd_container:-$c_name}"
-                     print_info "Stopping $c_name ... (this may take a few seconds)"
-                     echo -n "" >&2
-                     docker stop "$id" &>/dev/null
-                     docker network disconnect docker-tunnelsats "$id" &>/dev/null || true
-                     print_success "Stopped $c_name"
-                     echo "" >&2
-                 done
-             else
-                 print_info "No lightning containers found"
-             fi
-        elif [[ -f "${TS_FS_ROOT}/etc/systemd/system/lnd.service" ]]; then
+        if [[ -f "${TS_FS_ROOT}/etc/systemd/system/lnd.service" ]]; then
              if systemctl is-active lnd.service &>/dev/null; then
                  systemctl stop lnd.service &>/dev/null && print_success "Stopped lnd.service"
              fi
@@ -3196,24 +2801,7 @@ cmd_uninstall() {
         systemctl start lnd-health.service &>/dev/null || true
 
     elif [[ "$ln_impl" == "cln" ]]; then
-        if [[ $is_docker -eq 1 ]]; then
-             local filter_name="core-lightning"
-             print_info "Stopping ${ln_impl} containers..."
-             local container_ids=$(docker ps --filter "name=${filter_name}" --format "{{.ID}}")
-             if [[ -n "$container_ids" ]]; then
-                 for id in ${container_ids}; do
-                     local c_name=$(docker inspect --format '{{.Name}}' "$id" | sed 's/^\///')
-                     print_info "Stopping $c_name ... (this may take a few seconds)"
-                     echo -n "" >&2
-                     docker stop "$id" &>/dev/null
-                     docker network disconnect docker-tunnelsats "$id" &>/dev/null || true
-                     print_success "Stopped $c_name"
-                     echo "" >&2
-                 done
-             else
-                 print_info "No lightning containers found"
-             fi
-        elif [[ -f "${TS_FS_ROOT}/etc/systemd/system/lightningd.service" ]]; then
+        if [[ -f "${TS_FS_ROOT}/etc/systemd/system/lightningd.service" ]]; then
              if systemctl is-active lightningd.service &>/dev/null; then
                  systemctl stop lightningd.service &>/dev/null && print_success "Stopped lightningd.service"
              fi
@@ -3268,8 +2856,6 @@ cmd_uninstall() {
             "${TS_FS_ROOT}/mnt/hdd/lnd/lnd.conf"
             "$home_dir/.lnd/lnd.conf"
             "${TS_FS_ROOT}/home/bitcoin/.lnd/lnd.conf"
-            "$home_dir/umbrel/lnd/lnd.conf"
-            "$home_dir/umbrel/app-data/lightning/data/lnd/lnd.conf"
             "${TS_FS_ROOT}/data/lnd/lnd.conf"
             "${TS_FS_ROOT}/mnt/hdd/mynode/lnd/lnd.conf"
         )
@@ -3290,7 +2876,6 @@ cmd_uninstall() {
         local paths=(
             "${TS_FS_ROOT}/mnt/hdd/app-data/.lightning/config"
             "${TS_FS_ROOT}/home/bitcoin/.lightning/config"
-            "$home_dir/umbrel/app-data/core-lightning/data/lightningd/bitcoin/config"
             "${TS_FS_ROOT}/data/lightningd/config"
         )
         for path in "${paths[@]}"; do
@@ -3329,14 +2914,6 @@ cmd_uninstall() {
                 done < <(ts_m_cln_config_includes "$path")
             fi
         done
-        if [[ -f "$home_dir/umbrel/app-data/core-lightning/exports.sh" ]] && \
-            grep -q 'APP_CORE_LIGHTNING_DAEMON_PORT="9735"' "$home_dir/umbrel/app-data/core-lightning/exports.sh" 2>/dev/null; then
-            detected_nc_lines+=("$home_dir/umbrel/app-data/core-lightning/exports.sh:APP_CORE_LIGHTNING_DAEMON_PORT=\"9735\"")
-        fi
-        if [[ -f "$home_dir/umbrel/app-data/core-lightning/docker-compose.yml" ]] && \
-            grep -qE "^[[:space:]]*#[[:space:]]*-[[:space:]]*['\"]*--bind-addr" "$home_dir/umbrel/app-data/core-lightning/docker-compose.yml" 2>/dev/null; then
-            detected_nc_lines+=("$home_dir/umbrel/app-data/core-lightning/docker-compose.yml:commented --bind-addr")
-        fi
     elif [[ "$ln_impl" == "lit" ]]; then
         local paths=(
             "$home_dir/.lit/lit.conf"
@@ -3370,7 +2947,7 @@ cmd_uninstall() {
             cln) nc_unit="lightningd.service" ;;
             lit) nc_unit="litd.service"; [[ -f "${TS_FS_ROOT}/etc/systemd/system/${nc_unit}" ]] || nc_unit="lit.service" ;;
         esac
-        if [[ $is_docker -eq 0 ]] && [[ -n "$nc_unit" ]]; then
+        if [[ -n "$nc_unit" ]]; then
             if systemctl disable "$nc_unit" &>/dev/null; then
                 print_warning "${nc_unit} stays stopped and is disabled. Remove these settings, then run: sudo systemctl enable --now ${nc_unit}"
             else
@@ -3384,62 +2961,40 @@ cmd_uninstall() {
 
     # 4. Remove Splitting Services
     print_step 3 6 "Removing helper services..."
-    if [[ $is_docker -eq 0 ]]; then
-        # Check timers/services
-        for svc in tunnelsats-splitting-processes.timer tunnelsats-splitting-processes.service tunnelsats-create-cgroup.service; do
-             if [[ -f "${TS_FS_ROOT}/etc/systemd/system/$svc" ]]; then
-                 systemctl stop "$svc" &>/dev/null || true
-                 systemctl disable "$svc" &>/dev/null || true
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/$svc" &>/dev/null
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/multi-user.target.wants/$svc" &>/dev/null || true
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/timers.target.wants/$svc" &>/dev/null || true
-                 print_success "Removed $svc"
-             fi
-        done
+    # Check timers/services
+    for svc in tunnelsats-splitting-processes.timer tunnelsats-splitting-processes.service tunnelsats-create-cgroup.service; do
+         if [[ -f "${TS_FS_ROOT}/etc/systemd/system/$svc" ]]; then
+             systemctl stop "$svc" &>/dev/null || true
+             systemctl disable "$svc" &>/dev/null || true
+             rm -f "${TS_FS_ROOT}/etc/systemd/system/$svc" &>/dev/null
+             rm -f "${TS_FS_ROOT}/etc/systemd/system/multi-user.target.wants/$svc" &>/dev/null || true
+             rm -f "${TS_FS_ROOT}/etc/systemd/system/timers.target.wants/$svc" &>/dev/null || true
+             print_success "Removed $svc"
+         fi
+    done
 
-        if [[ -f "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf" ]]; then
-            rm -f "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf" &>/dev/null || true
-            rmdir "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d" &>/dev/null || true
-            systemctl daemon-reload &>/dev/null || true
-            print_success "Removed blitzapi.service dependency"
-        fi
-
-        local check_base
-        for check_base in lnd.check cl.check; do
-            if [[ -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" ]]; then
-                if [[ ! -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.sh" ]]; then
-                    mv "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.sh" &>/dev/null || true
-                    print_success "Restored ${check_base}.sh"
-                else
-                    rm -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" &>/dev/null || true
-                fi
-            fi
-        done
-        
-        # Remove cgroups
-        if [[ -d /sys/fs/cgroup/net_cls/tor_splitting ]]; then cgdelete net_cls:/tor_splitting 2>/dev/null; fi
-        if [[ -d /sys/fs/cgroup/net_cls/splitted_processes ]]; then cgdelete net_cls:/splitted_processes 2>/dev/null; fi
-        
-    else
-        # Docker cleanup
-         for svc in tunnelsats-docker-network.timer tunnelsats-docker-network.service; do
-             if [[ -f "${TS_FS_ROOT}/etc/systemd/system/$svc" ]]; then
-                 systemctl stop "$svc" &>/dev/null || true
-                 systemctl disable "$svc" &>/dev/null || true
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/$svc" &>/dev/null
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/multi-user.target.wants/$svc" &>/dev/null || true
-                 rm -f "${TS_FS_ROOT}/etc/systemd/system/timers.target.wants/$svc" &>/dev/null || true
-                 print_success "Removed $svc"
-             fi
-        done
-        
-        # Umbrel Killswitch
-        rm -f "${TS_FS_ROOT}/etc/systemd/system/umbrel.service.d/tunnelsats_killswitch.conf" &>/dev/null
-        rm -f "${TS_FS_ROOT}/etc/systemd/system/umbrel-startup.service.d/tunnelsats_killswitch.conf" &>/dev/null
-        rmdir "${TS_FS_ROOT}/etc/systemd/system/umbrel.service.d" &>/dev/null || true
-        rmdir "${TS_FS_ROOT}/etc/systemd/system/umbrel-startup.service.d" &>/dev/null || true
-        print_success "Removed Umbrel killswitch"
+    if [[ -f "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf" ]]; then
+        rm -f "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d/tunnelsats-wg.conf" &>/dev/null || true
+        rmdir "${TS_FS_ROOT}/etc/systemd/system/blitzapi.service.d" &>/dev/null || true
+        systemctl daemon-reload &>/dev/null || true
+        print_success "Removed blitzapi.service dependency"
     fi
+
+    local check_base
+    for check_base in lnd.check cl.check; do
+        if [[ -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" ]]; then
+            if [[ ! -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.sh" ]]; then
+                mv "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.sh" &>/dev/null || true
+                print_success "Restored ${check_base}.sh"
+            else
+                rm -f "${TS_FS_ROOT}/home/admin/config.scripts/${check_base}.bak" &>/dev/null || true
+            fi
+        fi
+    done
+    
+    # Remove cgroups
+    if [[ -d /sys/fs/cgroup/net_cls/tor_splitting ]]; then cgdelete net_cls:/tor_splitting 2>/dev/null; fi
+    if [[ -d /sys/fs/cgroup/net_cls/splitted_processes ]]; then cgdelete net_cls:/splitted_processes 2>/dev/null; fi
     echo ""
 
     # 5. Remove WireGuard Services
@@ -3457,7 +3012,7 @@ cmd_uninstall() {
     if [[ ${#target_interfaces[@]} -eq 0 ]]; then target_interfaces=("tunnelsatsv2"); fi
 
     if [[ "$ln_impl" == "lnd" ]] || [[ "$ln_impl" == "lit" ]]; then
-        announce_out=$(ts_print_announce_command "$is_docker" "$lnd_container" "${TS_WG_CANDIDATES[@]}")
+        announce_out=$(ts_print_announce_command "${TS_WG_CANDIDATES[@]}")
     fi
 
     for target_interface in "${target_interfaces[@]}"; do
@@ -3494,8 +3049,7 @@ cmd_uninstall() {
 
     local helper_file
     for helper_file in "$wg_dir/tunnelsats-route-guard.sh" "$wg_dir/tunnelsats-create-cgroup.sh" \
-        "$wg_dir/tunnelsats-splitting-processes.sh" "$wg_dir/tunnelsats-resolve-dns-wg.sh" \
-        "$wg_dir/tunnelsats-docker-network.sh"; do
+        "$wg_dir/tunnelsats-splitting-processes.sh" "$wg_dir/tunnelsats-resolve-dns-wg.sh"; do
         if [[ -f "$helper_file" ]]; then
             rm -f "$helper_file" &>/dev/null || true
         fi
@@ -3551,21 +3105,6 @@ cmd_uninstall() {
         sysctl -w net.ipv6.conf.default.disable_ipv6=0 &>/dev/null || true
         rm -f "$wg_dir/.tunnelsats-ipv6-disabled" &>/dev/null || true
     fi
-
-    if [[ $is_docker -eq 1 ]]; then
-        print_info "Cleaning Docker network..."
-        
-        # Disconnect containers from network
-        docker inspect docker-tunnelsats 2>/dev/null | jq '.[].Containers' | grep Name | sed 's/[",]//g' | awk '{print $2}' | xargs -I % sh -c 'docker network disconnect docker-tunnelsats % 2>/dev/null'
-        
-        if docker network rm docker-tunnelsats &>/dev/null; then
-            print_success "Removed docker-tunnelsats network"
-        fi
-        
-        systemctl daemon-reload || true
-        systemctl restart docker &>/dev/null || true
-        print_success "Docker restarted"
-    fi
     echo ""
 
     # UFW Rules Cleanup
@@ -3588,27 +3127,25 @@ cmd_uninstall() {
     done
     
     # 7. Restore Original Service Files
-    if [[ $is_docker -eq 0 ]]; then
-        print_step 6 6 "Restoring systemd service files..."
-        if [[ "$ln_impl" == "lnd" && -f "${TS_FS_ROOT}/etc/systemd/system/lnd.service.bak" ]]; then
-             mv "${TS_FS_ROOT}/etc/systemd/system/lnd.service.bak" "${TS_FS_ROOT}/etc/systemd/system/lnd.service"
-             print_success "Restored lnd.service backup"
-        fi
-        if [[ "$ln_impl" == "cln" && -f "${TS_FS_ROOT}/etc/systemd/system/lightningd.service.bak" ]]; then
-             mv "${TS_FS_ROOT}/etc/systemd/system/lightningd.service.bak" "${TS_FS_ROOT}/etc/systemd/system/lightningd.service"
-             print_success "Restored lightningd.service backup"
-        fi
-        if [[ "$ln_impl" == "lit" ]]; then
-            local s_file="${TS_FS_ROOT}/etc/systemd/system/litd.service"
-            [[ ! -f "$s_file" ]] && s_file="${TS_FS_ROOT}/etc/systemd/system/lit.service"
-            if [[ -f "${s_file}.bak" ]]; then
-                mv "${s_file}.bak" "$s_file"
-                print_success "Restored ${s_file} backup"
-            fi
-        fi
-        systemctl daemon-reload
-        echo ""
+    print_step 6 6 "Restoring systemd service files..."
+    if [[ "$ln_impl" == "lnd" && -f "${TS_FS_ROOT}/etc/systemd/system/lnd.service.bak" ]]; then
+         mv "${TS_FS_ROOT}/etc/systemd/system/lnd.service.bak" "${TS_FS_ROOT}/etc/systemd/system/lnd.service"
+         print_success "Restored lnd.service backup"
     fi
+    if [[ "$ln_impl" == "cln" && -f "${TS_FS_ROOT}/etc/systemd/system/lightningd.service.bak" ]]; then
+         mv "${TS_FS_ROOT}/etc/systemd/system/lightningd.service.bak" "${TS_FS_ROOT}/etc/systemd/system/lightningd.service"
+         print_success "Restored lightningd.service backup"
+    fi
+    if [[ "$ln_impl" == "lit" ]]; then
+        local s_file="${TS_FS_ROOT}/etc/systemd/system/litd.service"
+        [[ ! -f "$s_file" ]] && s_file="${TS_FS_ROOT}/etc/systemd/system/lit.service"
+        if [[ -f "${s_file}.bak" ]]; then
+            mv "${s_file}.bak" "$s_file"
+            print_success "Restored ${s_file} backup"
+        fi
+    fi
+    systemctl daemon-reload
+    echo ""
     
     # Optional Package Removal. This question comes after the removal steps above, so it never
     # fails: --remove-packages or --keep-packages answer it, while non-interactive mode and end
@@ -3626,36 +3163,20 @@ cmd_uninstall() {
                 print_info "Non-interactive mode: keeping system packages (pass --remove-packages to remove them)"
             else
                 echo "Do you want to uninstall system packages?"
-                if [[ $is_docker -eq 1 ]]; then
-                    if [[ "$has_resolvconf_marker" -eq 1 ]]; then
-                        ts_ask answer "--remove-packages" "Remove nftables, resolvconf and wireguard-tools? (Y/N) " "N"
-                    else
-                        ts_ask answer "--remove-packages" "Remove nftables and wireguard-tools? (Y/N) " "N"
-                    fi
+                if [[ "$has_resolvconf_marker" -eq 1 ]]; then
+                    ts_ask answer "--remove-packages" "Remove cgroup-tools, nftables, resolvconf and wireguard-tools? (Y/N) " "N"
                 else
-                    if [[ "$has_resolvconf_marker" -eq 1 ]]; then
-                        ts_ask answer "--remove-packages" "Remove cgroup-tools, nftables, resolvconf and wireguard-tools? (Y/N) " "N"
-                    else
-                        ts_ask answer "--remove-packages" "Remove cgroup-tools, nftables and wireguard-tools? (Y/N) " "N"
-                    fi
+                    ts_ask answer "--remove-packages" "Remove cgroup-tools, nftables and wireguard-tools? (Y/N) " "N"
                 fi
             fi
             ;;
     esac
     
     if [[ "$answer" =~ ^[Yy] ]]; then
-         if [[ $is_docker -eq 1 ]]; then
-             if [[ "$has_resolvconf_marker" -eq 1 ]]; then
-                 apt-get remove -yqq nftables resolvconf wireguard-tools &>/dev/null
-             else
-                 apt-get remove -yqq nftables wireguard-tools &>/dev/null
-             fi
+         if [[ "$has_resolvconf_marker" -eq 1 ]]; then
+             apt-get remove -yqq cgroup-tools nftables resolvconf wireguard-tools &>/dev/null
          else
-             if [[ "$has_resolvconf_marker" -eq 1 ]]; then
-                 apt-get remove -yqq cgroup-tools nftables resolvconf wireguard-tools &>/dev/null
-             else
-                 apt-get remove -yqq cgroup-tools nftables wireguard-tools &>/dev/null
-             fi
+             apt-get remove -yqq cgroup-tools nftables wireguard-tools &>/dev/null
          fi
          if [[ "$has_resolvconf_marker" -eq 1 ]]; then
              rm -f "$wg_dir/.tunnelsats-resolvconf.installed" &>/dev/null || true
@@ -3680,15 +3201,9 @@ cmd_uninstall() {
         done
     fi
     if [[ "$ln_impl" == "lnd" ]]; then
-        if [[ "$PLATFORM" == "umbrel" ]]; then
-            echo -e "  Command: ${BOLD}nano $home_dir/umbrel/app-data/lightning/data/lnd/lnd.conf${NC}"
-        fi
         echo "  - externalhosts (should be removed)"
         echo "  - tor.skip-proxy-for-clearnet-targets (should be false or removed)"
     elif [[ "$ln_impl" == "cln" ]]; then
-        if [[ "$PLATFORM" == "umbrel" ]]; then
-            echo -e "  Command: ${BOLD}nano $home_dir/umbrel/app-data/core-lightning/data/lightningd/bitcoin/config${NC}"
-        fi
         echo "  - announce-addr (should be removed)"
         echo "  - bind-addr=0.0.0.0:9735 (should be removed)"
     elif [[ "$ln_impl" == "lit" ]]; then
@@ -3710,7 +3225,7 @@ cmd_uninstall() {
 
 cmd_install() {
     check_root
-    check_umbrel_version
+    reject_umbrel_platform
     print_header "TunnelSats Installation"
 
     # Step 1: Configuration is already detected in parse_args
@@ -3721,10 +3236,6 @@ cmd_install() {
     print_step 2 6 "Analyzing environment..."
     detect_platform
     detect_ln_implementation
-    
-    local is_docker=0
-    [[ "$PLATFORM" == "umbrel" ]] && is_docker=1
-    [[ "$PLATFORM" == "mynode" ]] && is_docker=0 # myNode nodal part is bare metal
     
     print_info "Platform: ${PLATFORM}, Lightning: ${LN_IMPL}"
     echo ""
@@ -3740,7 +3251,7 @@ cmd_install() {
         if ! apt-get update -qq &>/dev/null || ! apt-get install -yqq wireguard-tools &>/dev/null; then
             # try Debian 10 Buster workaround / myNode
             local codename=$(lsb_release -c 2>/dev/null | awk '{print $2}')
-            if [[ "$codename" == "buster" && "$PLATFORM" != "umbrel" ]]; then
+            if [[ "$codename" == "buster" ]]; then
                 print_info "Attempting Debian 10 Buster workaround..."
                 apt-get install -yqq -t buster-backports wireguard-tools &>/dev/null
             fi
@@ -3761,13 +3272,9 @@ cmd_install() {
             : > "${WG_DIR:-${TS_FS_ROOT}/etc/wireguard}/.tunnelsats-resolvconf.installed"
         fi
     fi
-    
-    # Only install cgroup-tools for non-Docker platforms (Umbrel uses Docker networking)
-    if [[ "$PLATFORM" != "umbrel" ]]; then
-         if ! command -v cgexec &>/dev/null; then
-            print_info "Installing cgroup-tools..."
-            apt-get install -yqq cgroup-tools &>/dev/null
-        fi
+    if ! command -v cgexec &>/dev/null; then
+        print_info "Installing cgroup-tools..."
+        apt-get install -yqq cgroup-tools &>/dev/null
     fi
     echo ""
 
@@ -3792,11 +3299,6 @@ cmd_install() {
     
     # Configure DNS Resolver Watchdog
     setup_dns_resolver "$WG_INTERFACE"
-    
-    # Configure Docker Network (Umbrel/Docker only)
-    if [[ $is_docker -eq 1 ]]; then
-        setup_docker_network
-    fi
     echo ""
 
     # enable_services has its own fail-closed handling once the new tunnel start is attempted
@@ -3850,25 +3352,19 @@ cmd_install() {
 
     echo ""
     echo "Then, restart your node:"
-    if [[ "$PLATFORM" == "umbrel" ]]; then
-        echo "   sudo reboot"
-        echo "   (Or restart the Lightning app via Umbrel Dashboard: Right-click -> Restart)"
-    else
-        local svc="${LN_IMPL}"
-        [[ "$LN_IMPL" == "cln" ]] && svc="lightningd"
-        echo "   sudo systemctl restart ${svc}.service"
-    fi
+    local svc="${LN_IMPL}"
+    [[ "$LN_IMPL" == "cln" ]] && svc="lightningd"
+    echo "   sudo systemctl restart ${svc}.service"
     echo ""
 }
 
 auto_detect_environment() {
+    reject_umbrel_platform
     # Auto-detect platform
     if [[ -z "$PLATFORM" ]]; then
-        if [[ -d /home/admin/config.scripts ]]; then
+        if [[ -d "${TS_FS_ROOT:-}/home/admin/config.scripts" ]]; then
             PLATFORM="raspiblitz"
-        elif [[ -d /home/umbrel/umbrel ]] || [[ -d /umbrel ]] || [[ -f /usr/bin/umbrel ]]; then
-            PLATFORM="umbrel"
-        elif [[ -d /usr/share/mynode ]]; then
+        elif [[ -d "${TS_FS_ROOT:-}/usr/share/mynode" ]]; then
             PLATFORM="mynode"
         else
             PLATFORM="baremetal"
@@ -3877,36 +3373,26 @@ auto_detect_environment() {
     
     # Auto-detect implementation
     if [[ -z "$LN_IMPL" ]]; then
-        if [[ "$PLATFORM" == "umbrel" ]]; then
-            if docker ps --filter name=core-lightning -q | grep -q .; then
-                LN_IMPL="cln"
-            elif docker ps --filter name=lnd -q | grep -q .; then
-                LN_IMPL="lnd"
-            fi
-        else
-            if systemctl is-active --quiet lnd; then
-                LN_IMPL="lnd"
-            elif systemctl is-active --quiet lightningd; then
-                LN_IMPL="cln"
-            elif systemctl is-active --quiet litd || systemctl is-active --quiet lit; then
-                # Only auto-detect if Integrated Mode
-                local s_file="/etc/systemd/system/litd.service"
-                [[ ! -f "$s_file" ]] && s_file="/etc/systemd/system/lit.service"
-                if grep -qi "lnd-mode=integrated" "$s_file" 2>/dev/null || grep -qi "lnd-mode.*integrated" /etc/lit/lit.conf 2>/dev/null || grep -qi "lnd-mode.*integrated" "$HOME/.lit/lit.conf" 2>/dev/null; then
-                    LN_IMPL="lit"
-                fi
+        if systemctl is-active --quiet lnd; then
+            LN_IMPL="lnd"
+        elif systemctl is-active --quiet lightningd; then
+            LN_IMPL="cln"
+        elif systemctl is-active --quiet litd || systemctl is-active --quiet lit; then
+            # Only auto-detect if Integrated Mode
+            if ts_lit_integrated_mode "${TS_FS_ROOT:-}"; then
+                LN_IMPL="lit"
             fi
         fi
     fi
 
-    # Detect node user for non-Docker
-    if [[ -n "$LN_IMPL" ]] && [[ "$PLATFORM" != "umbrel" ]] && [[ -z "$node_user" ]]; then
+    # Detect node user for systemd service
+    if [[ -n "$LN_IMPL" ]] && [[ -z "$node_user" ]]; then
         local s_file=""
-        [[ "$LN_IMPL" == "lnd" ]] && s_file="/etc/systemd/system/lnd.service"
-        [[ "$LN_IMPL" == "cln" ]] && s_file="/etc/systemd/system/lightningd.service"
+        [[ "$LN_IMPL" == "lnd" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lnd.service"
+        [[ "$LN_IMPL" == "cln" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lightningd.service"
         if [[ "$LN_IMPL" == "lit" ]]; then
-            s_file="/etc/systemd/system/litd.service"
-            [[ ! -f "$s_file" ]] && s_file="/etc/systemd/system/lit.service"
+            s_file="${TS_FS_ROOT:-}/etc/systemd/system/litd.service"
+            [[ ! -f "$s_file" ]] && s_file="${TS_FS_ROOT:-}/etc/systemd/system/lit.service"
         fi
         if [[ -f "$s_file" ]]; then
             node_user=$(grep -Ei "^User[[:space:]]*=" "$s_file" | cut -d'=' -f2 | xargs)
@@ -3918,6 +3404,7 @@ auto_detect_environment() {
 }
 
 cmd_status() {
+    reject_umbrel_platform
     print_header "Subscription Status"
     
     echo ""
@@ -3996,55 +3483,21 @@ cmd_status() {
     echo ""
 
     # ---------------------------------------------------------
-    # Node & Connectivity Checks (Ported from tunnelsats-sub-details.sh)
+    # Node & Connectivity Checks
     # ---------------------------------------------------------
 
-    # 1. Docker Setup Check
-    check_docker_setup_status() {
-       if systemctl is-active --quiet docker; then
-         if docker ps --filter name=core-lightning -q | grep -q . || docker ps --filter name=lnd -q | grep -q .; then
-          if docker ps --filter name=core-lightning -q | grep -q .; then
-            echo "docker-core-lightning"
-            return 0
-          elif docker ps --filter name=lnd -q | grep -q .; then
-            echo "docker-lnd"
-            return 0
-          fi
-         fi
-       fi
-       echo "manual"
-       return 1
-    }
-
-    # 2. Outbound Check
+    # 1. Outbound Check
     perform_outbound_check_status() {
-      local setup_type=$1
       local ip_address=""
-      local cmd_exit_code=0
-    
-      if [[ "$setup_type" == "docker-lnd" || "$setup_type" == "docker-core-lightning" ]]; then
-        if ! docker network inspect docker-tunnelsats > /dev/null 2>&1; then
-            ip_address="Error: Docker network missing"
-        else
-            ip_address=$(timeout 20s docker run --rm --net=docker-tunnelsats curlimages/curl -s https://api.ipify.org)
-            cmd_exit_code=$?
-            if [ $cmd_exit_code -ne 0 ] || [[ -z "$ip_address" ]]; then
-                 ip_address="Error: Check failed or timed out"
-            fi
-        fi
+      if command -v cgexec &> /dev/null; then
+        ip_address=$(timeout 20s cgexec -g net_cls:splitted_processes curl --silent https://api.ipify.org)
       else
-        # Manual
-        if command -v cgexec &> /dev/null; then
-          ip_address=$(timeout 20s cgexec -g net_cls:splitted_processes curl --silent https://api.ipify.org)
-        else
-          # Fallback
-          ip_address=$(timeout 20s curl --silent https://api.ipify.org)
-        fi
+        ip_address=$(timeout 20s curl --silent https://api.ipify.org)
       fi
       echo "$ip_address"
     }
     
-    # 3. Inbound Check
+    # 2. Inbound Check
     perform_inbound_check_status() {
       local target_endpoint=$1
       local target_port=$2
@@ -4070,136 +3523,82 @@ cmd_status() {
       echo "$status $result_url"
     }
 
-    # 4. Get Node Address
+    # 3. Get Node Address
     get_node_ext_addr_status() {
-        local setup_type=$1
         local ext_addr="N/A"
-        local docker_name=""
         local node_type=""
         local target_impl="${LN_IMPL:-unknown}"
-
-        case "$setup_type" in
-            "docker-lnd")
-                docker_name=$(docker ps --filter name=_lnd --format "{{.Names}}" | head -n 1) # Safer fetch
-                if [[ -z "$docker_name" ]]; then docker_name="lightning_lnd_1"; fi # Fallback
-                node_type="LND (Docker)"
-                if command -v jq &> /dev/null; then
-                    # Try direct exec
-                    local info=$(docker exec "$docker_name" lncli getinfo 2>/dev/null)
-                    if [[ -n "$info" ]]; then
-                        ext_addr=$(echo "$info" | jq -r '.uris[]' | grep -v "\.onion" | head -n 1)
-                        [[ -z "$ext_addr" ]] && ext_addr="NONE_DETECTED"
-                    else
-                        ext_addr="NODE_UNREACHABLE"
-                    fi
-                else
-                    ext_addr="DEPENDENCY_MISSING"
-                fi
-                ;;
-            "docker-core-lightning")
-                # Filter specifically for the main lightningd container, avoiding proxies/apps
-                docker_name=$(docker ps --filter name=core-lightning --format "{{.Names}}" | grep "lightningd" | head -n 1)
-                
-                # Fallback if grep failed but generic name exists
-                if [[ -z "$docker_name" ]]; then 
-                     docker_name=$(docker ps --filter name=lightningd --format "{{.Names}}" | head -n 1)
-                fi
-                if [[ -z "$docker_name" ]]; then docker_name="core-lightning_lightningd_1"; fi
-                
-                node_type="CLN (Docker)"
-                if command -v jq &> /dev/null; then
-                     local info=$(docker exec "$docker_name" lightning-cli getinfo 2>/dev/null)
-                     if [[ -n "$info" ]]; then
-                         local pk=$(echo "$info" | jq -r '.id')
-                         local ip=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .address' | head -n 1)
-                         local port=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .port' | head -n 1)
-                         if [[ -n "$pk" && -n "$ip" ]]; then 
-                             ext_addr="${pk}@${ip}:${port}"
-                         else
-                             ext_addr="NONE_DETECTED"
-                         fi
+        local original_user="${SUDO_USER:-$(whoami)}"
+        
+        if [[ "$target_impl" == "lnd" ]]; then
+            node_type="LND (Systemd)"
+            if command -v lncli &> /dev/null; then
+                 local info
+                 # Try as sudo user first (RaspiBlitz standard)
+                 info=$(sudo -u "$original_user" lncli getinfo 2>/dev/null)
+                 
+                 # Fallback to common node users with explicit data directory check
+                 if [[ -z "$info" ]]; then
+                    local users=("$node_user" "lnd" "bitcoin" "admin")
+                    for u in "${users[@]}"; do
+                        [[ -z "$u" ]] && continue
+                        # Try with default paths for that user
+                        info=$(sudo -u "$u" lncli getinfo 2>/dev/null)
+                        [[ -n "$info" ]] && break
+                    done
+                 fi
+                 
+                 if [[ -n "$info" ]]; then
+                     ext_addr=$(echo "$info" | jq -r '.uris[]' | grep -v "\.onion" | head -n 1)
+                     [[ -z "$ext_addr" ]] && ext_addr="NONE_DETECTED"
+                 else
+                     ext_addr="NODE_UNREACHABLE"
+                 fi
+            else
+                 ext_addr="CLI_MISSING"
+            fi
+        elif [[ "$target_impl" == "cln" ]]; then
+            node_type="CLN (Systemd)"
+            if command -v lightning-cli &> /dev/null; then
+                 local info
+                 info=$(sudo -u "$original_user" lightning-cli getinfo 2>/dev/null)
+                 [[ -z "$info" ]] && [[ "$node_user" != "$original_user" ]] && info=$(sudo -u "$node_user" lightning-cli getinfo 2>/dev/null)
+                 [[ -z "$info" ]] && info=$(sudo -u bitcoin lightning-cli getinfo 2>/dev/null)
+                 [[ -z "$info" ]] && info=$(lightning-cli getinfo 2>/dev/null)
+                 
+                 if [[ -n "$info" ]]; then
+                     local pk=$(echo "$info" | jq -r '.id')
+                     local ip=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .address' | head -n 1)
+                     local port=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .port' | head -n 1)
+                     if [[ -n "$pk" && -n "$ip" ]]; then 
+                         ext_addr="${pk}@${ip}:${port}"
                      else
-                         ext_addr="NODE_UNREACHABLE"
+                         ext_addr="NONE_DETECTED"
                      fi
-                else
-                    ext_addr="DEPENDENCY_MISSING"
-                fi
-                ;;
-            "manual")
-                # Attempt to guess
-                local original_user="${SUDO_USER:-$(whoami)}"
-                
-                 if [[ "$target_impl" == "lnd" ]]; then
-                    node_type="LND (Systemd)"
-                    if command -v lncli &> /dev/null; then
-                         local info
-                         # Try as sudo user first (RaspiBlitz standard)
-                         info=$(sudo -u "$original_user" lncli getinfo 2>/dev/null)
-                         
-                         # Fallback to common node users with explicit data directory check
-                         if [[ -z "$info" ]]; then
-                            local users=("$node_user" "lnd" "bitcoin" "admin")
-                            for u in "${users[@]}"; do
-                                [[ -z "$u" ]] && continue
-                                # Try with default paths for that user
-                                info=$(sudo -u "$u" lncli getinfo 2>/dev/null)
-                                [[ -n "$info" ]] && break
-                            done
-                         fi
-                         
-                         if [[ -n "$info" ]]; then
-                             ext_addr=$(echo "$info" | jq -r '.uris[]' | grep -v "\.onion" | head -n 1)
-                             [[ -z "$ext_addr" ]] && ext_addr="NONE_DETECTED"
-                         else
-                             ext_addr="NODE_UNREACHABLE"
-                         fi
-                    else
-                         ext_addr="CLI_MISSING"
-                    fi
-                 elif [[ "$target_impl" == "cln" ]]; then
-                    node_type="CLN (Systemd)"
-                     if command -v lightning-cli &> /dev/null; then
-                         local info
-                         info=$(sudo -u "$original_user" lightning-cli getinfo 2>/dev/null)
-                         [[ -z "$info" ]] && [[ "$node_user" != "$original_user" ]] && info=$(sudo -u "$node_user" lightning-cli getinfo 2>/dev/null)
-                         [[ -z "$info" ]] && info=$(sudo -u bitcoin lightning-cli getinfo 2>/dev/null)
-                         [[ -z "$info" ]] && info=$(lightning-cli getinfo 2>/dev/null)
-                         
-                         if [[ -n "$info" ]]; then
-                             local pk=$(echo "$info" | jq -r '.id')
-                             local ip=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .address' | head -n 1)
-                             local port=$(echo "$info" | jq -r '.address[] | select(.type == "ipv4") | .port' | head -n 1)
-                             if [[ -n "$pk" && -n "$ip" ]]; then 
-                                 ext_addr="${pk}@${ip}:${port}"
-                             else
-                                 ext_addr="NONE_DETECTED"
-                             fi
-                         else
-                             ext_addr="NODE_UNREACHABLE"
-                         fi
-                     else
-                         ext_addr="CLI_MISSING"
-                     fi
-                  elif systemctl is-active --quiet litd || systemctl is-active --quiet lit; then
-                    node_type="LIT (Systemd)"
-                    if command -v litcli &> /dev/null; then
-                         local info
-                         info=$(sudo -u "$original_user" litcli getinfo 2>/dev/null)
-                         [[ -z "$info" ]] && info=$(litcli getinfo 2>/dev/null)
-                         if [[ -n "$info" ]]; then
-                             ext_addr=$(echo "$info" | jq -r '.lnd_uris[]' | grep -v "\.onion" | head -n 1)
-                             [[ -z "$ext_addr" ]] && ext_addr="NONE_DETECTED"
-                         else
-                             ext_addr="NODE_UNREACHABLE"
-                         fi
-                    else
-                         ext_addr="CLI_MISSING"
-                    fi
-                  else
-                    node_type="Unknown/Manual"
-                  fi
-                ;;
-        esac
+                 else
+                     ext_addr="NODE_UNREACHABLE"
+                 fi
+            else
+                 ext_addr="CLI_MISSING"
+            fi
+        elif systemctl is-active --quiet litd || systemctl is-active --quiet lit; then
+            node_type="LIT (Systemd)"
+            if command -v litcli &> /dev/null; then
+                 local info
+                 info=$(sudo -u "$original_user" litcli getinfo 2>/dev/null)
+                 [[ -z "$info" ]] && info=$(litcli getinfo 2>/dev/null)
+                 if [[ -n "$info" ]]; then
+                     ext_addr=$(echo "$info" | jq -r '.lnd_uris[]' | grep -v "\.onion" | head -n 1)
+                     [[ -z "$ext_addr" ]] && ext_addr="NONE_DETECTED"
+                 else
+                     ext_addr="NODE_UNREACHABLE"
+                 fi
+            else
+                 ext_addr="CLI_MISSING"
+            fi
+        else
+            node_type="Unknown/Manual"
+        fi
         
         # Check if we actually have jq
         if ! command -v jq &> /dev/null; then
@@ -4211,13 +3610,12 @@ cmd_status() {
     }
 
     # Execute Checks
-    local setup_method=$(check_docker_setup_status)
     local outbound_ip="N/A"
     local inbound_status="N/A" 
     local inbound_ip="N/A"
     
-    # 1. Listening Check (Manual/Bare Metal)
-    if [[ "$setup_method" == "manual" ]] && [[ -n "$LN_IMPL" ]]; then
+    # 1. Listening Check
+    if [[ -n "$LN_IMPL" ]]; then
         if ss -tulpn | grep -q "127.0.0.1:9735"; then
             print_warning "Node only listening on Localhost (127.0.0.1)!"
         fi
@@ -4225,11 +3623,11 @@ cmd_status() {
 
     # Only run if config is valid
     if [[ -n "$endpoint" && -n "$vpn_port" ]]; then
-         outbound_ip=$(perform_outbound_check_status "$setup_method")
+         outbound_ip=$(perform_outbound_check_status)
          read -r inbound_status inbound_ip <<< "$(perform_inbound_check_status "$endpoint" "$vpn_port")"
     fi
 
-    local node_data=$(get_node_ext_addr_status "$setup_method")
+    local node_data=$(get_node_ext_addr_status)
     local node_type=$(echo "$node_data" | cut -d '|' -f 1)
     local node_addr=$(echo "$node_data" | cut -d '|' -f 2)
 
@@ -4329,24 +3727,19 @@ cmd_status() {
             
             echo ""
             echo -e "${BOLD}Then restart your node:${NC}"
-            if [[ "$PLATFORM" == "umbrel" ]]; then
-                echo "   sudo reboot"
-                echo "   (Or restart the Lightning app via Umbrel Dashboard: Right-click -> Restart)"
-            else
-                local svc="${LN_IMPL}"
-                [[ "$LN_IMPL" == "cln" ]] && svc="lightningd"
-                if [[ "$LN_IMPL" == "lit" ]]; then
-                    # Use systemctl is-active for consistent service detection
-                    if systemctl is-active --quiet litd 2>/dev/null; then
-                        svc="litd"
-                    elif systemctl is-active --quiet lit 2>/dev/null; then
-                        svc="lit"
-                    else
-                        svc="litd"  # Default fallback
-                    fi
+            local svc="${LN_IMPL}"
+            [[ "$LN_IMPL" == "cln" ]] && svc="lightningd"
+            if [[ "$LN_IMPL" == "lit" ]]; then
+                # Use systemctl is-active for consistent service detection
+                if systemctl is-active --quiet litd 2>/dev/null; then
+                    svc="litd"
+                elif systemctl is-active --quiet lit 2>/dev/null; then
+                    svc="lit"
+                else
+                    svc="litd"  # Default fallback
                 fi
-                echo "   sudo systemctl restart ${svc}.service"
             fi
+            echo "   sudo systemctl restart ${svc}.service"
             echo ""
             echo -e "${BOLD}${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
             echo ""
@@ -4370,6 +3763,7 @@ cmd_status() {
 # RESTART COMMAND
 # ---------------------------------------------------------------------------
 cmd_restart() {
+    reject_umbrel_platform
     print_header "Restarting TunnelSats"
     
     # 0. Auto-detect environment
@@ -4386,7 +3780,6 @@ cmd_restart() {
     config_file="$TS_WG_RESOLVED"
     
     local interface_name=$(basename "$config_file" .conf)
-    local stopped_containers=""
     local node_stopped_systemd=0
     local service_name="${LN_IMPL}"
     [[ "$LN_IMPL" == "cln" ]] && service_name="lightningd"
@@ -4401,27 +3794,7 @@ cmd_restart() {
     echo ""
 
     # 2. Deactivate Lightning node for safety (Privacy first / Leak-proof)
-    if [[ "$PLATFORM" == "umbrel" ]] && [[ -n "$LN_IMPL" ]]; then
-        local filter_name="lnd"
-        [[ "$LN_IMPL" == "cln" ]] && filter_name="core-lightning"
-        
-        echo -e "${YELLOW}Umbrel detected. To ensure a leak-proof restart, we need to temporarily${NC}"
-        echo -e "${YELLOW}stop your ${LN_IMPL} app containers.${NC}"
-        ts_confirm restart_confirm "Do you want to proceed? [y/N]: "
-        if [[ ! "$restart_confirm" =~ ^[Yy]$ ]]; then
-            print_info "Restart aborted by user."
-            exit 0
-        fi
-        echo ""
-
-        print_info "Stopping ${LN_IMPL} app for safe restart..."
-        stopped_containers=$(get_lightning_docker_containers)
-        
-        if [[ -n "$stopped_containers" ]]; then
-            docker stop ${stopped_containers} &>/dev/null
-            print_success "${LN_IMPL} app stopped (Leak-proof mode)"
-        fi
-    elif [[ "$PLATFORM" != "umbrel" ]] && [[ -n "$LN_IMPL" ]]; then
+    if [[ -n "$LN_IMPL" ]]; then
         echo -e "${YELLOW}Non-Docker setup detected. To ensure a leak-proof restart, it is${NC}"
         echo -e "${YELLOW}highly recommended to stop your node service temporarily.${NC}"
         # --yes stops the daemon, which keeps clearnet traffic blocked during the restart.
@@ -4456,12 +3829,8 @@ cmd_restart() {
         exit 1
     fi
     
-    # 4. App Restart
-    if [[ "$PLATFORM" == "umbrel" ]] && [[ -n "$stopped_containers" ]]; then
-        print_info "Restarting ${LN_IMPL} app containers..."
-        docker start ${stopped_containers} &>/dev/null
-        print_success "${LN_IMPL} app restarted"
-    elif [[ "$node_stopped_systemd" -eq 1 ]]; then
+    # 4. Service Restart
+    if [[ "$node_stopped_systemd" -eq 1 ]]; then
         print_info "Starting ${service_name}.service..."
         systemctl start "${service_name}.service"
         print_success "${LN_IMPL} service restarted"
@@ -4488,26 +3857,6 @@ cmd_restart() {
 # ---------------------------------------------------------------------------
 # VERSION COMMAND
 # ---------------------------------------------------------------------------
-
-# Prints the sha256 of the running script file; fails if it cannot be computed.
-ts_script_sha256() {
-    local file="$TS_SCRIPT_PATH" out=""
-    if [[ ! -f "$file" ]] || [[ ! -r "$file" ]]; then
-        return 1
-    fi
-    if command -v sha256sum >/dev/null 2>&1; then
-        out=$(sha256sum -b "$file" 2>/dev/null) || return 1
-    elif command -v shasum >/dev/null 2>&1; then
-        out=$(shasum -a 256 "$file" 2>/dev/null) || return 1
-    else
-        return 1
-    fi
-    out="${out%% *}"
-    if [[ ! "$out" =~ ^[0-9a-f]{64}$ ]]; then
-        return 1
-    fi
-    echo "$out"
-}
 
 cmd_version() {
     local sha="" rc=0 errors="[]"
@@ -5863,7 +5212,7 @@ ts_parse_cli() {
                 case "$opt" in
                     --config) CONFIG_FILE="$value" ;;
                     --platform)
-                        if ! ts_in_list "$value" "$TS_PLATFORMS"; then
+                        if [[ "$value" != "umbrel" ]] && ! ts_in_list "$value" "$TS_PLATFORMS"; then
                             ts_usage_note "Invalid --platform '${value}' (expected: ${TS_PLATFORMS// /, })"
                         fi
                         TS_OPT_PLATFORM="$value"
@@ -6001,6 +5350,20 @@ parse_args() {
         ts_usage_error "Missing command"
     fi
     ts_validate_cli
+
+    # Reject Umbrel early for --platform umbrel or Umbrel host markers on legacy commands
+    if [[ "$TS_OPT_MANAGED" -ne 1 ]]; then
+        if [[ "$TS_OPT_PLATFORM" == "umbrel" ]]; then
+            reject_umbrel_platform
+        fi
+        if ! ts_m_inventory_present; then
+            case "$TS_COMMAND" in
+                install|uninstall|status|restart|pre-check)
+                    reject_umbrel_platform
+                    ;;
+            esac
+        fi
+    fi
 
     # Internal verbs of the managed units (they log to the journal through stderr)
     case "$TS_COMMAND" in
@@ -6150,11 +5513,13 @@ TS_M_MARK="0x01000000"
 TS_M_MASK="0xff000000"
 TS_M_KEEP="0x00ffffff"
 TS_M_WG_FWMARK="0x02000000"
+TS_M_REPLY_MARK="0x04000000"
 TS_M_RT_TABLE="51820"
 TS_M_PRIO_MAIN="21820"
 TS_M_PRIO_MARK="21821"
 TS_M_PRIO_UID="21822"
 TS_M_LN_PORT="9735"
+TS_M_LN_P2P_PORTS="9735, 9736"
 TS_M_BLACKHOLE_METRIC="4294967295"
 TS_M_LAN4="10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16"
 TS_M_LAN6="::1/128, fc00::/7, fe80::/10"
@@ -6423,22 +5788,51 @@ ts_m_inventory_present() {
 #         tunnel accepts the replies of tunneled connections (strict rp_filter)
 #   out   new connections of the slice to non-local, non-LAN IPv4 addresses get the conntrack mark;
 #         their packets and every packet of a marked connection get the packet mark, and the mark
-#         change reroutes them into table 51820. The tunnel's own UDP (FwMark) is left alone.
-#   out6  the slice uses IPv6 only for loopback, link-local and ULA (the tunnel carries IPv4)
+#         change reroutes them into table 51820. The tunnel's own UDP (FwMark) and reply packets
+#         of inbound non-P2P connections marked in chain in (TS_M_REPLY_MARK) are left alone.
+#         Note on --uid-backstop: no ip rule bypass is added for TS_M_REPLY_MARK, so when
+#         --uid-backstop (priority 21822) is enabled, replies to destinations without a more-specific
+#         route in table main (matched at priority 21820 suppress_prefixlength 0) still hit table
+#         51820. Connected LAN/Tailscale subnets still match priority 21820.
+#   out6  the slice uses IPv6 only for loopback, link-local, ULA, and reply packets of inbound
+#         non-P2P connections marked in chain in (the tunnel carries IPv4)
 #   kill  marked packets that would leave through another interface to a non-local, non-LAN
-#         address are dropped (oifname is final only in postrouting)
+#         address are dropped (oifname is final only in postrouting); reply packets of inbound
+#         non-P2P connections marked in chain in return before the drop rules
 #   nat   marked packets that leave through the tunnel get the tunnel address as source
-#   in    the tunnel accepts replies and the Lightning port only
+#   in    the tunnel accepts replies and the Lightning port only; direct non-LAN inbound TCP to
+#         P2P ports on non-loopback, non-tunnel interfaces is dropped before TCP generates a
+#         SYN-ACK; inbound non-loopback, non-tunnel non-P2P TCP connections to the slice get
+#         TS_M_REPLY_MARK for symmetric reply routing (omitted fail-closed when p2p_ports carries
+#         the failclosed: prefix)
 ts_m_render_ruleset() {
-    local slice="${1:-$TS_M_SLICE}" level="${2:-1}"
+    local slice="${1:-$TS_M_SLICE}" level="${2:-1}" p2p_ports="${3:-$TS_M_LN_P2P_PORTS}"
     local iface="$TS_M_IFACE" mark="$TS_M_MARK" mask="$TS_M_MASK" keep="$TS_M_KEEP"
-    local sock setmark_ct setmark_pkt
+    local reply_mark="$TS_M_REPLY_MARK"
+    local sock setmark_ct setmark_pkt setreply_ct reply_bypass p reply_enabled=1 reply_in_rule=""
     if [[ ! "$slice" =~ ^[A-Za-z0-9_.@:-]+(/[A-Za-z0-9_.@:-]+)*$ ]] || [[ ! "$level" =~ ^[1-9]$ ]]; then
         return 1
     fi
+    if [[ "$p2p_ports" == failclosed:* ]]; then
+        reply_enabled=0
+        p2p_ports="${p2p_ports#failclosed:}"
+    fi
+    if [[ ! "$p2p_ports" =~ ^[1-9][0-9]{0,4}(,[[:space:]]*[1-9][0-9]{0,4})*$ ]]; then
+        return 1
+    fi
+    for p in ${p2p_ports//,/ }; do
+        if (( 10#$p < 1 || 10#$p > 65535 )); then
+            return 1
+        fi
+    done
     sock="socket cgroupv2 level ${level} \"${slice}\""
     setmark_ct="ct mark set ct mark and ${keep} or ${mark}"
     setmark_pkt="meta mark set meta mark and ${keep} or ${mark}"
+    setreply_ct="ct mark set ct mark and ${keep} or ${reply_mark}"
+    reply_bypass="ct state established,related ct direction reply ct mark and ${mask} == ${reply_mark} return"
+    if [[ "$reply_enabled" -eq 1 ]]; then
+        reply_in_rule=$'\n\t\tiifname != "lo" iifname != "'"${iface}"'" ct state new '"${sock}"' tcp dport != { '"${p2p_ports}"' } '"${setreply_ct}"
+    fi
     cat <<EOF
 add table inet ${TS_M_NFT_TABLE}
 delete table inet ${TS_M_NFT_TABLE}
@@ -6461,16 +5855,19 @@ table inet ${TS_M_NFT_TABLE} {
 	chain out {
 		type route hook output priority mangle; policy accept;
 		meta mark and ${mask} == ${TS_M_WG_FWMARK} return
+		${reply_bypass}
 		ct state new ${sock} fib daddr type != local ip daddr != @lan4 ${setmark_ct}
 		${sock} fib daddr type != local ip daddr != @lan4 ${setmark_pkt}
 		ct mark and ${mask} == ${mark} ${setmark_pkt}
 	}
 	chain out6 {
 		type filter hook output priority filter; policy accept;
+		${reply_bypass}
 		${sock} ip6 daddr != @lan6 counter drop
 	}
 	chain kill {
 		type filter hook postrouting priority filter; policy accept;
+		${reply_bypass}
 		meta mark and ${mask} == ${mark} oifname != "${iface}" fib daddr type != local ip daddr != @lan4 counter drop
 		ct mark and ${mask} == ${mark} oifname != "${iface}" fib daddr type != local ip daddr != @lan4 counter drop
 	}
@@ -6483,6 +5880,8 @@ table inet ${TS_M_NFT_TABLE} {
 		iifname "${iface}" ct state established,related accept
 		iifname "${iface}" tcp dport ${TS_M_LN_PORT} accept
 		iifname "${iface}" counter drop
+		iifname != "lo" iifname != "${iface}" ${sock} ip saddr != @lan4 tcp dport { ${p2p_ports} } counter drop
+		iifname != "lo" iifname != "${iface}" ${sock} ip6 saddr != @lan6 tcp dport { ${p2p_ports} } counter drop${reply_in_rule}
 	}
 }
 EOF
@@ -7078,7 +6477,9 @@ ts_m_killswitch_apply() {
         return 1
     fi
     rsfile="${TS_FS_ROOT}${TS_M_RULESET_FILE}"
-    if ! ts_m_render_ruleset > "$rsfile"; then
+    local p2p_ports=""
+    p2p_ports=$(ts_m_effective_p2p_ports "$impl" "$unit" "$profile")
+    if ! ts_m_render_ruleset "" 1 "$p2p_ports" > "$rsfile"; then
         TS_M_ERROR="cannot write ${TS_M_RULESET_FILE}"
         return 1
     fi
@@ -7901,7 +7302,9 @@ ts_m_cmd_verifier() {
         ts_m_log "cannot take ${TS_M_LOCK}; check skipped"
         exit 1
     fi
-    if ts_m_ensure_run_dir && ts_m_render_ruleset > "${TS_FS_ROOT}${TS_M_RULESET_FILE}"; then
+    local p2p_ports=""
+    p2p_ports=$(ts_m_effective_p2p_ports "$TS_M_INV_IMPL" "$TS_M_INV_UNIT" "$TS_M_INV_PROFILE")
+    if ts_m_ensure_run_dir && ts_m_render_ruleset "" 1 "$p2p_ports" > "${TS_FS_ROOT}${TS_M_RULESET_FILE}"; then
         ts_m_kernel_readback "${TS_FS_ROOT}${TS_M_RULESET_FILE}" "$TS_M_INV_BACKSTOP" "$TS_M_INV_UID"
         drift=("${TS_M_DRIFT[@]}")
     else
@@ -7918,12 +7321,14 @@ ts_m_cmd_verifier() {
     fi
     if [[ ${#drift[@]} -eq 0 ]] && ! ts_m_emergency_present "$TS_M_INV_UID"; then
         ts_m_state_protected armed "kill switch armed and verified (slice ${TS_M_SLICE}, table inet ${TS_M_NFT_TABLE})"
+        ts_m_reresolve_endpoint
         exit 0
     fi
     if [[ ${#drift[@]} -eq 0 ]]; then
         drift=("emergency block present")
     fi
     if ts_m_rearm "drift detected (${drift[*]})"; then
+        ts_m_reresolve_endpoint
         exit 0
     fi
     if ts_m_failclose "drift detected (${drift[*]}) and re-arming failed: ${TS_M_ERROR}"; then
@@ -7931,6 +7336,138 @@ ts_m_cmd_verifier() {
     fi
     ts_m_quarantine "$TS_M_ERROR" "$TS_M_INV_UNIT" || true
     exit 1
+}
+
+# Reads the first [Peer] section of config $1 that defines Endpoint=, and prints
+# "<PublicKey>\t<Endpoint>" ("-\t<Endpoint>" when that [Peer] section has no PublicKey).
+# Prints nothing if no [Peer] has Endpoint.
+ts_m_config_endpoint_peer() {
+    local conf="$1"
+    if [[ ! -f "$conf" ]] || [[ -L "$conf" ]]; then
+        return 1
+    fi
+    awk '
+        function emit() {
+            if (in_peer && ep != "") {
+                printf "%s\t%s\n", (pub != "" ? pub : "-"), ep
+                found = 1
+                exit
+            }
+        }
+        {
+            line = $0
+            sub(/\r$/, "", line)
+            sub(/#.*/, "", line)
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /^\[[A-Za-z]+\]$/) {
+                emit()
+                in_peer = (tolower(line) == "[peer]")
+                pub = ""
+                ep = ""
+                next
+            }
+            if (in_peer && match(line, /^[A-Za-z]+[[:space:]]*=[[:space:]]*/)) {
+                k = tolower(substr(line, 1, RSTART + RLENGTH - 1))
+                sub(/[[:space:]]*=[[:space:]]*$/, "", k)
+                v = substr(line, RSTART + RLENGTH)
+                sub(/[[:space:]]+$/, "", v)
+                if (k == "publickey" && pub == "") pub = v
+                else if (k == "endpoint" && ep == "") {
+                    sub(/[[:space:]].*/, "", v)
+                    ep = v
+                }
+            }
+        }
+        END {
+            if (!found) emit()
+        }
+    ' "$conf" 2>/dev/null
+}
+
+# Re-resolves a hostname Endpoint of the managed tunnel config when the tunnel interface is up,
+# and updates the WireGuard peer endpoint in place if DNS moved to a new IPv4 address. Leaves the
+# live endpoint untouched when the config uses a literal IPv4 address, the tunnel is down, or the
+# lookup gets no valid IPv4 answer within TS_V_RESOLVE_TIMEOUT seconds.
+ts_m_reresolve_endpoint() {
+    local conf="${TS_FS_ROOT}${TS_M_WG_CONF}" ep="" host="" port="" cfg_pub="" out="" peer_pub="" live="" live_ip="" timeout_s=5 rc=0 ip=""
+    if [[ ! -f "$conf" ]] || [[ -L "$conf" ]]; then
+        return 0
+    fi
+    IFS=$'\t' read -r cfg_pub ep < <(ts_m_config_endpoint_peer "$conf") || true
+    [[ "$cfg_pub" == "-" ]] && cfg_pub=""
+    if [[ -z "$cfg_pub" ]] || ! ts_detect_parse_endpoint "$ep"; then
+        return 0
+    fi
+    host="$TSD_CFG_EP_HOST"
+    port="$TSD_CFG_EP_PORT"
+    if [[ -z "$host" ]] || [[ -z "$port" ]] || valid_ipv4 "$host"; then
+        return 0
+    fi
+    if ! out=$("$WG_BIN" show "$TS_M_IFACE" endpoints 2>/dev/null); then
+        return 0
+    fi
+    read -r peer_pub live < <(printf '%s\n' "$out" | awk -v k="$cfg_pub" '$1 == k { print $1, $2; exit }') || true
+    if [[ -z "$peer_pub" ]]; then
+        return 0
+    fi
+    timeout_s=$(ts_v_resolve_timeout 2>/dev/null) || timeout_s=5
+    out=$(timeout --kill-after=1 "$timeout_s" "$GETENT_BIN" ahostsv4 "$host" 2>/dev/null) || rc=$?
+    live_ip="${live%:*}"
+    if valid_ipv4 "$live_ip" && [[ "$live" == "${live_ip}:${port}" ]] && \
+        printf '%s\n' "$out" | awk -v ip="$live_ip" '$1 == ip { found = 1; exit } END { exit !found }'; then
+        return 0
+    fi
+    ip=$(printf '%s\n' "$out" | awk 'NR == 1 { print $1 }')
+    if ! valid_ipv4 "$ip"; then
+        return 0
+    fi
+    if [[ "$live" == "${ip}:${port}" ]]; then
+        return 0
+    fi
+    if "$WG_BIN" set "$TS_M_IFACE" peer "$peer_pub" endpoint "${ip}:${port}" >/dev/null 2>&1; then
+        ts_m_log "endpoint of ${TS_M_IFACE} updated from ${live:-none} to ${ip}:${port} (${host})"
+    else
+        ts_m_log "could not update endpoint of ${TS_M_IFACE} to ${ip}:${port} (${host})"
+    fi
+    return 0
+}
+
+# Atomically writes staged file $1 (passed over fd 3) to target $2 with octal mode $3 using
+# O_CREAT|O_EXCL|O_NOFOLLOW, fsync, and os.replace, refusing symlink targets before and after
+# writing. Optional prefix arguments ($4+) run before python3 (e.g. runuser -u bitcoin -g bitcoin --).
+ts_m_mynode_atomic_write() {
+    local stage_tmp="$1" target="$2" mode="$3"
+    shift 3
+    "$@" python3 - "$target" "$mode" 3< "$stage_tmp" <<'PY' 2>/dev/null
+import os, secrets, sys
+target, mode_s = sys.argv[1:3]
+if os.path.islink(target):
+    sys.exit(1)
+with os.fdopen(3, "rb") as f_in:
+    data = f_in.read()
+try:
+    mode = int(mode_s, 8)
+except ValueError:
+    mode = 0o640
+tmp = f"{target}.tunnelsats.tmp.{os.getpid()}.{secrets.token_hex(6)}"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+try:
+    with os.fdopen(fd, "wb") as f_out:
+        f_out.write(data)
+        f_out.flush()
+        os.fsync(f_out.fileno())
+    os.chmod(tmp, mode)
+    if os.path.islink(target):
+        raise OSError("Target became symlink")
+    os.replace(tmp, target)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
+PY
 }
 
 # managed-mynode-lnd-pre: ExecStartPre=+ of the Lightning unit on the mynode profile.
@@ -7954,7 +7491,7 @@ ts_m_cmd_mynode_lnd_pre() {
     local conflict_listen=0 dup_listen=0 dup_exthost=0 fix_listen=0 fix_exthosts=0
     local add_streamiso="" add_skipproxy=""
     local add_listens_nl="" want_listens_nl="" add_exthosts_nl=""
-    local tmp mode="" owner=""
+    local tmp="" stage_dir="" stage_tmp="" mode="" owner=""
 
     if [[ -L "$inv_file" ]]; then
         ts_m_log "managed-mynode-lnd-pre: ${TS_M_INVENTORY} is a symlink"
@@ -8156,7 +7693,7 @@ ts_m_cmd_mynode_lnd_pre() {
 
     mode=$(stat -c '%a' "$lnd_conf" 2>/dev/null || echo "640")
     owner=$(stat -c '%u:%g' "$lnd_conf" 2>/dev/null || echo "")
-    local stage_dir="/run/tunnelsats"
+    stage_dir="${TS_FS_ROOT}${TS_M_RUN_DIR}"
     if [[ "$EUID" -ne 0 ]] || ! install -d -m 0755 "$stage_dir" 2>/dev/null; then
         stage_dir="${TMPDIR:-/tmp}"
     fi
@@ -8273,39 +7810,17 @@ ts_m_cmd_mynode_lnd_pre() {
         ts_m_log "managed-mynode-lnd-pre: failed to stage reconciled /mnt/hdd/mynode/lnd/lnd.conf"
         exit 1
     fi
-    if [[ "$EUID" -eq 0 ]] && id -u bitcoin >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
-        if ! runuser -u bitcoin -g bitcoin -- python3 - "$lnd_conf" "$mode" 3< "$stage_tmp" <<'PY' 2>/dev/null
-import os, secrets, sys
-target, mode_s = sys.argv[1:3]
-if os.path.islink(target):
-    sys.exit(1)
-with os.fdopen(3, "rb") as f_in:
-    data = f_in.read()
-try:
-    mode = int(mode_s, 8)
-except ValueError:
-    mode = 0o640
-tmp = f"{target}.tunnelsats.tmp.{os.getpid()}.{secrets.token_hex(6)}"
-fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
-try:
-    with os.fdopen(fd, "wb") as f_out:
-        f_out.write(data)
-        f_out.flush()
-        os.fsync(f_out.fileno())
-    os.chmod(tmp, mode)
-    if os.path.islink(target):
-        raise OSError("Target became symlink")
-    os.replace(tmp, target)
-except Exception:
-    try:
-        os.unlink(tmp)
-    except OSError:
-        pass
-    raise
-PY
-        then
+    if [[ "$EUID" -eq 0 ]] && [[ -z "$TS_FS_ROOT" ]] && id -u bitcoin >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        if ! ts_m_mynode_atomic_write "$stage_tmp" "$lnd_conf" "$mode" runuser -u bitcoin -g bitcoin --; then
             rm -f "$stage_tmp" 2>/dev/null || true
             ts_m_log "managed-mynode-lnd-pre: failed to update /mnt/hdd/mynode/lnd/lnd.conf as bitcoin"
+            exit 1
+        fi
+        rm -f "$stage_tmp" 2>/dev/null || true
+    elif [[ "$EUID" -ne 0 || -n "$TS_FS_ROOT" ]] && command -v python3 >/dev/null 2>&1; then
+        if ! ts_m_mynode_atomic_write "$stage_tmp" "$lnd_conf" "$mode"; then
+            rm -f "$stage_tmp" 2>/dev/null || true
+            ts_m_log "managed-mynode-lnd-pre: failed to update /mnt/hdd/mynode/lnd/lnd.conf"
             exit 1
         fi
         rm -f "$stage_tmp" 2>/dev/null || true
@@ -8322,6 +7837,7 @@ PY
         fi
         if ! cp "$stage_tmp" "$tmp" 2>/dev/null; then
             rm -f "$stage_tmp" "$tmp" 2>/dev/null || true
+            ts_m_log "managed-mynode-lnd-pre: failed to copy staged /mnt/hdd/mynode/lnd/lnd.conf"
             exit 1
         fi
         rm -f "$stage_tmp" 2>/dev/null || true
@@ -8329,7 +7845,7 @@ PY
         if [[ -n "$owner" ]] && [[ "$EUID" -eq 0 ]]; then
             chown -h "$owner" "$tmp" 2>/dev/null || chown -h "${TS_M_INV_USER}:bitcoin" "$tmp" 2>/dev/null || true
         fi
-        if ! mv -f "$tmp" "$lnd_conf" 2>/dev/null; then
+        if [[ -L "$lnd_conf" ]] || ! mv -f "$tmp" "$lnd_conf" 2>/dev/null; then
             rm -f "$tmp" 2>/dev/null || true
             ts_m_log "managed-mynode-lnd-pre: failed to update /mnt/hdd/mynode/lnd/lnd.conf"
             exit 1
@@ -8872,22 +8388,32 @@ ts_m_user_home() {
 # the unit's User. Sets TS_M_NC_FILES (files that exist and can be read) and TS_M_NC_REASON (why
 # nothing usable was found). Read-only.
 ts_m_node_config_files() {
-    local impl="$1" unit="$2" arg prev="" conf="" dir="" user home candidates=() f
+    local impl="$1" unit="$2" arg tok prev="" conf="" dir="" net="" user home candidates=() f
     TS_M_NC_FILES=()
     TS_M_NC_REASON=""
     while IFS= read -r arg; do
+        tok="$arg"
+        tok="${tok#\'}"
+        tok="${tok%\'}"
+        tok="${tok#\"}"
+        tok="${tok%\"}"
         case "$prev" in
-            --configfile|-C) conf="$arg" ;;
-            --conf) conf="$arg" ;;
-            --lnddir|--lightning-dir|--lit-dir) dir="$arg" ;;
+            --configfile|-C) conf="$tok" ;;
+            --conf) conf="$tok" ;;
+            --lnddir|--lightning-dir|--lit-dir) dir="$tok" ;;
+            --network) net="$tok" ;;
         esac
-        case "$arg" in
-            --configfile=*) conf="${arg#*=}" ;;
-            --conf=*) conf="${arg#*=}" ;;
-            --lnddir=*|--lightning-dir=*|--lit-dir=*) dir="${arg#*=}" ;;
+        case "$tok" in
+            --configfile=*) conf="${tok#*=}" ;;
+            --conf=*) conf="${tok#*=}" ;;
+            --lnddir=*|--lightning-dir=*|--lit-dir=*) dir="${tok#*=}" ;;
+            --network=*) net="${tok#*=}" ;;
         esac
-        prev="$arg"
+        prev="$tok"
     done < <(ts_m_unit_execstart_argv "$unit" || true)
+    conf="${conf#\'}"; conf="${conf%\'}"; conf="${conf#\"}"; conf="${conf%\"}"
+    dir="${dir#\'}"; dir="${dir%\'}"; dir="${dir#\"}"; dir="${dir%\"}"
+    net="${net#\'}"; net="${net%\'}"; net="${net#\"}"; net="${net%\"}"
     if [[ -z "$conf" ]] && [[ -z "$dir" ]]; then
         user=$(ts_m_unit_prop "$unit" User)
         if [[ -z "$user" ]] || ! home=$(ts_m_user_home "$user"); then
@@ -8905,7 +8431,12 @@ ts_m_node_config_files() {
     else
         case "$impl" in
             lnd) candidates=("${dir}/lnd.conf") ;;
-            cln) candidates=("${dir}/config" "${dir}/bitcoin/config") ;;
+            cln)
+                candidates=("${dir}/config" "${dir}/bitcoin/config")
+                if [[ -n "$net" ]] && [[ "$net" != "bitcoin" ]] && [[ "$net" != "mainnet" ]] && [[ "$net" != "." ]] && [[ "$net" != ".." ]] && [[ "$net" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                    candidates+=("${dir}/${net}/config")
+                fi
+                ;;
             lit) candidates=("${dir}/lit.conf") ;;
         esac
     fi
@@ -9137,32 +8668,746 @@ ts_m_cln_config_includes() {
         }' "$1" 2>/dev/null
 }
 
-# Prints the TCP ports of the non-loopback Lightning listen addresses set in the node config of
-# unit $2 (implementation $1): LND/LIT listen, CLN addr and bind-addr. Nothing if none is set.
-ts_m_node_config_listen_ports() {
-    local impl="$1" unit="$2" f entry key val host port
-    ts_m_node_config_files "$impl" "$unit"
-    for f in "${TS_M_NC_FILES[@]}"; do
-        while IFS= read -r entry; do
-            entry="${entry#*|}"
-            key="${entry%%|*}"
-            val="${entry#*|}"
-            case "$impl:$key" in
-                lnd:listen|lit:listen|lit:lnd.listen|cln:addr|cln:bind-addr) ;;
-                *) continue ;;
-            esac
-            if [[ ! "$val" =~ ^(.*):([0-9]{1,5})$ ]]; then
+# Prints active settings of config file $1 as "<line number>|<section>|<key>|<value>",
+# with section and key lowercased so LND/LIT INI sections like [watchtower] stay distinct from
+# [Application Options] and [lnd].
+ts_m_config_settings_sectioned() {
+    awk '
+        BEGIN { sec = "" }
+        { sub(/\r$/, "") }
+        {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            if (line == "" || line ~ /^[#;]/) next
+            if (line ~ /^\[[^]]*\][[:space:]]*$/) {
+                sec = tolower(line)
+                gsub(/^\[[[:space:]]*|[[:space:]]*\][[:space:]]*$/, "", sec)
+                next
+            }
+            key = line; val = ""
+            eq = index(line, "=")
+            if (eq > 0) { key = substr(line, 1, eq - 1); val = substr(line, eq + 1) }
+            sub(/[[:space:]]+$/, "", key); sub(/^[[:space:]]+/, "", val); sub(/[[:space:]]+$/, "", val)
+            print NR "|" sec "|" tolower(key) "|" val
+        }' "$1" 2>/dev/null
+}
+
+# Recursively expands CLN include directives starting from file paths passed as arguments (logical
+# paths without TS_FS_ROOT). Populates TS_M_CLN_EXPANDED_FILES with readable files and appends any
+# missing, unreadable, unresolvable, or overly nested include paths to TS_M_CLN_INCLUDE_ERR.
+ts_m_cln_expand_includes() {
+    TS_M_CLN_EXPANDED_FILES=()
+    TS_M_CLN_INCLUDE_ERR=""
+    local -a queue=()
+    local -a depths=()
+    local -A seen_path=()
+    local f cur depth full inc inc_path resolved dir dup existing_f
+    for f in "$@"; do
+        [[ -n "$f" ]] || continue
+        queue+=("$f")
+        depths+=(0)
+    done
+    local idx=0
+    while [[ "$idx" -lt ${#queue[@]} ]]; do
+        cur="${queue[$idx]}"
+        depth="${depths[$idx]}"
+        idx=$((idx + 1))
+        [[ -n "${seen_path[$cur]:-}" ]] && continue
+        seen_path["$cur"]=1
+        full="${TS_FS_ROOT}${cur}"
+        if [[ ! -f "$full" ]] || [[ ! -r "$full" ]]; then
+            if [[ "$depth" -gt 0 ]]; then
+                TS_M_CLN_INCLUDE_ERR="${TS_M_CLN_INCLUDE_ERR:+${TS_M_CLN_INCLUDE_ERR}; }CLN include ${cur} cannot be read"
+            fi
+            continue
+        fi
+        dup=0
+        for existing_f in "${TS_M_CLN_EXPANDED_FILES[@]}"; do
+            if [[ "$full" -ef "${TS_FS_ROOT}${existing_f}" ]]; then
+                dup=1
+                break
+            fi
+        done
+        if [[ "$dup" -eq 1 ]]; then
+            continue
+        fi
+        TS_M_CLN_EXPANDED_FILES+=("$cur")
+        while IFS= read -r inc; do
+            inc_path="${inc#*|}"
+            inc_path="${inc_path#"${inc_path%%[![:space:]]*}"}"
+            inc_path="${inc_path%"${inc_path##*[![:space:]]}"}"
+            inc_path="${inc_path%\'}"; inc_path="${inc_path#\'}"
+            inc_path="${inc_path%\"}"; inc_path="${inc_path#\"}"
+            if [[ -z "$inc_path" ]] || [[ "$inc_path" == *'$'* ]]; then
+                TS_M_CLN_INCLUDE_ERR="${TS_M_CLN_INCLUDE_ERR:+${TS_M_CLN_INCLUDE_ERR}; }CLN include ${inc_path:-empty} in ${cur} cannot be resolved"
                 continue
             fi
-            host="${BASH_REMATCH[1]}"
-            port="${BASH_REMATCH[2]}"
-            case "$host" in
-                localhost|127.*|"[::1]"|::1) continue ;;
-            esac
-            echo "$port"
-        done < <(ts_m_config_settings "${TS_FS_ROOT}${f}")
+            if [[ "$depth" -ge 16 ]]; then
+                TS_M_CLN_INCLUDE_ERR="${TS_M_CLN_INCLUDE_ERR:+${TS_M_CLN_INCLUDE_ERR}; }CLN include nesting exceeds limit at ${inc_path}"
+                continue
+            fi
+            if [[ "$inc_path" == /* ]]; then
+                resolved="$inc_path"
+            else
+                dir="${cur%/*}"
+                [[ "$dir" == "$cur" ]] && dir=""
+                resolved="${dir}/${inc_path}"
+            fi
+            queue+=("$resolved")
+            depths+=($((depth + 1)))
+        done < <(ts_m_cln_config_includes "$full")
     done
     return 0
+}
+
+# Parses a Lightning listen/addr/bind-addr value and prints:
+#   - its TCP port (1..65535) when non-loopback and static,
+#   - nothing for loopback, Tor proxy/onion, unix socket, or disabled values,
+#   - "UNPARSEABLE" for non-loopback ephemeral (:0) or unrecognized syntax (fail-closed).
+ts_parse_ln_listen_port() {
+    local val="$1" lower="" host="" port=""
+    val="${val#"${val%%[![:space:]]*}"}"
+    val="${val%"${val##*[![:space:]]}"}"
+    # Strip trailing inline comment preceded by whitespace (listen addresses never contain spaces)
+    if [[ "$val" =~ ^([^[:space:]]+)[[:space:]]+[#\;] ]]; then
+        val="${BASH_REMATCH[1]}"
+    fi
+    if [[ "$val" =~ ^\"(.*)\"$ ]] || [[ "$val" =~ ^\'(.*)\'$ ]]; then
+        val="${BASH_REMATCH[1]}"
+    fi
+    val="${val#"${val%%[![:space:]]*}"}"
+    val="${val%"${val##*[![:space:]]}"}"
+    lower="${val,,}"
+    case "$lower" in
+        ""|none|false|/*|autotor:*|statictor:*) return 0 ;;
+    esac
+    if [[ "$lower" =~ \.onion(:[0-9]{1,5})?$ ]]; then
+        return 0
+    fi
+    # Strip CLN websocket listener prefixes case-insensitively (ws: / wss:)
+    if [[ "$lower" == wss:* ]]; then
+        val="${val:4}"
+    elif [[ "$lower" == ws:* ]]; then
+        val="${val:3}"
+    fi
+    lower="${val,,}"
+    if [[ -z "$val" ]]; then
+        echo "UNPARSEABLE"
+        return 0
+    fi
+    if [[ "$val" =~ ^([0-9]{1,5})$ ]]; then
+        host=""
+        port="${BASH_REMATCH[1]}"
+    elif [[ "$val" =~ ^:([0-9]{1,5})$ ]]; then
+        host=""
+        port="${BASH_REMATCH[1]}"
+    elif [[ "$val" =~ ^\[([^]]+)\]:([0-9]{1,5})$ ]]; then
+        host="[${BASH_REMATCH[1]}]"
+        port="${BASH_REMATCH[2]}"
+    elif [[ "$val" =~ ^\[([^]]+)\]$ ]]; then
+        host="[${BASH_REMATCH[1]}]"
+        port="$TS_M_LN_PORT"
+    elif [[ "$val" =~ ^([^:]+):([0-9]{1,5})$ ]]; then
+        host="${BASH_REMATCH[1]}"
+        port="${BASH_REMATCH[2]}"
+    elif [[ "$val" == *:*:* ]] && [[ "$val" =~ ^[0-9A-Fa-f:.]+(%[A-Za-z0-9_.-]+)?$ ]]; then
+        # Bare IPv6 address without :port (e.g. ::, ::1, 2001:db8::1) defaults to 9735
+        host="$val"
+        port="$TS_M_LN_PORT"
+    elif [[ "$val" =~ ^[A-Za-z0-9._*-]+$ ]]; then
+        # Bare IPv4, wildcard *, or hostname without :port defaults to 9735
+        host="$val"
+        port="$TS_M_LN_PORT"
+    else
+        echo "UNPARSEABLE"
+        return 0
+    fi
+    case "${host,,}" in
+        localhost|127.*|"[::1]"|::1|"::ffff:127."*|"[:ffff:127."*|"\[::ffff:127."*|"[::ffff:127."*|autotor:*|statictor:*)
+            return 0
+            ;;
+    esac
+    if [[ "${host,,}" =~ \.onion$ ]]; then
+        return 0
+    fi
+    if [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )); then
+        echo "$port"
+    else
+        echo "UNPARSEABLE"
+    fi
+    return 0
+}
+
+# Extracts Lightning P2P listen ports from an argv list. $1 = impl (lnd|lit|cln|any),
+# remaining arguments = argv words. Prints one port or "UNPARSEABLE:<raw>" per matched flag.
+ts_m_extract_listen_ports_from_argv() {
+    local impl="$1"
+    shift
+    local -a argv=("$@")
+    local i=0 n="${#argv[@]}" raw_arg arg lower val_arg parsed
+    while [[ "$i" -lt "$n" ]]; do
+        raw_arg="${argv[$i]}"
+        arg="$raw_arg"
+        arg="${arg#\'}"; arg="${arg%\'}"; arg="${arg#\"}"; arg="${arg%\"}"
+        lower="${arg,,}"
+        val_arg=""
+        case "${impl}:${lower}" in
+            lnd:--listen=*|lit:--listen=*|lit:--lnd.listen=*|cln:--addr=*|cln:--bind-addr=*|any:--listen=*|any:--lnd.listen=*|any:--addr=*|any:--bind-addr=*)
+                val_arg="${arg#*=}"
+                ;;
+            lnd:--listen|lit:--listen|lit:--lnd.listen|cln:--addr|cln:--bind-addr|any:--listen|any:--lnd.listen|any:--addr|any:--bind-addr)
+                if [[ $((i + 1)) -lt "$n" ]]; then
+                    i=$((i + 1))
+                    val_arg="${argv[$i]}"
+                else
+                    echo "UNPARSEABLE:${arg}"
+                fi
+                ;;
+        esac
+        if [[ -n "$val_arg" ]]; then
+            val_arg="${val_arg#\'}"; val_arg="${val_arg%\'}"; val_arg="${val_arg#\"}"; val_arg="${val_arg%\"}"
+            parsed=$(ts_parse_ln_listen_port "$val_arg")
+            if [[ "$parsed" == "UNPARSEABLE" ]]; then
+                echo "UNPARSEABLE:${arg}=${val_arg}"
+            elif [[ -n "$parsed" ]]; then
+                echo "$parsed"
+            fi
+        fi
+        i=$((i + 1))
+    done
+    return 0
+}
+
+# Reads the live NUL-separated /proc/<MainPID>/cmdline of systemd unit $1 into TS_M_LIVE_ARGV.
+# Succeeds only when the unit has a running MainPID whose cmdline is readable.
+ts_m_unit_live_cmdline_argv() {
+    local unit="$1" pid="" cmdfile="" word=""
+    TS_M_LIVE_ARGV=()
+    pid=$(ts_m_unit_prop "$unit" MainPID)
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    cmdfile="${TS_FS_ROOT}/proc/${pid}/cmdline"
+    [[ -f "$cmdfile" ]] && [[ -r "$cmdfile" ]] || return 1
+    while IFS= read -r -d '' word || [[ -n "$word" ]]; do
+        TS_M_LIVE_ARGV+=("$word")
+    done < "$cmdfile"
+    [[ ${#TS_M_LIVE_ARGV[@]} -gt 0 ]]
+}
+
+# Scans a single Lightning config file $2 (logical path without TS_FS_ROOT) for implementation $1
+# (lnd|lit|cln), appending unique ports to TS_M_LP_PORTS and any unparseable clearnet listen
+# addresses to TS_M_LP_UNVERIFIED. For lit, also records any referenced lnd.configfile / lnd.lnddir
+# path into TS_M_LP_EXTRA_LND_FILES.
+ts_m_scan_config_file_listen_ports() {
+    local impl="$1" f="$2" full="${TS_FS_ROOT}${2}" entry sec key val parsed
+    [[ -f "$full" ]] && [[ -r "$full" ]] || return 0
+    while IFS= read -r entry; do
+        entry="${entry#*|}"
+        sec="${entry%%|*}"
+        entry="${entry#*|}"
+        key="${entry%%|*}"
+        val="${entry#*|}"
+        if [[ "$impl" == "lit" ]]; then
+            if { [[ "$key" == "lnd.configfile" ]] || [[ "$sec" == "lnd" && "$key" == "configfile" ]]; } && [[ -n "$val" ]]; then
+                val="${val#\'}"; val="${val%\'}"; val="${val#\"}"; val="${val%\"}"
+                TS_M_LP_EXTRA_LND_FILES+=("$val")
+                continue
+            elif { [[ "$key" == "lnd.lnddir" ]] || [[ "$sec" == "lnd" && "$key" == "lnddir" ]]; } && [[ -n "$val" ]]; then
+                val="${val#\'}"; val="${val%\'}"; val="${val#\"}"; val="${val%\"}"
+                TS_M_LP_EXTRA_LND_FILES+=("${val%/}/lnd.conf")
+                continue
+            fi
+        fi
+        case "$impl:$key" in
+            lnd:listen)
+                [[ -z "$sec" || "$sec" == "application options" ]] || continue
+                ;;
+            lit:lnd.listen|lit:listen)
+                [[ -z "$sec" || "$sec" == "application options" || "$sec" == "lnd" ]] || continue
+                ;;
+            cln:addr|cln:bind-addr)
+                ;;
+            *) continue ;;
+        esac
+        parsed=$(ts_parse_ln_listen_port "$val")
+        if [[ "$parsed" == "UNPARSEABLE" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen address (${key}=${val}) in ${f}"
+        elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+            TS_M_LP_SEEN["$parsed"]=1
+            TS_M_LP_PORTS+=("$parsed")
+        fi
+    done < <(ts_m_config_settings_sectioned "$full")
+    return 0
+}
+
+# Collects all non-loopback Lightning P2P listen ports for implementation $1 / unit $2
+# (optional profile $3) across config files, CLN includes, LIT lnd.configfile/lnd.lnddir
+# references, systemd ExecStart, RaspiBlitz guard env files, and live /proc/<MainPID>/cmdline.
+# Populates TS_M_LP_PORTS (array) and TS_M_LP_UNVERIFIED (non-empty when any source could not be
+# verified reliably, so callers can fail closed).
+ts_m_collect_ln_listen_ports() {
+    local impl="$1" unit="$2" profile="${3:-${TS_OPT_PROFILE:-${TS_M_INV_PROFILE:-}}}"
+    if [[ -z "$profile" ]] && [[ -d "${TS_FS_ROOT}/home/admin/config.scripts" ]]; then
+        profile="raspiblitz"
+    fi
+    local f extra_f parsed exec_prop="" env_content="" env_flags=""
+    local -a scan_files=()
+    local -a extra_live_files=()
+    local -A scanned_real=()
+    TS_M_LP_PORTS=()
+    TS_M_LP_UNVERIFIED=""
+    TS_M_LP_EXTRA_LND_FILES=()
+    declare -gA TS_M_LP_SEEN=()
+
+    ts_m_node_config_files "$impl" "$unit"
+    if [[ "$TS_M_NC_REASON" == *"cannot be read"* ]] || [[ "$TS_M_NC_REASON" == *"cannot be resolved"* ]] || \
+        { [[ "$TS_M_NC_REASON" == *"location is unknown"* ]] && [[ -n "$(ts_m_unit_prop "$unit" User)" ]]; }; then
+        TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${TS_M_NC_REASON}"
+    fi
+    scan_files=("${TS_M_NC_FILES[@]}")
+
+    # Also harvest config paths from live /proc/<MainPID>/cmdline if the daemon is running
+    if ts_m_unit_live_cmdline_argv "$unit"; then
+        local arg prev="" conf="" dir="" net="" tok
+        for arg in "${TS_M_LIVE_ARGV[@]}"; do
+            tok="${arg#\'}"; tok="${tok%\'}"; tok="${tok#\"}"; tok="${tok%\"}"
+            case "$prev" in
+                --configfile|-C|--conf) conf="$tok" ;;
+                --lnddir|--lightning-dir|--lit-dir) dir="$tok" ;;
+                --network) net="$tok" ;;
+            esac
+            case "$tok" in
+                --configfile=*|--conf=*) conf="${tok#*=}" ;;
+                --lnddir=*|--lightning-dir=*|--lit-dir=*) dir="${tok#*=}" ;;
+                --network=*) net="${tok#*=}" ;;
+            esac
+            prev="$tok"
+        done
+        if [[ -n "$conf" ]]; then
+            extra_live_files+=("$conf")
+        elif [[ -n "$dir" ]]; then
+            case "$impl" in
+                lnd) extra_live_files+=("${dir}/lnd.conf") ;;
+                cln)
+                    extra_live_files+=("${dir}/config" "${dir}/bitcoin/config")
+                    [[ -n "$net" ]] && [[ "$net" != "bitcoin" ]] && [[ "$net" != "mainnet" ]] && [[ "$net" != "." ]] && [[ "$net" != ".." ]] && [[ "$net" =~ ^[A-Za-z0-9._-]+$ ]] && extra_live_files+=("${dir}/${net}/config")
+                    ;;
+                lit) extra_live_files+=("${dir}/lit.conf") ;;
+            esac
+        fi
+        for extra_f in "${extra_live_files[@]}"; do
+            if [[ "$extra_f" == /* ]]; then
+                if [[ -f "${TS_FS_ROOT}${extra_f}" ]] && [[ -r "${TS_FS_ROOT}${extra_f}" ]]; then
+                    scan_files+=("$extra_f")
+                elif [[ -e "${TS_FS_ROOT}${extra_f}" ]]; then
+                    TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${extra_f} cannot be read"
+                fi
+            fi
+        done
+    fi
+
+    if [[ "$impl" == "cln" ]] && [[ ${#scan_files[@]} -gt 0 ]]; then
+        # Also follow CLN network=<net> / testnet / signet / regtest directives in base config files
+        local cln_f cln_dir cln_entry cln_key cln_val cln_net
+        local -a cln_net_files=()
+        for cln_f in "${scan_files[@]}"; do
+            [[ -f "${TS_FS_ROOT}${cln_f}" ]] && [[ -r "${TS_FS_ROOT}${cln_f}" ]] || continue
+            cln_dir="${cln_f%/*}"
+            while IFS= read -r cln_entry; do
+                cln_entry="${cln_entry#*|}"
+                cln_key="${cln_entry%%|*}"
+                cln_val="${cln_entry#*|}"
+                cln_net=""
+                case "$cln_key" in
+                    network)
+                        cln_net="${cln_val#\'}"; cln_net="${cln_net%\'}"
+                        cln_net="${cln_net#\"}"; cln_net="${cln_net%\"}"
+                        ;;
+                    testnet|signet|regtest)
+                        case "${cln_val,,}" in ""|true|1) cln_net="$cln_key" ;; esac
+                        ;;
+                esac
+                if [[ -n "$cln_net" ]] && [[ "$cln_net" != "." ]] && [[ "$cln_net" != ".." ]] && [[ "$cln_net" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                    if [[ -f "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]] && [[ -r "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]]; then
+                        cln_net_files+=("${cln_dir}/${cln_net}/config")
+                    elif [[ -e "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]]; then
+                        TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${cln_dir}/${cln_net}/config cannot be read"
+                    fi
+                fi
+            done < <(ts_m_config_settings "${TS_FS_ROOT}${cln_f}")
+        done
+        if [[ ${#cln_net_files[@]} -gt 0 ]]; then
+            scan_files+=("${cln_net_files[@]}")
+        fi
+        ts_m_cln_expand_includes "${scan_files[@]}"
+        scan_files=("${TS_M_CLN_EXPANDED_FILES[@]}")
+        if [[ -n "$TS_M_CLN_INCLUDE_ERR" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${TS_M_CLN_INCLUDE_ERR}"
+        fi
+    fi
+
+    for f in "${scan_files[@]}"; do
+        [[ -n "${scanned_real[$f]:-}" ]] && continue
+        scanned_real["$f"]=1
+        ts_m_scan_config_file_listen_ports "$impl" "$f"
+    done
+
+    if [[ "$impl" == "lit" ]] && [[ ${#TS_M_LP_EXTRA_LND_FILES[@]} -gt 0 ]]; then
+        for extra_f in "${TS_M_LP_EXTRA_LND_FILES[@]}"; do
+            extra_f="${extra_f#\'}"; extra_f="${extra_f%\'}"; extra_f="${extra_f#\"}"; extra_f="${extra_f%\"}"
+            if [[ "$extra_f" != /* ]] || [[ "$extra_f" == *'$'* ]]; then
+                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }LIT lnd config path ${extra_f} cannot be resolved"
+            elif [[ -f "${TS_FS_ROOT}${extra_f}" ]] && [[ -r "${TS_FS_ROOT}${extra_f}" ]]; then
+                ts_m_scan_config_file_listen_ports "lnd" "$extra_f"
+            elif [[ -e "${TS_FS_ROOT}${extra_f}" ]]; then
+                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${extra_f} cannot be read"
+            fi
+        done
+    fi
+
+    # Inspect systemd ExecStart flags (and RaspiBlitz guard env file when active)
+    exec_prop=$(ts_m_unit_prop "$unit" ExecStart)
+    if [[ -n "$exec_prop" ]]; then
+        if ts_m_execstart_args "$unit" "$profile" 2>/dev/null; then
+            while IFS= read -r parsed; do
+                if [[ "$parsed" == UNPARSEABLE:* ]]; then
+                    TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen flag (${parsed#UNPARSEABLE:}) in ${unit}"
+                elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+                    TS_M_LP_SEEN["$parsed"]=1
+                    TS_M_LP_PORTS+=("$parsed")
+                fi
+            done < <(ts_m_extract_listen_ports_from_argv "$impl" "${TS_M_EXEC_ARGV[@]}")
+        else
+            # Handle verified RaspiBlitz guard units whose env file currently holds active TunnelSats flags
+            local rb_verified=0 orig_exec_reason="$TS_M_EXEC_REASON"
+            local rb_safe_re='^[]A-Za-z0-9_./:=@,[:blank:]+[-]+$'
+            if [[ "$profile" == "raspiblitz" ]] && ts_m_raspiblitz_guard_ctx "$unit" && \
+                ts_m_execstart_args "$unit" "$profile" "empty" 2>/dev/null; then
+                local rb_state
+                rb_state=$(ts_m_raspiblitz_env_state "${TS_FS_ROOT}${TS_M_RB_ENVFILE}" "$TS_M_RB_VAR")
+                if [[ "$rb_state" == "flags" ]]; then
+                    env_content=$(cat "${TS_FS_ROOT}${TS_M_RB_ENVFILE}" 2>/dev/null || true)
+                    env_flags="${env_content#"${TS_M_RB_VAR}="}"
+                    if [[ "$env_content" == "${TS_M_RB_VAR}="* ]] && [[ "$env_flags" =~ $rb_safe_re ]]; then
+                        rb_verified=1
+                        while IFS= read -r parsed; do
+                            if [[ "$parsed" == UNPARSEABLE:* ]]; then
+                                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen flag (${parsed#UNPARSEABLE:}) in ${unit}"
+                            elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+                                TS_M_LP_SEEN["$parsed"]=1
+                                TS_M_LP_PORTS+=("$parsed")
+                            fi
+                        done < <(ts_m_extract_listen_ports_from_argv "$impl" "${TS_M_EXEC_ARGV[@]}")
+                        local -a rb_flag_words=()
+                        read -r -a rb_flag_words <<< "$env_flags"
+                        while IFS= read -r parsed; do
+                            if [[ "$parsed" == UNPARSEABLE:* ]]; then
+                                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen flag (${parsed#UNPARSEABLE:}) in ${TS_M_RB_ENVFILE}"
+                            elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+                                TS_M_LP_SEEN["$parsed"]=1
+                                TS_M_LP_PORTS+=("$parsed")
+                            fi
+                        done < <(ts_m_extract_listen_ports_from_argv "$impl" "${rb_flag_words[@]}")
+                    fi
+                fi
+            fi
+            [[ "$rb_verified" -eq 0 ]] && TS_M_EXEC_REASON="${orig_exec_reason:-$TS_M_EXEC_REASON}"
+            if [[ "$rb_verified" -eq 0 ]]; then
+                # Still extract any visible listen flags defensively from raw ExecStart tokens
+                if ts_m_execstart_tokens "$unit"; then
+                    while IFS= read -r parsed; do
+                        if [[ "$parsed" == UNPARSEABLE:* ]]; then
+                            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen flag (${parsed#UNPARSEABLE:}) in ${unit}"
+                        elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+                            TS_M_LP_SEEN["$parsed"]=1
+                            TS_M_LP_PORTS+=("$parsed")
+                        fi
+                    done < <(ts_m_extract_listen_ports_from_argv "$impl" "${TS_M_EXEC_ARGV[@]}")
+                fi
+                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${TS_M_EXEC_REASON:-the command line (ExecStart) of ${unit} cannot be verified}"
+            fi
+        fi
+    fi
+
+    # Defense in depth: also inspect live /proc/<MainPID>/cmdline flags if the process is running
+    if [[ ${#TS_M_LIVE_ARGV[@]} -gt 0 ]]; then
+        while IFS= read -r parsed; do
+            if [[ "$parsed" == UNPARSEABLE:* ]]; then
+                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }unparseable or dynamic P2P listen flag (${parsed#UNPARSEABLE:}) in running ${unit}"
+            elif [[ -n "$parsed" ]] && [[ -z "${TS_M_LP_SEEN[$parsed]:-}" ]]; then
+                TS_M_LP_SEEN["$parsed"]=1
+                TS_M_LP_PORTS+=("$parsed")
+            fi
+        done < <(ts_m_extract_listen_ports_from_argv "$impl" "${TS_M_LIVE_ARGV[@]}")
+    fi
+    return 0
+}
+
+# Prints the TCP ports of the non-loopback Lightning listen addresses set in the node config,
+# CLN includes, ExecStart, and running cmdline of unit $2 (implementation $1).
+ts_m_node_config_listen_ports() {
+    local impl="$1" unit="$2" profile="${3:-${TS_OPT_PROFILE:-${TS_M_INV_PROFILE:-}}}" p
+    ts_m_collect_ln_listen_ports "$impl" "$unit" "$profile"
+    for p in "${TS_M_LP_PORTS[@]}"; do
+        echo "$p"
+    done
+    return 0
+}
+
+# Builds the comma-separated P2P port exclusion list for managed chain in: starts with
+# TS_M_LN_P2P_PORTS (9735, 9736) and includes any additional non-loopback P2P ports configured
+# for impl $1 / unit $2 (optional profile $3) so direct peer traffic never receives TS_M_REPLY_MARK.
+# Prefixes the list with "failclosed:" if any P2P listener source could not be verified reliably.
+ts_m_effective_p2p_ports() {
+    local impl="${1:-}" unit="${2:-}" profile="${3:-${TS_OPT_PROFILE:-${TS_M_INV_PROFILE:-}}}"
+    local out="$TS_M_LN_P2P_PORTS" p
+    local -A seen=([9735]=1 [9736]=1)
+    if [[ -n "$impl" ]] && [[ -n "$unit" ]]; then
+        ts_m_collect_ln_listen_ports "$impl" "$unit" "$profile"
+        for p in "${TS_M_LP_PORTS[@]}"; do
+            if [[ "$p" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$p <= 65535 )) && [[ -z "${seen[$p]:-}" ]]; then
+                seen["$p"]=1
+                out="${out}, ${p}"
+            fi
+        done
+        if [[ -n "$TS_M_LP_UNVERIFIED" ]]; then
+            echo "failclosed:${out}"
+            return 0
+        fi
+    fi
+    echo "$out"
+}
+
+# Verifies that Lightning listens on TS_M_LN_PORT (9735), has no unverifiable P2P listener
+# sources (e.g. unreadable CLN includes, dynamic :0 ports, opaque wrapper ExecStart), and does not
+# expose unsupported extra non-loopback P2P ports outside 9735/9736 that could bypass the tunnel.
+ts_m_check_ln_listen_ports() {
+    local impl="$1" unit="$2" profile="${3:-${TS_OPT_PROFILE:-${TS_M_INV_PROFILE:-}}}" port_ok=0 p
+    local -a extra_ports=()
+    local -A seen_extra=()
+    ts_m_collect_ln_listen_ports "$impl" "$unit" "$profile"
+    if [[ -n "$TS_M_LP_UNVERIFIED" ]]; then
+        ts_fail 7 E_LN_PORT refused "Cannot verify all Lightning P2P listeners (${TS_M_LP_UNVERIFIED}); resolve this so direct peer connections cannot bypass the tunnel"
+    fi
+    if [[ ${#TS_M_LP_PORTS[@]} -eq 0 ]]; then
+        return 0
+    fi
+    for p in "${TS_M_LP_PORTS[@]}"; do
+        if [[ "$p" == "$TS_M_LN_PORT" ]]; then
+            port_ok=1
+        elif [[ "$p" != "9736" ]] && [[ -z "${seen_extra[$p]:-}" ]]; then
+            seen_extra["$p"]=1
+            extra_ports+=("$p")
+        fi
+    done
+    if [[ "$port_ok" -eq 0 ]]; then
+        ts_fail 7 E_LN_PORT refused "Lightning listens on port(s) ${TS_M_LP_PORTS[*]}; the TunnelSats server forwards to ${TS_M_LN_PORT}"
+    fi
+    if [[ ${#extra_ports[@]} -gt 0 ]]; then
+        ts_fail 7 E_LN_PORT refused "Lightning also listens on unsupported P2P port(s) ${extra_ports[*]}; remove them so direct peer connections cannot bypass the tunnel"
+    fi
+    return 0
+}
+
+# Collects all non-loopback Lightning P2P listen ports for legacy unmanaged mode across installed
+# Lightning systemd units (config files, ExecStart, CLN includes, live cmdline) and standard config
+# paths under TS_FS_ROOT. Sets TS_LEGACY_P2P_PORTS ("9735, 9736[, ...]") and
+# TS_LEGACY_P2P_UNVERIFIED (non-empty when any source could not be verified reliably).
+ts_legacy_collect_p2p_ports() {
+    local out="9735, 9736" f full p u impl legacy_profile=""
+    local -A seen=([9735]=1 [9736]=1)
+    local -A visited=()
+    local -a lnd_candidates=()
+    local -a cln_candidates=()
+    local -a lit_candidates=()
+    TS_LEGACY_P2P_PORTS="$out"
+    TS_LEGACY_P2P_UNVERIFIED=""
+
+    if [[ "$PLATFORM" == "raspiblitz" ]] || [[ -d "${TS_FS_ROOT}/home/admin/config.scripts" ]]; then
+        legacy_profile="raspiblitz"
+    fi
+
+    # Scope legacy discovery to the selected Lightning implementation when LN_IMPL is set
+    local scope_impl="${LN_IMPL:-}"
+
+    # Inspect installed Lightning systemd units (real host, or stubbed SYSTEMCTL_BIN in tests)
+    if [[ -z "$TS_FS_ROOT" ]] || [[ "$SYSTEMCTL_BIN" != "systemctl" ]]; then
+        local -a unit_specs=(
+            "lnd:lnd.service" "lnd:tlnd.service" "lnd:slnd.service"
+            "cln:lightningd.service" "cln:tlightningd.service" "cln:slightningd.service"
+            "lit:litd.service" "lit:lit.service"
+        )
+        local spec
+        for spec in "${unit_specs[@]}"; do
+            impl="${spec%%:*}"
+            u="${spec#*:}"
+            if [[ -n "$scope_impl" ]] && [[ "$impl" != "$scope_impl" ]]; then
+                continue
+            fi
+            if [[ "$(ts_m_unit_prop "$u" LoadState)" == "loaded" ]]; then
+                ts_m_collect_ln_listen_ports "$impl" "$u" "$legacy_profile"
+                for p in "${TS_M_LP_PORTS[@]}"; do
+                    if [[ "$p" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$p <= 65535 )) && [[ -z "${seen[$p]:-}" ]]; then
+                        seen["$p"]=1
+                        out="${out}, ${p}"
+                    fi
+                done
+                if [[ -n "$TS_M_LP_UNVERIFIED" ]]; then
+                    TS_LEGACY_P2P_UNVERIFIED="${TS_LEGACY_P2P_UNVERIFIED:+${TS_LEGACY_P2P_UNVERIFIED}; }${TS_M_LP_UNVERIFIED}"
+                fi
+            fi
+        done
+    fi
+
+    if [[ -z "$scope_impl" || "$scope_impl" == "lnd" ]]; then
+        if [[ -n "${node_user:-}" ]]; then
+            lnd_candidates+=("/home/${node_user}/.lnd/lnd.conf")
+        fi
+        lnd_candidates+=(
+            "/home/bitcoin/.lnd/lnd.conf"
+            "/home/lnd/.lnd/lnd.conf"
+            "/data/lnd/lnd.conf"
+            "/mnt/hdd/lnd/lnd.conf"
+            "/mnt/hdd/app-data/lnd/lnd.conf"
+            "/mnt/hdd/mynode/lnd/lnd.conf"
+            "/mnt/hdd/mynode/settings/lnd_custom.conf"
+            "/mnt/hdd/mynode/settings/lnd_extra_config.conf"
+        )
+    fi
+    if [[ -z "$scope_impl" || "$scope_impl" == "cln" ]]; then
+        if [[ -n "${node_user:-}" ]]; then
+            cln_candidates+=("/home/${node_user}/.lightning/config" "/home/${node_user}/.lightning/bitcoin/config")
+        fi
+        cln_candidates+=(
+            "/home/bitcoin/.lightning/config"
+            "/home/bitcoin/.lightning/bitcoin/config"
+            "/mnt/hdd/app-data/.lightning/config"
+            "/mnt/hdd/app-data/.lightning/bitcoin/config"
+        )
+    fi
+    if [[ -z "$scope_impl" || "$scope_impl" == "lit" ]]; then
+        if [[ -n "${node_user:-}" ]]; then
+            lit_candidates+=("/home/${node_user}/.lit/lit.conf")
+        fi
+        lit_candidates+=(
+            "/home/bitcoin/.lit/lit.conf"
+            "/mnt/hdd/app-data/.lit/lit.conf"
+            "/mnt/hdd/mynode/lit/lit.conf"
+        )
+    fi
+
+    TS_M_LP_PORTS=()
+    TS_M_LP_UNVERIFIED=""
+    TS_M_LP_EXTRA_LND_FILES=()
+    declare -gA TS_M_LP_SEEN=()
+
+    for f in "${lnd_candidates[@]}"; do
+        full="${TS_FS_ROOT}${f}"
+        [[ -n "${visited[$full]:-}" ]] && continue
+        visited["$full"]=1
+        if [[ -f "$full" ]] && [[ -r "$full" ]]; then
+            ts_m_scan_config_file_listen_ports "lnd" "$f"
+        elif [[ -e "$full" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${f} cannot be read"
+        fi
+    done
+
+    local -a cln_existing=()
+    for f in "${cln_candidates[@]}"; do
+        full="${TS_FS_ROOT}${f}"
+        [[ -n "${visited[$full]:-}" ]] && continue
+        visited["$full"]=1
+        if [[ -f "$full" ]] && [[ -r "$full" ]]; then
+            cln_existing+=("$f")
+        elif [[ -e "$full" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${f} cannot be read"
+        fi
+    done
+    if [[ ${#cln_existing[@]} -gt 0 ]]; then
+        local cln_f cln_dir cln_entry cln_key cln_val cln_net
+        local -a cln_net_files=()
+        for cln_f in "${cln_existing[@]}"; do
+            cln_dir="${cln_f%/*}"
+            while IFS= read -r cln_entry; do
+                cln_entry="${cln_entry#*|}"
+                cln_key="${cln_entry%%|*}"
+                cln_val="${cln_entry#*|}"
+                cln_net=""
+                case "$cln_key" in
+                    network)
+                        cln_net="${cln_val#\'}"; cln_net="${cln_net%\'}"
+                        cln_net="${cln_net#\"}"; cln_net="${cln_net%\"}"
+                        ;;
+                    testnet|signet|regtest)
+                        case "${cln_val,,}" in ""|true|1) cln_net="$cln_key" ;; esac
+                        ;;
+                esac
+                if [[ -n "$cln_net" ]] && [[ "$cln_net" != "." ]] && [[ "$cln_net" != ".." ]] && [[ "$cln_net" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                    if [[ -f "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]] && [[ -r "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]]; then
+                        cln_net_files+=("${cln_dir}/${cln_net}/config")
+                    elif [[ -e "${TS_FS_ROOT}${cln_dir}/${cln_net}/config" ]]; then
+                        TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${cln_dir}/${cln_net}/config cannot be read"
+                    fi
+                fi
+            done < <(ts_m_config_settings "${TS_FS_ROOT}${cln_f}")
+        done
+        if [[ ${#cln_net_files[@]} -gt 0 ]]; then
+            cln_existing+=("${cln_net_files[@]}")
+        fi
+        ts_m_cln_expand_includes "${cln_existing[@]}"
+        if [[ -n "$TS_M_CLN_INCLUDE_ERR" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${TS_M_CLN_INCLUDE_ERR}"
+        fi
+        for f in "${TS_M_CLN_EXPANDED_FILES[@]}"; do
+            ts_m_scan_config_file_listen_ports "cln" "$f"
+        done
+    fi
+
+    for f in "${lit_candidates[@]}"; do
+        full="${TS_FS_ROOT}${f}"
+        [[ -n "${visited[$full]:-}" ]] && continue
+        visited["$full"]=1
+        if [[ -f "$full" ]] && [[ -r "$full" ]]; then
+            ts_m_scan_config_file_listen_ports "lit" "$f"
+        elif [[ -e "$full" ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${f} cannot be read"
+        fi
+    done
+    for f in "${TS_M_LP_EXTRA_LND_FILES[@]}"; do
+        f="${f#\'}"; f="${f%\'}"; f="${f#\"}"; f="${f%\"}"
+        if [[ "$f" != /* ]] || [[ "$f" == *'$'* ]]; then
+            TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }LIT lnd config path ${f} cannot be resolved"
+        else
+            full="${TS_FS_ROOT}${f}"
+            if [[ -f "$full" ]] && [[ -r "$full" ]]; then
+                ts_m_scan_config_file_listen_ports "lnd" "$f"
+            elif [[ -e "$full" ]]; then
+                TS_M_LP_UNVERIFIED="${TS_M_LP_UNVERIFIED:+${TS_M_LP_UNVERIFIED}; }${f} cannot be read"
+            fi
+        fi
+    done
+
+    for p in "${TS_M_LP_PORTS[@]}"; do
+        if [[ "$p" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$p <= 65535 )) && [[ -z "${seen[$p]:-}" ]]; then
+            seen["$p"]=1
+            out="${out}, ${p}"
+        fi
+    done
+    if [[ -n "$TS_M_LP_UNVERIFIED" ]]; then
+        TS_LEGACY_P2P_UNVERIFIED="${TS_LEGACY_P2P_UNVERIFIED:+${TS_LEGACY_P2P_UNVERIFIED}; }${TS_M_LP_UNVERIFIED}"
+    fi
+    TS_LEGACY_P2P_PORTS="$out"
+    return 0
+}
+
+# Prints the legacy P2P port exclusion list starting with "9735, 9736", prefixed with "failclosed:"
+# if any P2P listener source could not be verified reliably.
+ts_legacy_p2p_ports() {
+    ts_legacy_collect_p2p_ports
+    if [[ -n "$TS_LEGACY_P2P_UNVERIFIED" ]]; then
+        echo "failclosed:${TS_LEGACY_P2P_PORTS}"
+    else
+        echo "$TS_LEGACY_P2P_PORTS"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -9341,10 +9586,16 @@ ts_m_select_ln_user() {
 ts_m_install_preflight() {
     local guess existing kind evidence found listing line ports p port_ok=0 fam profile="${TS_OPT_PROFILE:-baremetal}"
     guess=$(ts_guess_platform "$TS_FS_ROOT")
+    if ts_has_umbrel_marker "$TS_FS_ROOT"; then
+        guess="umbrel"
+    fi
     if [[ -n "$TS_OPT_PLATFORM" ]] && [[ "$TS_OPT_PLATFORM" != "$profile" ]]; then
         ts_fail 7 E_PLATFORM_UNSUPPORTED refused "--platform ${TS_OPT_PLATFORM} does not match the managed profile ${profile}"
     fi
     case "$profile:$guess" in
+        *:umbrel)
+            ts_fail 7 E_PLATFORM_UNSUPPORTED refused "$TS_UMBREL_UNSUPPORTED_MSG"
+            ;;
         baremetal:|raspiblitz:raspiblitz|mynode:mynode) ;;
         baremetal:raspiblitz)
             ts_fail 7 E_PLATFORM_UNSUPPORTED refused "This node is a RaspiBlitz: use 'install --managed raspiblitz --impl lnd|cln'"
@@ -9412,17 +9663,7 @@ ts_m_install_preflight() {
             esac
         done < <(printf '%s\n' "$listing")
     done
-    ports=$(ts_m_node_config_listen_ports "$TS_M_IMPL" "$TS_M_UNIT")
-    if [[ -n "$ports" ]]; then
-        for p in $ports; do
-            if [[ "$p" == "$TS_M_LN_PORT" ]]; then
-                port_ok=1
-            fi
-        done
-        if [[ "$port_ok" -eq 0 ]]; then
-            ts_fail 7 E_LN_PORT refused "Lightning listens on port(s) $(echo $ports); the TunnelSats server forwards to ${TS_M_LN_PORT}"
-        fi
-    fi
+    ts_m_check_ln_listen_ports "$TS_M_IMPL" "$TS_M_UNIT" "$TS_OPT_PROFILE"
     if [[ ! -f "$TS_SCRIPT_PATH" ]] || [[ ! -r "$TS_SCRIPT_PATH" ]]; then
         ts_fail 2 E_USAGE usage "Run tunnelsats.sh from a file (not through a pipe): managed mode installs a copy of it"
     fi
@@ -9860,6 +10101,9 @@ cmd_install_managed() {
             ;;
         *) ts_usage_error "--managed requires a profile for install (baremetal, raspiblitz or mynode)" ;;
     esac
+    if ts_has_umbrel_marker "$TS_FS_ROOT"; then
+        ts_fail 7 E_PLATFORM_UNSUPPORTED refused "$TS_UMBREL_UNSUPPORTED_MSG"
+    fi
     ts_m_lifecycle_lock
     if [[ "$TS_JSON" -ne 1 ]]; then
         print_header "Managed Install (preview)"
@@ -10023,10 +10267,16 @@ ts_m_adopt_preflight() {
     wg_rel="${wg_rel#"$TS_FS_ROOT"}"
     [[ -z "$wg_rel" ]] && wg_rel="/etc/wireguard"
     guess=$(ts_guess_platform "$TS_FS_ROOT")
+    if ts_has_umbrel_marker "$TS_FS_ROOT"; then
+        guess="umbrel"
+    fi
     if [[ -n "$TS_OPT_PLATFORM" ]] && [[ "$TS_OPT_PLATFORM" != "$profile" ]]; then
         ts_fail 7 E_PLATFORM_UNSUPPORTED refused "--platform ${TS_OPT_PLATFORM} does not match the managed profile ${profile}"
     fi
     case "$profile:$guess" in
+        *:umbrel)
+            ts_fail 7 E_PLATFORM_UNSUPPORTED refused "$TS_UMBREL_UNSUPPORTED_MSG"
+            ;;
         baremetal:|raspiblitz:raspiblitz|mynode:mynode) ;;
         baremetal:raspiblitz)
             ts_fail 7 E_PLATFORM_UNSUPPORTED refused "This node is a RaspiBlitz: use 'adopt --managed raspiblitz --impl lnd|cln'"
@@ -10160,17 +10410,7 @@ ts_m_adopt_preflight() {
             esac
         done < <(printf '%s\n' "$listing")
     done
-    ports=$(ts_m_node_config_listen_ports "$TS_M_IMPL" "$TS_M_UNIT")
-    if [[ -n "$ports" ]]; then
-        for p in $ports; do
-            if [[ "$p" == "$TS_M_LN_PORT" ]]; then
-                port_ok=1
-            fi
-        done
-        if [[ "$port_ok" -eq 0 ]]; then
-            ts_fail 7 E_LN_PORT refused "Lightning listens on port(s) $(echo $ports); the TunnelSats server forwards to ${TS_M_LN_PORT}"
-        fi
-    fi
+    ts_m_check_ln_listen_ports "$TS_M_IMPL" "$TS_M_UNIT" "$TS_OPT_PROFILE"
     if [[ ! -f "$TS_SCRIPT_PATH" ]] || [[ ! -r "$TS_SCRIPT_PATH" ]]; then
         ts_fail 2 E_USAGE usage "Run tunnelsats.sh from a file (not through a pipe): managed mode installs a copy of it"
     fi
@@ -10193,6 +10433,9 @@ cmd_adopt_managed() {
             ;;
         *) ts_usage_error "--managed requires a profile for adopt (baremetal, raspiblitz or mynode)" ;;
     esac
+    if ts_has_umbrel_marker "$TS_FS_ROOT"; then
+        ts_fail 7 E_PLATFORM_UNSUPPORTED refused "$TS_UMBREL_UNSUPPORTED_MSG"
+    fi
     ts_m_lifecycle_lock
     if [[ "$TS_JSON" -ne 1 ]]; then
         print_header "Managed Adopt"
@@ -11239,7 +11482,7 @@ ts_m_uninstall_print_lines() {
 # forwarded port (TS_M_ANN_PORT), plus those an earlier uninstall that did not complete saved in the
 # install record (TS_M_INV_ANNOUNCE). TS_M_ANN_WHY says why TS_M_ANN_ADDRS is empty.
 ts_m_announce_read() {
-    local live="" a
+    local a
     TS_M_ANN_ADDRS=()
     TS_M_ANN_PORT=""
     TS_M_ANN_WHY=""
@@ -11249,10 +11492,9 @@ ts_m_announce_read() {
         if [[ -n "$TS_V_ENDPOINT_IP" ]] && valid_ipv4 "$TS_V_ENDPOINT_IP"; then
             TS_M_ANN_ADDRS+=("${TS_V_ENDPOINT_IP}:${TS_M_ANN_PORT}")
         fi
-        live=$("$WG_BIN" show "$TS_M_IFACE" endpoints 2>/dev/null | awk 'NR == 1 { print $2 }') || live=""
-        live="${live%:*}"
-        if valid_ipv4 "$live" && ! ts_in_list "${live}:${TS_M_ANN_PORT}" "${TS_M_ANN_ADDRS[*]}"; then
-            TS_M_ANN_ADDRS+=("${live}:${TS_M_ANN_PORT}")
+        if [[ -n "$TS_V_LIVE_IPV4" ]] && valid_ipv4 "$TS_V_LIVE_IPV4" && \
+            ! ts_in_list "${TS_V_LIVE_IPV4}:${TS_M_ANN_PORT}" "${TS_M_ANN_ADDRS[*]}"; then
+            TS_M_ANN_ADDRS+=("${TS_V_LIVE_IPV4}:${TS_M_ANN_PORT}")
         fi
     fi
     for a in $TS_M_INV_ANNOUNCE; do
@@ -11503,7 +11745,13 @@ TS_V_ACTION_TEXT=""
 # Time limit of the endpoint lookup in seconds (ts_v_resolve_timeout), and "timeout" when the
 # lookup got no answer within it (ts_v_read_endpoint)
 TS_V_RESOLVE_TIMEOUT=5
+TS_V_EP_PUB=""
 TS_V_EP_LOOKUP=""
+TS_V_WG_DOWN=0
+TS_V_LIVE_EP=""
+TS_V_LIVE_IPV4=""
+TS_V_EP_STATE=""
+TS_V_TUNNEL_ROUTE=0
 
 # Records check $1 with class $2 (unsafe or degraded, the class a failure falls into), result $3
 # (pass, fail, skip) and detail $4.
@@ -11544,14 +11792,15 @@ ts_v_check_attest() {
 }
 
 ts_v_check_nft() {
-    local live="" ref="" rsfile
+    local live="" ref="" rsfile p2p_ports=""
     live=$(ts_m_nft_live_listing) || live=""
     if [[ -z "$live" ]]; then
         ts_v_add nft_killswitch unsafe fail "table inet ${TS_M_NFT_TABLE} is missing"
         return 0
     fi
+    p2p_ports=$(ts_m_effective_p2p_ports "${TS_M_INV_IMPL:-}" "${TS_M_INV_UNIT:-}" "${TS_M_INV_PROFILE:-}")
     rsfile=$(mktemp) || rsfile=""
-    if [[ -n "$rsfile" ]] && ts_m_render_ruleset > "$rsfile"; then
+    if [[ -n "$rsfile" ]] && ts_m_render_ruleset "" 1 "$p2p_ports" > "$rsfile"; then
         ref=$(ts_m_nft_reference_listing "$rsfile") || ref=""
     fi
     rm -f "$rsfile"
@@ -11565,10 +11814,16 @@ ts_v_check_nft() {
 }
 
 ts_v_check_slice() {
-    local cur="" live="" named=0 line
+    local cur="" live="" named=0 expected_named=6 p2p_ports="" line
     if ! cur=$(ts_m_slice_cgroup_id); then
         ts_v_add slice_id unsafe fail "${TS_M_SLICE} has no cgroup"
         return 0
+    fi
+    if [[ -n "${TS_M_INV_IMPL:-}" ]] && [[ -n "${TS_M_INV_UNIT:-}" ]]; then
+        p2p_ports=$(ts_m_effective_p2p_ports "$TS_M_INV_IMPL" "$TS_M_INV_UNIT" "${TS_M_INV_PROFILE:-}")
+        if [[ "$p2p_ports" == failclosed:* ]]; then
+            expected_named=5
+        fi
     fi
     live=$(ts_m_nft_live_listing) || live=""
     while IFS= read -r line; do
@@ -11576,12 +11831,12 @@ ts_v_check_slice() {
             named=$((named + 1))
         fi
     done < <(printf '%s\n' "$live")
-    if [[ "$named" -ne 3 ]]; then
-        ts_v_add slice_id unsafe fail "the rules name ${TS_M_SLICE} ${named} of 3 times (a stale cgroup id is listed as a number)"
+    if [[ "$named" -ne "$expected_named" ]]; then
+        ts_v_add slice_id unsafe fail "the rules name ${TS_M_SLICE} ${named} of ${expected_named} times (a stale cgroup id is listed as a number)"
     elif [[ -n "$TS_M_ATT_SLICE_ID" ]] && [[ "$cur" != "$TS_M_ATT_SLICE_ID" ]]; then
         ts_v_add slice_id unsafe fail "slice id ${cur} differs from the attested ${TS_M_ATT_SLICE_ID}"
     else
-        ts_v_add slice_id unsafe pass "${TS_M_SLICE} id ${cur}, named by all 3 slice rules"
+        ts_v_add slice_id unsafe pass "${TS_M_SLICE} id ${cur}, named by all ${expected_named} slice rules"
     fi
 }
 
@@ -11654,6 +11909,7 @@ ts_v_check_rules() {
 
 ts_v_check_table() {
     local fam routes line bh tun other iface_up=0 problems=() route_missing=0 missing_msg
+    TS_V_TUNNEL_ROUTE=0
     if "$IP_BIN" link show dev "$TS_M_IFACE" >/dev/null 2>&1; then
         iface_up=1
     fi
@@ -11702,6 +11958,7 @@ ts_v_check_table() {
         # outside the tunnel
         ts_v_add table_51820 degraded fail "$missing_msg"
     elif [[ "$iface_up" -eq 1 ]]; then
+        TS_V_TUNNEL_ROUTE=1
         ts_v_add table_51820 unsafe pass "blackhole present, default dev ${TS_M_IFACE} while the tunnel is up"
     else
         ts_v_add table_51820 unsafe pass "blackhole present, tunnel route absent while the tunnel is down"
@@ -11895,30 +12152,31 @@ ts_v_passed() {
 #   ipv6_probe        one UDP datagram from the slice to the TunnelSats host's IPv6 address must be
 #                     stopped on this host (the IPv6 drop, EPERM); behind the same gate.
 ts_v_check_probes() {
-    local block="$1" user="" iface="-" via="" out="" w="" a1="" a2="" a wrong="" ks_pass=0 gate=""
+    local block="$1" user="" iface="-" via="" out="" w="" a1="" a2="" a wrong="" ks_pass=0 gate="" probe_ip=""
     TS_V_GOT_THROUGH=0
+    probe_ip="${TS_V_ENDPOINT_IP:-${TS_V_LIVE_IPV4:-}}"
     if [[ "$block" -eq 1 ]] && ! ts_v_passed nft_killswitch; then
         user="$TS_M_INV_USER"
-    elif [[ -n "$TS_V_ENDPOINT_IP" ]]; then
-        iface=$(ts_v_route_dev 4 "$TS_V_ENDPOINT_IP")
+    elif [[ -n "$probe_ip" ]]; then
+        iface=$(ts_v_route_dev 4 "$probe_ip")
         via=" through ${iface}"
     fi
-    if [[ -z "$TS_V_ENDPOINT_IP" ]]; then
+    if [[ -z "$probe_ip" ]]; then
         ts_v_add killswitch_probe unsafe fail "could not run: the endpoint address is unknown"
     elif [[ -z "$iface" ]]; then
-        ts_v_add killswitch_probe unsafe fail "could not run: no route to ${TS_V_ENDPOINT_IP}"
-    elif ! out=$(ts_v_run_probe "$user" send 4 "$iface" "$TS_V_ENDPOINT_IP") || \
-        ! w=$(ts_v_probe_answer "$out" "$TS_V_ENDPOINT_IP"); then
+        ts_v_add killswitch_probe unsafe fail "could not run: no route to ${probe_ip}"
+    elif ! out=$(ts_v_run_probe "$user" send 4 "$iface" "$probe_ip") || \
+        ! w=$(ts_v_probe_answer "$out" "$probe_ip"); then
         ts_v_add killswitch_probe unsafe fail "could not run a probe unit inside ${TS_M_SLICE}"
     else
         case "$(ts_m_probe_classify "$w")" in
             blocked)
                 ks_pass=1
-                ts_v_add killswitch_probe unsafe pass "a datagram from inside the slice to ${TS_V_ENDPOINT_IP}${via} was stopped on this host (${w})"
+                ts_v_add killswitch_probe unsafe pass "a datagram from inside the slice to ${probe_ip}${via} was stopped on this host (${w})"
                 ;;
             left)
                 TS_V_GOT_THROUGH=1
-                ts_v_add killswitch_probe unsafe fail "a datagram from inside the slice to ${TS_V_ENDPOINT_IP}${via} left this host; nothing stopped it"
+                ts_v_add killswitch_probe unsafe fail "a datagram from inside the slice to ${probe_ip}${via} left this host; nothing stopped it"
                 ;;
             *)
                 ts_v_add killswitch_probe unsafe fail "could not run (${w})"
@@ -11927,7 +12185,8 @@ ts_v_check_probes() {
     fi
     gate=$(ts_v_probe_gate "$ks_pass" "$block")
 
-    # Egress: the node user inside the slice must appear with the endpoint address
+    # Egress: the node user inside the slice must appear with the endpoint address (or the live
+    # peer endpoint address when DNS changed or failed while the tunnel stays connected)
     if [[ -n "$gate" ]]; then
         ts_v_add egress_probe unsafe skip "not run: ${gate}, so the echo services were not contacted"
     elif ! out=$(ts_v_run_probe "$TS_M_INV_USER" egress4 "${TS_V_ECHO_URLS[@]}") || \
@@ -11935,18 +12194,25 @@ ts_v_check_probes() {
         ts_v_add egress_probe unsafe fail "could not run a probe unit inside ${TS_M_SLICE} as ${TS_M_INV_USER}"
     else
         for a in "$a1" "$a2"; do
-            if [[ "$a" != "-" ]] && [[ "$a" != "$TS_V_ENDPOINT_IP" ]]; then
+            if [[ "$a" != "-" ]] && [[ "$a" != "$TS_V_ENDPOINT_IP" ]] && { [[ -z "${TS_V_LIVE_IPV4:-}" ]] || [[ "$a" != "$TS_V_LIVE_IPV4" ]]; }; then
                 wrong="$a"
             fi
         done
+        if [[ -z "$wrong" ]] && [[ "$a1" != "-" ]] && [[ "$a2" != "-" ]] && [[ "$a1" != "$a2" ]]; then
+            wrong="$a2"
+        fi
         if [[ -n "$wrong" ]]; then
-            ts_v_add egress_probe unsafe fail "egress address ${wrong} differs from the endpoint address ${TS_V_ENDPOINT_IP:-unknown}"
+            ts_v_add egress_probe unsafe fail "egress address ${wrong} differs from the endpoint address ${TS_V_ENDPOINT_IP:-${TS_V_LIVE_IPV4:-unknown}}"
         elif [[ "$a1" == "-" ]] && [[ "$a2" == "-" ]]; then
             ts_v_add egress_probe degraded fail "no answer from inside the slice (clearnet traffic is blocked)"
         elif [[ "$a1" == "-" ]] || [[ "$a2" == "-" ]]; then
-            ts_v_add egress_probe degraded fail "only one echo service answered (${TS_V_ENDPOINT_IP}); the egress is not confirmed"
-        else
+            local answered="$a1"
+            [[ "$answered" == "-" ]] && answered="$a2"
+            ts_v_add egress_probe degraded fail "only one echo service answered (${TS_V_ENDPOINT_IP:-$answered}); the egress is not confirmed"
+        elif [[ -n "$TS_V_ENDPOINT_IP" ]] && [[ "$a1" == "$TS_V_ENDPOINT_IP" ]]; then
             ts_v_add egress_probe unsafe pass "egress ${a1} equals the endpoint address"
+        else
+            ts_v_add egress_probe unsafe pass "egress ${a1} equals the live endpoint address"
         fi
     fi
 
@@ -11976,6 +12242,19 @@ ts_v_check_probes() {
     fi
 }
 
+# Selects the second column of `wg show <iface> endpoints|latest-handshakes` output ($1) for the
+# configured endpoint peer (TS_V_EP_PUB). When no endpoint peer could be read from the config at
+# all (both TS_V_EP_PUB and TS_V_EP_HOST empty) and WireGuard reports a single peer row, uses that
+# single row; never attributes another peer's row on a multi-peer interface or a keyless [Peer].
+ts_v_select_peer_value() {
+    local out="$1"
+    if [[ -n "${TS_V_EP_PUB:-}" ]]; then
+        printf '%s\n' "$out" | awk -v k="$TS_V_EP_PUB" '$1 == k { print $2; exit }'
+    elif [[ -z "${TS_V_EP_HOST:-}" ]]; then
+        printf '%s\n' "$out" | awk 'NF >= 2 { n++; v = $2 } END { if (n == 1) print v }'
+    fi
+}
+
 # $1 = interface (default: the managed tunnel).
 ts_v_check_handshake() {
     local iface="${1:-$TS_M_IFACE}" out="" ts="" age now
@@ -11983,7 +12262,7 @@ ts_v_check_handshake() {
         ts_v_add wg_handshake degraded fail "${iface} is down"
         return 0
     fi
-    ts=$(printf '%s\n' "$out" | awk 'NR == 1 { print $2 }')
+    ts=$(ts_v_select_peer_value "$out")
     if [[ ! "$ts" =~ ^[0-9]+$ ]] || [[ "$ts" -eq 0 ]]; then
         ts_v_add wg_handshake degraded fail "no handshake yet"
         return 0
@@ -12007,59 +12286,111 @@ ts_v_resolve_timeout() {
     echo "$t"
 }
 
-# Reads the endpoint of the managed tunnel config (or of config $1) into TS_V_EP_HOST, TS_V_EP_PORT,
-# TS_V_ENDPOINT_IP and TS_V_VPN_PORT (the private key is never read into a variable). A host name is
-# resolved once, for at most TS_V_RESOLVE_TIMEOUT seconds: a start guard runs verify before every
-# Lightning start, so a name server that does not answer must not hold it up. TS_V_EP_LOOKUP is
-# "timeout" when the lookup got no answer in time, else empty.
+# Reads the live WireGuard endpoint of interface $1 (default: the managed tunnel) for the
+# configured endpoint peer (TS_V_EP_PUB) into TS_V_WG_DOWN (1 when down, else 0), TS_V_LIVE_EP
+# (<addr>:<port>, (none), or empty), TS_V_LIVE_IPV4 (dotted IPv4 of TS_V_LIVE_EP, or empty), and
+# TS_V_EP_STATE (down, unresolved, match, or mismatch).
+ts_v_read_live_endpoint() {
+    local iface="${1:-$TS_M_IFACE}" out="" live_host=""
+    TS_V_WG_DOWN=0
+    TS_V_LIVE_EP=""
+    TS_V_LIVE_IPV4=""
+    TS_V_EP_STATE=""
+    if ! out=$("$WG_BIN" show "$iface" endpoints 2>/dev/null); then
+        TS_V_WG_DOWN=1
+        TS_V_EP_STATE="down"
+        return 0
+    fi
+    TS_V_LIVE_EP=$(ts_v_select_peer_value "$out")
+    if [[ "$TS_V_LIVE_EP" == *:* ]]; then
+        live_host="${TS_V_LIVE_EP%:*}"
+        if valid_ipv4 "$live_host"; then
+            TS_V_LIVE_IPV4="$live_host"
+        fi
+    fi
+    if [[ -z "$TS_V_ENDPOINT_IP" ]]; then
+        TS_V_EP_STATE="unresolved"
+    elif [[ "$TS_V_LIVE_EP" == "${TS_V_ENDPOINT_IP}:${TS_V_EP_PORT}" ]]; then
+        TS_V_EP_STATE="match"
+    else
+        TS_V_EP_STATE="mismatch"
+    fi
+}
+
+# Reads the endpoint of the managed tunnel config (or of config $1) into TS_V_EP_PUB, TS_V_EP_HOST,
+# TS_V_EP_PORT, TS_V_ENDPOINT_IP, TS_V_VPN_PORT, TS_V_LIVE_EP, TS_V_LIVE_IPV4 and TS_V_EP_STATE
+# (the private key is never read into a variable). A host name is resolved once, for at most
+# TS_V_RESOLVE_TIMEOUT seconds: a start guard runs verify before every Lightning start, so a name
+# server that does not answer must not hold it up. TS_V_EP_LOOKUP is "timeout" when the lookup got
+# no answer in time, else empty.
 ts_v_read_endpoint() {
-    local conf="${1:-${TS_FS_ROOT}${TS_M_WG_CONF}}" ep="" out="" rc=0
+    local conf="${1:-${TS_FS_ROOT}${TS_M_WG_CONF}}" iface="$TS_M_IFACE" ep="" out="" rc=0
+    if [[ $# -ge 1 ]]; then
+        iface=$(basename "$conf" .conf)
+    fi
+    TS_V_EP_PUB=""
     TS_V_EP_HOST=""
     TS_V_EP_PORT=""
     TS_V_ENDPOINT_IP=""
     TS_V_EP_LOOKUP=""
     TS_V_VPN_PORT=""
-    ep=$(sed -nE 's/^[[:space:]]*Endpoint[[:space:]]*=[[:space:]]*([^[:space:]#]+).*/\1/Ip' "$conf" 2>/dev/null | head -n 1) || ep=""
+    IFS=$'\t' read -r TS_V_EP_PUB ep < <(ts_m_config_endpoint_peer "$conf") || true
+    [[ "$TS_V_EP_PUB" == "-" ]] && TS_V_EP_PUB=""
     if ts_detect_parse_endpoint "$ep"; then
         TS_V_EP_HOST="$TSD_CFG_EP_HOST"
         TS_V_EP_PORT="$TSD_CFG_EP_PORT"
+    fi
+    ts_v_read_live_endpoint "$iface"
+    if [[ -n "$TS_V_EP_HOST" ]]; then
         if valid_ipv4 "$TS_V_EP_HOST"; then
             TS_V_ENDPOINT_IP="$TS_V_EP_HOST"
         else
             out=$(timeout --kill-after=1 "${TS_V_RESOLVE_TIMEOUT:-5}" "$GETENT_BIN" ahostsv4 "$TS_V_EP_HOST" 2>/dev/null) || rc=$?
-            TS_V_ENDPOINT_IP=$(printf '%s\n' "$out" | awk 'NR == 1 { print $1 }')
+            if [[ -n "$TS_V_LIVE_IPV4" ]] && printf '%s\n' "$out" | awk -v ip="$TS_V_LIVE_IPV4" '$1 == ip { found = 1; exit } END { exit !found }'; then
+                TS_V_ENDPOINT_IP="$TS_V_LIVE_IPV4"
+            else
+                TS_V_ENDPOINT_IP=$(printf '%s\n' "$out" | awk 'NR == 1 { print $1 }')
+            fi
             if [[ -z "$TS_V_ENDPOINT_IP" ]] && { [[ "$rc" -eq 124 ]] || [[ "$rc" -eq 137 ]]; }; then
                 TS_V_EP_LOOKUP="timeout"
             fi
         fi
     fi
     TS_V_VPN_PORT=$(ts_config_vpn_port "$conf" 2>/dev/null) || TS_V_VPN_PORT=""
+    ts_v_read_live_endpoint "$iface"
 }
 
 ts_v_check_endpoint() {
-    local out="" live=""
-    if ! out=$("$WG_BIN" show "$TS_M_IFACE" endpoints 2>/dev/null); then
-        ts_v_add wg_endpoint degraded fail "${TS_M_IFACE} is down"
-        return 0
-    fi
-    live=$(printf '%s\n' "$out" | awk 'NR == 1 { print $2 }')
-    if [[ -z "$TS_V_ENDPOINT_IP" ]] && [[ "$TS_V_EP_LOOKUP" == "timeout" ]]; then
-        ts_v_add wg_endpoint degraded fail "the lookup of the configured endpoint ${TS_V_EP_HOST} got no answer within ${TS_V_RESOLVE_TIMEOUT:-5} s"
-    elif [[ -z "$TS_V_ENDPOINT_IP" ]]; then
-        ts_v_add wg_endpoint degraded fail "the configured endpoint ${TS_V_EP_HOST:-?} does not resolve"
-    elif [[ "$live" == "${TS_V_ENDPOINT_IP}:${TS_V_EP_PORT}" ]]; then
-        ts_v_add wg_endpoint degraded pass "${live}"
-    else
-        ts_v_add wg_endpoint degraded fail "live endpoint ${live:-none} differs from ${TS_V_ENDPOINT_IP}:${TS_V_EP_PORT}"
-    fi
+    ts_v_read_live_endpoint "$TS_M_IFACE"
+    case "$TS_V_EP_STATE" in
+        down)
+            ts_v_add wg_endpoint degraded fail "${TS_M_IFACE} is down"
+            ;;
+        unresolved)
+            if [[ "$TS_V_EP_LOOKUP" == "timeout" ]]; then
+                ts_v_add wg_endpoint degraded fail "the lookup of the configured endpoint ${TS_V_EP_HOST} got no answer within ${TS_V_RESOLVE_TIMEOUT:-5} s"
+            else
+                ts_v_add wg_endpoint degraded fail "the configured endpoint ${TS_V_EP_HOST:-?} does not resolve"
+            fi
+            ;;
+        match)
+            ts_v_add wg_endpoint degraded pass "${TS_V_LIVE_EP}"
+            ;;
+        *)
+            ts_v_add wg_endpoint degraded fail "live endpoint ${TS_V_LIVE_EP:-none} differs from ${TS_V_ENDPOINT_IP}:${TS_V_EP_PORT}"
+            ;;
+    esac
 }
 
-# Computes TS_V_VERDICT, TS_V_EXIT and TS_V_CLEARNET_BLOCKED from the recorded checks and $1 (1 if
-# the emergency block is in effect, ts_m_emergency_effective). While it is, the verdict is degraded
-# unless a probe got through (TS_V_GOT_THROUGH), which makes it unsafe. A block that is present but
-# not in effect is a failed emergency_block check, so the verdict is unsafe.
+# Computes TS_V_VERDICT, TS_V_EXIT and TS_V_CLEARNET_BLOCKED from the recorded checks, $1 (1 if
+# the emergency block is in effect, ts_m_emergency_effective) and $2 (probes: run or skipped,
+# default run). While the block is in effect, the verdict is degraded unless a probe got through
+# (TS_V_GOT_THROUGH), which makes it unsafe. When degraded without the emergency block:
+# clearnet_blocked is 1 (true) when the tunnel route in table 51820 is absent, null when no probe
+# ran (probes="skipped") while the tunnel route is present, 0 (false) when probes ran and
+# egress_probe passed, and 1 (true) when probes ran and egress_probe did not pass.
 ts_v_verdict() {
-    local emergency="$1" i unsafe=0 degraded=0
+    local emergency="$1" probes="${2:-run}" i unsafe=0 degraded=0
     for i in "${!TS_V_ID[@]}"; do
         if [[ "${TS_V_RESULT[$i]}" != "fail" ]]; then
             continue
@@ -12084,7 +12415,13 @@ ts_v_verdict() {
     elif [[ "$degraded" -gt 0 ]]; then
         TS_V_VERDICT="degraded"
         TS_V_EXIT=5
-        if [[ "${TS_V_GOT_THROUGH:-0}" -eq 0 ]]; then
+        if [[ "${TS_V_TUNNEL_ROUTE:-0}" -eq 0 ]]; then
+            TS_V_CLEARNET_BLOCKED=1
+        elif [[ "$probes" == "skipped" ]]; then
+            TS_V_CLEARNET_BLOCKED="null"
+        elif ts_v_passed egress_probe; then
+            TS_V_CLEARNET_BLOCKED=0
+        elif [[ "${TS_V_GOT_THROUGH:-0}" -eq 0 ]]; then
             TS_V_CLEARNET_BLOCKED=1
         fi
     else
@@ -12093,13 +12430,24 @@ ts_v_verdict() {
     fi
 }
 
-# Succeeds if a check about the tunnel itself failed (handshake, endpoint, egress, tunnel route).
+# Succeeds if a check about the tunnel itself failed (handshake, endpoint down or unconnected,
+# egress, tunnel route) and clearnet traffic is confirmed blocked (TS_V_CLEARNET_BLOCKED == 1).
+# A wg_endpoint mismatch or unresolved lookup while the tunnel has a live peer endpoint is a DNS
+# discrepancy, not a down tunnel.
 ts_v_tunnel_failed() {
     local i
+    if [[ "${TS_V_CLEARNET_BLOCKED:-0}" != "1" ]]; then
+        return 1
+    fi
     for i in "${!TS_V_ID[@]}"; do
         if [[ "${TS_V_RESULT[$i]}" == "fail" ]]; then
             case "${TS_V_ID[$i]}" in
-                wg_handshake|wg_endpoint|egress_probe|table_51820) return 0 ;;
+                wg_handshake|egress_probe|table_51820) return 0 ;;
+                wg_endpoint)
+                    if [[ "${TS_V_EP_STATE:-down}" == "down" ]] || [[ -z "${TS_V_LIVE_IPV4:-}" ]]; then
+                        return 0
+                    fi
+                    ;;
             esac
         fi
     done
@@ -12120,7 +12468,11 @@ ts_v_print_failed() {
 ts_v_checks_json() {
     local i items=()
     for i in "${!TS_V_ID[@]}"; do
-        ts_j_obj s:id "${TS_V_ID[$i]}" s:class "${TS_V_CLASS[$i]}" s:result "${TS_V_RESULT[$i]}" s:detail "${TS_V_DETAIL[$i]}"
+        if [[ "${TS_V_ID[$i]}" == "wg_endpoint" ]] && [[ -n "${TS_V_EP_STATE:-}" ]]; then
+            ts_j_obj s:id "${TS_V_ID[$i]}" s:class "${TS_V_CLASS[$i]}" s:result "${TS_V_RESULT[$i]}" s:state "$TS_V_EP_STATE" s:detail "${TS_V_DETAIL[$i]}"
+        else
+            ts_j_obj s:id "${TS_V_ID[$i]}" s:class "${TS_V_CLASS[$i]}" s:result "${TS_V_RESULT[$i]}" s:detail "${TS_V_DETAIL[$i]}"
+        fi
         items+=("$TS_R")
     done
     ts_j_arr "${items[@]}"
@@ -12142,7 +12494,7 @@ ts_v_report() {
         checks_j="$TS_R"
         ts_j_arr "${errors[@]}"
         errors_j="$TS_R"
-        ts_j_obj sn:host "${TS_V_EP_HOST:-}" sn:ipv4 "${TS_V_ENDPOINT_IP:-}" i:port "${TS_V_EP_PORT:-}" i:vpn_port "${TS_V_VPN_PORT:-}"
+        ts_j_obj sn:host "${TS_V_EP_HOST:-}" sn:ipv4 "${TS_V_ENDPOINT_IP:-}" sn:live_ipv4 "${TS_V_LIVE_IPV4:-}" i:port "${TS_V_EP_PORT:-}" i:vpn_port "${TS_V_VPN_PORT:-}"
         ep_j="$TS_R"
         ts_j_obj s:verdict "$TS_V_VERDICT" b:clearnet_blocked "$TS_V_CLEARNET_BLOCKED" b:emergency_block "$emergency" \
             s:emergency_state "${TS_V_EMERGENCY_STATE:-none}" \
@@ -12152,11 +12504,14 @@ ts_v_report() {
         ts_json_document "$TS_V_EXIT" "$errors_j" "${TS_R:1:${#TS_R}-2}"
         exit "$TS_V_EXIT"
     fi
+    local short_sha=""
+    short_sha=$(ts_script_short_sha) || short_sha=""
     if [[ "$TS_M_INV_STATE" == "damaged" ]]; then
         echo -e "${BOLD}TunnelSats verify${NC}: managed, install record damaged, interface ${TS_M_IFACE}"
     else
         echo -e "${BOLD}TunnelSats verify${NC}: managed (${TS_M_INV_PROFILE}), ${TS_M_INV_UNIT}, interface ${TS_M_IFACE}"
     fi
+    echo "Tool: tunnelsats.sh v${VERSION}${short_sha:+ (${short_sha})}"
     print_line
     for i in "${!TS_V_ID[@]}"; do
         printf '  %-17s %-5s %s\n' "${TS_V_ID[$i]}" "${TS_V_RESULT[$i]}" "${TS_V_DETAIL[$i]}"
@@ -12175,8 +12530,11 @@ ts_v_report() {
             elif ts_v_tunnel_failed; then
                 echo -e "${YELLOW}Tunnel down: clearnet traffic blocked, the kill switch holds${suffix}${NC}"
                 ts_v_print_failed
-            else
+            elif [[ "$TS_V_CLEARNET_BLOCKED" == "1" ]]; then
                 echo -e "${YELLOW}Degraded: clearnet traffic blocked, the kill switch holds${suffix}${NC}"
+                ts_v_print_failed
+            else
+                echo -e "${YELLOW}Degraded: the kill switch holds${suffix}${NC}"
                 ts_v_print_failed
             fi
             ;;
@@ -12246,6 +12604,12 @@ ts_v_unmanaged() {
         ts_v_add wg_handshake degraded skip "no single TunnelSats config to check (${TSD_CFG_SELECTION:-none})"
         ts_v_add legacy_killswitch degraded skip "no single TunnelSats config to check"
     else
+        TS_V_EP_PUB=""
+        TS_V_EP_HOST="$TSD_CFG_EP_HOST"
+        if [[ -n "$TSD_CFG_PATH" ]]; then
+            IFS=$'\t' read -r TS_V_EP_PUB _ < <(ts_m_config_endpoint_peer "${TS_FS_ROOT}${TSD_CFG_PATH}") || true
+            [[ "$TS_V_EP_PUB" == "-" ]] && TS_V_EP_PUB=""
+        fi
         ts_v_check_handshake "$iface"
         n=$((${#TS_V_ID[@]} - 1))
         if [[ "${TS_V_RESULT[$n]}" == "pass" ]]; then
@@ -12333,7 +12697,12 @@ ts_v_unmanaged() {
     if [[ "$TS_JSON" -eq 1 ]]; then
         ts_v_checks_json
         checks_j="$TS_R"
-        ts_j_obj sn:host "$TSD_CFG_EP_HOST" sn:ipv4 "" i:port "$TSD_CFG_EP_PORT" i:vpn_port "$TSD_CFG_VPN_PORT"
+        local live_ipv4=""
+        if [[ -n "$iface" ]]; then
+            ts_v_read_live_endpoint "$iface"
+            live_ipv4="$TS_V_LIVE_IPV4"
+        fi
+        ts_j_obj sn:host "$TSD_CFG_EP_HOST" sn:ipv4 "" sn:live_ipv4 "$live_ipv4" i:port "$TSD_CFG_EP_PORT" i:vpn_port "$TSD_CFG_VPN_PORT"
         ep_j="$TS_R"
         if [[ "$TS_V_VERDICT" == "unsafe" ]]; then
             ts_j_error E_IPV6_PROBE unsafe "$ipv6_leak_detail"
@@ -12346,7 +12715,10 @@ ts_v_unmanaged() {
         ts_json_document "$TS_V_EXIT" "$errors_j" "${TS_R:1:${#TS_R}-2}"
         exit "$TS_V_EXIT"
     fi
+    local short_sha=""
+    short_sha=$(ts_script_short_sha) || short_sha=""
     echo -e "${BOLD}TunnelSats verify${NC}: standard install (${kind})${iface:+, interface ${iface}}"
+    echo "Tool: tunnelsats.sh v${VERSION}${short_sha:+ (${short_sha})}"
     print_line
     for n in "${!TS_V_ID[@]}"; do
         printf '  %-17s %-5s %s\n' "${TS_V_ID[$n]}" "${TS_V_RESULT[$n]}" "${TS_V_DETAIL[$n]}"
@@ -12397,7 +12769,7 @@ ts_v_damaged() {
     fi
     ts_v_check_handshake
     ts_v_check_endpoint
-    ts_v_verdict "$emergency"
+    ts_v_verdict "$emergency" "$probes"
     TS_V_ACTION_TEXT="restore ${TS_M_INVENTORY} (for example from a backup) or reinstall"
     ts_j_obj s:reason install_record_damaged s:detail "The install record cannot be read (${why}); ${TS_V_ACTION_TEXT}"
     TS_V_ACTION_J="$TS_R"
@@ -12412,6 +12784,13 @@ cmd_verify() {
     TS_V_RESULT=()
     TS_V_DETAIL=()
     TS_V_GOT_THROUGH=0
+    TS_V_WG_DOWN=0
+    TS_V_EP_PUB=""
+    TS_V_EP_HOST=""
+    TS_V_LIVE_EP=""
+    TS_V_LIVE_IPV4=""
+    TS_V_EP_STATE=""
+    TS_V_TUNNEL_ROUTE=0
     # Probe targets, overridable for tests. The two echo services must agree; they are asked only
     # through the tunnel. The kill switch probe goes to the WireGuard endpoint; the IPv6 probe goes
     # to the TunnelSats host's IPv6 address (TS_VERIFY_ECHO_URLS="URL1 URL2", TS_VERIFY_IPV6_URL).
@@ -12474,7 +12853,7 @@ cmd_verify() {
     fi
     ts_v_check_handshake
     ts_v_check_endpoint
-    ts_v_verdict "$emergency"
+    ts_v_verdict "$emergency" "$probes"
     ts_v_report "$emergency" "$probes"
 }
 

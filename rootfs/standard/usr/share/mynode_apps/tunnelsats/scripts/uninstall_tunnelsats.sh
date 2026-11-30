@@ -26,7 +26,13 @@ if [ "$(id -u)" -eq 0 ]; then
     elif [ -f /usr/share/mynode_apps/tunnelsats/root_scripts/reconcile_mynode.sh ] && [ ! -L /usr/share/mynode_apps/tunnelsats/root_scripts/reconcile_mynode.sh ]; then
         /bin/bash /usr/share/mynode_apps/tunnelsats/root_scripts/reconcile_mynode.sh uninstall || true
     fi
-    rm -f /home/bitcoin/.mynode/tunnelsats_version /mnt/hdd/mynode/settings/tunnelsats_version /tmp/app_cache.json 2>/dev/null || true
+    rm -f /home/bitcoin/.mynode/tunnelsats_version /mnt/hdd/mynode/settings/tunnelsats_version 2>/dev/null || true
+    for cache_file in /tmp/app_cache.json /run/mynode/app_cache.json; do
+        cache_dir="$(dirname "$cache_file")"
+        if [ ! -L "$cache_dir" ] && [ -d "$cache_dir" ] && [ ! -L "$cache_file" ] && [ -f "$cache_file" ]; then
+            rm -f "$cache_file" 2>/dev/null || true
+        fi
+    done
 elif [ -d "$STORAGE_DIR" ] && [ ! -L "$STORAGE_DIR" ]; then
     if [ ! -L "$DESIRED_STATE_FILE" ]; then
         tmp_desired="${DESIRED_STATE_FILE}.tmp.$$"
