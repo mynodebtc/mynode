@@ -513,7 +513,7 @@ table.bitcoin_table td {
 .yellow { background-color: yellow; }
 .red { background-color: red; }
 .gray { background-color: gray; }
-.blue { background-color: blue; }
+.blue { background-color: #2b78c5; }
 .clear { opacity: 100%; }
 
 .green_text {color: green;}
