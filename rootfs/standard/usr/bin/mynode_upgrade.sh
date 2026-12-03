@@ -26,6 +26,7 @@ done
 
 # Setup
 rm -rf /opt/mynode_release_latest.tar.gz
+rm -rf /opt/mynode_release_latest.sums*
 rm -rf /opt/mynode_release.pub
 rm -rf /opt/upgrade/
 mkdir -p /opt/upgrade/
@@ -47,6 +48,14 @@ else
     download_release_file "$UPGRADE_BETA_DOWNLOAD_URL" /opt/mynode_release_latest.tar.gz
     download_release_file "$UPGRADE_BETA_DOWNLOAD_SIGNATURE_URL" /opt/mynode_release_latest.sha256
 fi
+# Signed hash list and its RSA-4096 and SLH-DSA signatures
+RELEASE_URL="$UPGRADE_DOWNLOAD_URL"
+if [ $BETA = 1 ]; then
+    RELEASE_URL="$UPGRADE_BETA_DOWNLOAD_URL"
+fi
+for f in sums sums.rsa4096 sums.slhdsa; do
+    download_release_file "${RELEASE_URL}&file=${f}" /opt/mynode_release_latest.${f}
+done
 set -x
 
 VERIFIED=0
@@ -58,6 +67,21 @@ for KEY in /usr/share/mynode/mynode_release_rsa2048.pub /usr/share/mynode/mynode
 done
 if [ $VERIFIED -ne 1 ]; then
     echo "UPGRADE FAILED! Hash did not match!" >> /var/log/upgrade.log
+    exit 1
+fi
+
+# Check the RSA-4096 and SLH-DSA signatures of the hash list. The result is kept for the Status page.
+# Set REQUIRE_RELEASE_SIGNATURES to 1 to stop the upgrade when the check fails.
+REQUIRE_RELEASE_SIGNATURES=0
+RELEASE_CHECK_FILE=/home/bitcoin/.mynode/release_signature_check
+/bin/bash /usr/bin/mynode_verify_release.sh /opt/mynode_release_latest.tar.gz \
+    /opt/mynode_release_latest.sums /opt/mynode_release_latest.sums.rsa4096 \
+    /opt/mynode_release_latest.sums.slhdsa "$DEVICE_TYPE" $BETA > ${RELEASE_CHECK_FILE}.tmp 2>&1
+RELEASE_CHECK=$?
+cat ${RELEASE_CHECK_FILE}.tmp
+mv -f ${RELEASE_CHECK_FILE}.tmp $RELEASE_CHECK_FILE
+if [ $RELEASE_CHECK -ne 0 ] && [ $REQUIRE_RELEASE_SIGNATURES = 1 ]; then
+    echo "UPGRADE FAILED! Release signatures did not verify!" >> /var/log/upgrade.log
     exit 1
 fi
 

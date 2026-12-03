@@ -72,6 +72,28 @@ def check_mynode_upgrade():
                       link=("/settings#mynode", "Settings"))
     return _check("MyNode Upgrade", "ok", "Running version {}.".format(current))
 
+# Written by mynode_upgrade.sh: the output of the RSA-4096 and SLH-DSA check of the last upgrade
+RELEASE_SIGNATURE_CHECK_FILE = "/home/bitcoin/.mynode/release_signature_check"
+
+def check_release_signatures():
+    try:
+        with open(RELEASE_SIGNATURE_CHECK_FILE) as f:
+            lines = f.read().strip().splitlines()
+        checked = _format_time(os.path.getmtime(RELEASE_SIGNATURE_CHECK_FILE))
+    except Exception:
+        return None
+    last = lines[-1] if lines else ""
+    passed = "Release check passed: "
+    failed = "Release check failed: "
+    if last.startswith(passed):
+        return _check("Release Signatures", "ok", "RSA-4096 and SLH-DSA signatures of {} verified on {}.".format(last[len(passed):], checked))
+    if last.startswith(failed):
+        return _check("Release Signatures", "warning",
+                      "The RSA-4096 and SLH-DSA check of the upgrade download on {} failed: {}. Please let MyNode support know.".format(checked, last[len(failed):]))
+    return _check("Release Signatures", "warning",
+                  "The RSA-4096 and SLH-DSA check of the upgrade download on {} did not finish. Please let MyNode support know.".format(checked),
+                  details="\n".join(lines[-5:]))
+
 def check_os_packages_upgrade():
     if did_os_packages_upgrade_fail():
         return _check("OS Package Upgrade", "error", "The last OS package upgrade failed.",
@@ -299,6 +321,7 @@ def check_tor_version():
 
 HEALTH_CHECKS = [
     check_mynode_upgrade,
+    check_release_signatures,
     check_os_packages_upgrade,
     check_package_sources,
     check_unattended_upgrades,
