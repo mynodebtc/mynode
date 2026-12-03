@@ -42,5 +42,16 @@ fi
 
 rm -f /mnt/hdd/mynode/bitcoin/settings.json
 
+# Bitcoin shuts down when it cannot listen on an address in its config. The Docker bridge address
+# only exists once Docker has started, which can be after Bitcoin, so wait for it (up to 2 minutes).
+if grep -q "^bind=172.17.0.1" /mnt/hdd/mynode/bitcoin/bitcoin.conf; then
+    for i in $(seq 1 60); do
+        if ip -4 -o addr show | grep -q " 172.17.0.1/"; then
+            break
+        fi
+        sleep 2
+    done
+fi
+
 # Sync FS
 sync
