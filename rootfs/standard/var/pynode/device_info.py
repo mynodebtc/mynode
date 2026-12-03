@@ -595,6 +595,47 @@ def get_swap_usage():
         return swap_usage
     return swap_usage
 
+def get_memory_info():
+    # Sizes in bytes. "used" leaves out the file cache, which Linux gives back when it is needed.
+    ram = psutil.virtual_memory()
+    swap = psutil.swap_memory()
+    return {"total": ram.total, "used": ram.used, "cache": ram.buffers + ram.cached,
+            "available": ram.available, "percent": ram.percent,
+            "swap_total": swap.total, "swap_used": swap.used, "swap_percent": swap.percent}
+
+# Swapping and I/O wait over the last few minutes. The device info thread adds a sample each minute.
+MEMORY_PRESSURE_WINDOW_SECONDS = 600
+memory_pressure_samples = []
+
+def add_memory_pressure_sample():
+    global memory_pressure_samples
+    pages = {}
+    with open("/proc/vmstat") as f:
+        for line in f:
+            name, value = line.split()
+            if name in ("pswpin", "pswpout"):
+                pages[name] = int(value)
+    cpu = psutil.cpu_times()
+    # The guest times are already counted in user and nice
+    cpu_total = sum(cpu) - getattr(cpu, "guest", 0) - getattr(cpu, "guest_nice", 0)
+    now = time.time()
+    sample = (now, pages.get("pswpin", 0), pages.get("pswpout", 0), getattr(cpu, "iowait", 0), cpu_total)
+    memory_pressure_samples = [s for s in memory_pressure_samples if now - s[0] <= MEMORY_PRESSURE_WINDOW_SECONDS] + [sample]
+
+def get_memory_pressure():
+    # None until there are a couple of minutes of samples
+    samples = memory_pressure_samples
+    if len(samples) < 2 or samples[-1][0] - samples[0][0] < 120:
+        return None
+    first, last = samples[0], samples[-1]
+    seconds = last[0] - first[0]
+    page_size = os.sysconf("SC_PAGE_SIZE")
+    cpu_seconds = last[4] - first[4]
+    return {"minutes": int(round(seconds / 60)),
+            "swap_in_mb_per_s": (last[1] - first[1]) * page_size / 1e6 / seconds,
+            "swap_out_mb_per_s": (last[2] - first[2]) * page_size / 1e6 / seconds,
+            "iowait_percent": 100.0 * (last[3] - first[3]) / cpu_seconds if cpu_seconds > 0 else 0.0}
+
 def get_local_ip():
     local_ip = "unknown"
     try:

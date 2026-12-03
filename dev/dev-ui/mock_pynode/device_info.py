@@ -200,6 +200,35 @@ def install_custom_bitcoin_version(version):
     reboot_device()
 
 
+# Memory states for the Memory health check, set with /dev/memory. "ok" (the default) is a
+# healthy 4 GB device; the others are what a device short of memory looks like.
+GB = 1000 ** 3
+MEMORY_STATES = {
+    "ok": ({"total": 4 * GB, "used": 1.2 * GB, "cache": 2.3 * GB, "available": 2.6 * GB, "percent": 35.0,
+            "swap_total": 2 * GB, "swap_used": 0.3 * GB, "swap_percent": 15.0},
+           {"minutes": 10, "swap_in_mb_per_s": 0.0, "swap_out_mb_per_s": 0.0, "iowait_percent": 2.0}),
+    "swapping": ({"total": 8 * GB, "used": 0.5 * GB, "cache": 7.3 * GB, "available": 7.4 * GB, "percent": 6.9,
+                  "swap_total": 2 * GB, "swap_used": 1.5 * GB, "swap_percent": 75.0},
+                 {"minutes": 10, "swap_in_mb_per_s": 6.2, "swap_out_mb_per_s": 2.1, "iowait_percent": 71.0}),
+    "swap_full": ({"total": 2 * GB, "used": 1.6 * GB, "cache": 0.2 * GB, "available": 0.3 * GB, "percent": 85.0,
+                   "swap_total": 2 * GB, "swap_used": 1.9 * GB, "swap_percent": 95.0},
+                  {"minutes": 10, "swap_in_mb_per_s": 0.1, "swap_out_mb_per_s": 0.0, "iowait_percent": 4.0}),
+    "iowait": ({"total": 8 * GB, "used": 3.1 * GB, "cache": 4.6 * GB, "available": 4.8 * GB, "percent": 40.0,
+                "swap_total": 0, "swap_used": 0, "swap_percent": 0.0},
+               {"minutes": 10, "swap_in_mb_per_s": 0.0, "swap_out_mb_per_s": 0.0, "iowait_percent": 64.0}),
+    "starting": ({"total": 8 * GB, "used": 3.1 * GB, "cache": 4.6 * GB, "available": 4.8 * GB, "percent": 40.0,
+                  "swap_total": 0, "swap_used": 0, "swap_percent": 0.0}, None),
+}
+
+
+def get_memory_info():
+    return MEMORY_STATES[get_knob("memory", {}).get("state", "ok")][0]
+
+
+def get_memory_pressure():
+    return MEMORY_STATES[get_knob("memory", {}).get("state", "ok")][1]
+
+
 # Patch overrides into the real namespace so intra-module calls and
 # star-import copies both resolve to the mocks.
 _real.get_system_uptime_in_seconds = get_system_uptime_in_seconds
@@ -213,6 +242,8 @@ _real.get_debian_version = get_debian_version
 _real.get_tor_version = get_tor_version
 _real.get_kernel_version = get_kernel_version
 _real.get_device_temp = get_device_temp
+_real.get_memory_info = get_memory_info
+_real.get_memory_pressure = get_memory_pressure
 _real.get_local_ip = get_local_ip
 _real.get_quicksync_log = get_quicksync_log
 _real.get_firewall_rules = get_firewall_rules

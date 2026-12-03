@@ -309,6 +309,24 @@ do
     sleep 5s
 done
 
+# Use a small readahead on the data drive. Bitcoin reads its chainstate in small random pieces, and
+# the default 128 KB readahead makes the drive read many times more than is used. Files keep the
+# value they were opened with, so this must run before Bitcoin starts. Losing the drive reboots
+# the device, so this also runs again after the drive is reconnected.
+DATA_DRIVE_READAHEAD_KB=16
+DATA_PARTITION=$(findmnt -no SOURCE /mnt/hdd | sed 's/\[.*//')
+DATA_DISK=$(lsblk -no PKNAME "$DATA_PARTITION" 2>/dev/null | head -n 1)
+if [ -n "$DATA_DISK" ] && [ -f /sys/block/$DATA_DISK/queue/read_ahead_kb ]; then
+    echo $DATA_DRIVE_READAHEAD_KB > /sys/block/$DATA_DISK/queue/read_ahead_kb || true
+fi
+# btrfs reads files through a device of its own, with a 4 MB readahead
+if [ "$(findmnt -no FSTYPE /mnt/hdd)" = "btrfs" ]; then
+    BTRFS_READAHEAD=/sys/fs/btrfs/$(findmnt -no UUID /mnt/hdd)/bdi/read_ahead_kb
+    if [ -f "$BTRFS_READAHEAD" ]; then
+        echo $DATA_DRIVE_READAHEAD_KB > "$BTRFS_READAHEAD" || true
+    fi
+fi
+
 # Check USB drivers again now that the drive's settings can be read. A reboot here comes before the
 # network choice and the rest of setup.
 /usr/bin/mynode-python /usr/bin/mynode_usb_driver_check.py
@@ -768,10 +786,15 @@ chown -R bitcoin:bitcoin $LND_BACKUP_FOLDER
 
 # Setup swap on new HDD
 if [ ! -f /mnt/hdd/mynode/settings/swap_size ]; then
-    # Set defaults
-    touch /mnt/hdd/mynode/settings/swap_size
-    echo "2" > /mnt/hdd/mynode/settings/swap_size
-    sed -i "s|CONF_SWAPSIZE=.*|CONF_SWAPSIZE=2048|" /etc/dphys-swapfile
+    # Set defaults. Devices with 8 GB of RAM or more get no swap: the swap file is on the data
+    # drive, and swapping there slows the Bitcoin sync down badly.
+    if [ "$TOTAL_RAM_GB" -ge 8 ]; then
+        echo "0" > /mnt/hdd/mynode/settings/swap_size
+        sed -i "s|CONF_SWAPSIZE=.*|CONF_SWAPSIZE=0|" /etc/dphys-swapfile
+    else
+        echo "2" > /mnt/hdd/mynode/settings/swap_size
+        sed -i "s|CONF_SWAPSIZE=.*|CONF_SWAPSIZE=2048|" /etc/dphys-swapfile
+    fi
 else
     # Update swap config file in case upgrade overwrote file
     SWAP=$(cat /mnt/hdd/mynode/settings/swap_size)

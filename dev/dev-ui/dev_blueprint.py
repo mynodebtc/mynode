@@ -433,6 +433,16 @@ def dev_warning():
     return _ok(warning=name)
 
 
+@mynode_dev.route("/dev/memory")
+def dev_memory():
+    """Memory health check states: ok, swapping, swap_full, iowait, starting (no samples yet)."""
+    state = request.args.get("state", "ok")
+    if state not in device_info.MEMORY_STATES:
+        return jsonify({"result": "error", "message": "unknown state", "valid": list(device_info.MEMORY_STATES)}), 400
+    set_knob("memory", {"state": state})
+    return _ok(memory=state)
+
+
 @mynode_dev.route("/dev/drive")
 def dev_drive():
     knob = get_knob("drive", {"data": "61%", "os": "34%"})
@@ -524,6 +534,7 @@ def dev_reset():
     set_knob("lnd", {"ready": True})
     set_knob("misc", {"starting": False})
     set_knob("kernel", {})
+    set_knob("memory", {})
     real("lightning_info").lnd_ready = True
     real("device_info").cached_data["get_throttled_data"] = ""
     application_info.clear_application_cache()

@@ -59,6 +59,12 @@ def update_device_info():
         cpu_info = psutil.cpu_times_percent(interval=5.0, percpu=False)
         cpu_usage = "{:.1f}%".format(100.0 - cpu_info.idle)
 
+        # Swapping and I/O wait, for the Memory health check
+        try:
+            add_memory_pressure_sample()
+        except Exception as e:
+            log_message("add_memory_pressure_sample failed: " + str(e))
+
         # Update every 3 days (72 hrs) (start at ~15 min)
         if device_info_call_count % (60*24*3) == 15:
             if not os.path.isfile(BITCOIN_SYNCED_FILE):

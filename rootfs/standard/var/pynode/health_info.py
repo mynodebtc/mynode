@@ -31,6 +31,9 @@ UNATTENDED_UPGRADES_MAX_AGE_DAYS = 3
 DRIVE_USAGE_WARNING = 90
 DRIVE_USAGE_ERROR = 95
 TEMPERATURE_WARNING = 80
+SWAP_ACTIVITY_WARNING_MB_PER_S = 1.0
+SWAP_FULL_WARNING = 90
+IOWAIT_INFO = 50
 
 
 def _check(name, status, summary, details=None, link=None):
@@ -159,11 +162,40 @@ def check_temperature():
         return _check("Temperature", "warning", "{} °C. The device may slow down to cool off.".format(temp))
     return _check("Temperature", "ok", "{} °C".format(temp))
 
+def _gb(size):
+    return "{:.1f} GB".format(size / 1e9)
+
 def check_memory():
     if has_oom_error():
         return _check("Memory", "warning", "The device ran low on memory and a process was restarted. You may want to disable some apps.",
                       details=get_oom_error_info(), link=("/settings/clear-oom-error", "Clear"))
-    return _check("Memory", "ok", "RAM usage {}".format(get_ram_usage()))
+
+    # Linux keeps free RAM filled with file cache, so RAM usage alone stays low even when the device
+    # is short of memory. Swapping and waiting on the drive show that.
+    mem = get_memory_info()
+    pressure = get_memory_pressure()
+    details = "RAM used: {} of {} ({:.1f}%)\nFile cache: {}\nAvailable: {}".format(
+        _gb(mem["used"]), _gb(mem["total"]), mem["percent"], _gb(mem["cache"]), _gb(mem["available"]))
+    if mem["swap_total"] > 0:
+        details += "\nSwap used: {} of {} ({:.0f}%)".format(_gb(mem["swap_used"]), _gb(mem["swap_total"]), mem["swap_percent"])
+    else:
+        details += "\nSwap: off"
+    if pressure:
+        details += "\nSwapping, last {} minutes: {:.1f} MB/s in, {:.1f} MB/s out".format(
+            pressure["minutes"], pressure["swap_in_mb_per_s"], pressure["swap_out_mb_per_s"])
+        details += "\nI/O wait, last {} minutes: {:.0f}%".format(pressure["minutes"], pressure["iowait_percent"])
+    swap_link = ("/settings#swap", "Swap Settings")
+
+    if pressure and pressure["swap_in_mb_per_s"] + pressure["swap_out_mb_per_s"] >= SWAP_ACTIVITY_WARNING_MB_PER_S:
+        return _check("Memory", "warning", "The device is short of memory and keeps swapping to the data drive, which slows everything down. "
+                      "Try disabling some apps, or less swap.", details=details, link=swap_link)
+    if mem["swap_total"] > 0 and mem["swap_percent"] >= SWAP_FULL_WARNING:
+        return _check("Memory", "warning", "Swap is almost full. The device may run out of memory. You may want to disable some apps.",
+                      details=details, link=swap_link)
+    if pressure and pressure["iowait_percent"] >= IOWAIT_INFO:
+        return _check("Memory", "info", "The device spends {:.0f}% of its time waiting on the data drive. This is expected while "
+                      "Bitcoin syncs. If it lasts after the sync, the drive may be too slow.".format(pressure["iowait_percent"]), details=details)
+    return _check("Memory", "ok", "RAM usage {:.1f}%, plus {} of file cache".format(mem["percent"], _gb(mem["cache"])), details=details)
 
 # A problem with one of these is an error, since much of the device stops working without them.
 # Problems with other services (apps) are warnings.
