@@ -50,7 +50,7 @@ fi
 set -x
 
 VERIFIED=0
-for KEY in /usr/share/mynode/mynode_release.pub /usr/share/mynode/mynode_release_backup.pub; do
+for KEY in /usr/share/mynode/mynode_release_rsa2048.pub /usr/share/mynode/mynode_release_rsa4096.pub; do
     if openssl dgst -sha256 -verify $KEY -signature /opt/mynode_release_latest.sha256 /opt/mynode_release_latest.tar.gz; then
         VERIFIED=1
         break

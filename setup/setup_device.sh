@@ -168,21 +168,44 @@ if [ "$SERVER_IP" == "online" ]; then
     RELEASE_TYPE="${RELEASE_TYPE%.tar.gz}"
     RELEASE_URL="https://www.mynodebtc.com/device_api/download_latest_standard.php?type=${RELEASE_TYPE}&product_key=community_edition"
     wget "${RELEASE_URL}" -O /tmp/rootfs.tar.gz
-    wget "${RELEASE_URL}&hash=1" -O /tmp/rootfs.tar.gz.sha256
+    for f in sums sums.rsa4096 sums.slhdsa; do
+        wget "${RELEASE_URL}&file=${f}" -O /tmp/rootfs.${f}
+    done
 
-    # Verify release signature
-    cat > /tmp/mynode_release.pub << 'EOF'
+    # Verify the signed hash list: RSA-4096 always, SLH-DSA when this openssl supports it
+    cat > /tmp/mynode_release_rsa4096.pub << 'EOF'
 -----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApzQyKOKNBEhKWf1mJtqw
-qSLzSkMACMF0Zz0rr2UT7MnxTfHpVYLJEwBfIxCAqys8AGHWAQNalG8+UzmrsuWl
-yAGo+rqKiSKUQ5NmthC5B49eL26Tie4jwK9hbLmHlzbxP+/1gqwWFM9ZlozbtTW3
-LGzvT7evXdMOqCoVojJWCkCdKaWuXkCxlUQxs9wuMNdskKyA7ohifmHwS4DlkcZR
-PaiUcgXugMOrLwTuYvnmMG1Z4EA7UuFujX2jryKblo61VMZjo369RIZhdCWUJMdn
-vXkYNq4HtHk2hn3sdTIAWCfZ0+qoyhBI5DXn1Yh/zwCT0YwHPD/woP/my1zmIw6H
-uQIDAQAB
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA0/ho1IGGBlEZ15AzXGMb
+jEEMAPk0mrRIO/o3wf7R80AnHLsHxHH3nAjcwWdVKrRuOrRD7HzM2sk9Uln9G3lG
+RmL9Is8L2ZqbjCEkEPTnPOIMMSlJC+omxC9rVC5mEqc4Y8vLoZZJdR+cWpKBvsi+
+V5H8/9MJvvQaMHH+HtbSaHq7C7EQ9KtIdDEHYtuAoaxDtnklo/4nDN2yNLMda/Xu
+v/Cv0CkA4OI+bofNB6ks1UVJ1SWEHsvVpPa4a1/dPnCPfVdoobGZXRV5BMc7Zjeq
+8j5Tn58SXEUXXv12vVYSqZ+GDierMmVNWz7hx6R8lNmmJddlE0k/4Fhh2nAGCkrt
+1Onrm00Qg814+PiEc1MvA4aqK58KRCvpDOHoFIwCi5/N1wlCzbD5+Jv/+0kiF08w
+9FrKlb/XTKfVQWr+3XBhknjaPiHj8qW5wprDt6MNGlH8XuTwIuoTS/UMzLXcPtJc
++4FdzlRVpV94943R2Z3kRYNgqFNB1CpQkpo7vy8F0bvRKBrUSkvhHD6mAer4V96i
+q9/1EPrynBYY7qEE9klOJqBYcSUUTaoqr7VbxOXRra+DxhSMADFSnxDtyfhQMqs+
+bInklfgYG+hD/bMI60HAWdBg8RaLSsVtnI+WPQOHt3bfKtGid+I2GrPFAKaFGWB1
+S7Nu3mCIPVorLjoTFjH2G58CAwEAAQ==
 -----END PUBLIC KEY-----
 EOF
-    openssl dgst -sha256 -verify /tmp/mynode_release.pub -signature /tmp/rootfs.tar.gz.sha256 /tmp/rootfs.tar.gz
+    cat > /tmp/mynode_release_slhdsa.pub << 'EOF'
+-----BEGIN PUBLIC KEY-----
+MFAwCwYJYIZIAWUDBAMYA0EAG9s15H5bWjmjebSjmOE1ueBAhmlKcaFEepsJEd9O
+NDfie0hyblZv+goUqAsTpef6yg6neXsbC9G/Hwo+6ksVyw==
+-----END PUBLIC KEY-----
+EOF
+    openssl dgst -sha256 -verify /tmp/mynode_release_rsa4096.pub -signature /tmp/rootfs.sums.rsa4096 /tmp/rootfs.sums
+    if openssl list -signature-algorithms 2>/dev/null | grep -q SLH-DSA-SHA2-256s; then
+        openssl pkeyutl -verify -pubin -inkey /tmp/mynode_release_slhdsa.pub -rawin -in /tmp/rootfs.sums -sigfile /tmp/rootfs.sums.slhdsa
+    else
+        echo "WARNING: $(openssl version) cannot check the SLH-DSA release signature"
+    fi
+
+    # The list must hold one tarball for this device type, with the hash of the download
+    [ "$(wc -l < /tmp/rootfs.sums)" -eq 1 ]
+    grep -Eq "^[0-9a-f]{64}  mynode_release_.+_${RELEASE_TYPE}\.tar\.gz$" /tmp/rootfs.sums
+    echo "$(cut -c1-64 /tmp/rootfs.sums)  /tmp/rootfs.tar.gz" | sha256sum --check -
 else
     wget http://${SERVER_IP}:8000/${TARBALL} -O /tmp/rootfs.tar.gz
 fi
