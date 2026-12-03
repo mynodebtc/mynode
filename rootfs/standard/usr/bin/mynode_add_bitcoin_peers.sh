@@ -1,19 +1,24 @@
 #!/bin/bash
 
 set -x
-set -e
 
-# Try to get peer info - if it fails service will restart until bitcoin is ready
-bitcoin-cli getpeerinfo
+# Bitcoin can stop answering for a while (starting, reindexing, restarting), so RPC errors wait and
+# try again instead of failing the service
 
-# Give bitcoin some time to start
+# Wait for Bitcoin, then give it some time to find peers itself
+until bitcoin-cli getconnectioncount > /dev/null 2>&1; do
+    sleep 30s
+done
 sleep 1m
 
 # Check if btc has peers
 while true; do
     echo "Checking Bitcoin outbound peer count..."
-    PEER_COUNT=$(bitcoin-cli getpeerinfo | jq '[.[] | select(.inbound == false)] | length')
-    if [ "$PEER_COUNT" -lt "8" ]; then
+    PEER_COUNT=$(bitcoin-cli getpeerinfo 2> /dev/null | jq '[.[] | select(.inbound == false)] | length' 2> /dev/null)
+    if ! [[ "$PEER_COUNT" =~ ^[0-9]+$ ]]; then
+        echo "Bitcoin is not answering. Trying again in a minute."
+        sleep 1m
+    elif [ "$PEER_COUNT" -lt "8" ]; then
         echo "$PEER_COUNT outbound peers. Try adding one."
 
         NEW_PEERS=""
@@ -31,8 +36,10 @@ while true; do
         fi
         RANDOM_PEER=$(printf "%s" "$NEW_PEERS" | shuf | head -n 1)
 
-        echo "Attempting to add peer $RANDOM_PEER"
-        bitcoin-cli addnode "$RANDOM_PEER" "onetry"
+        if [ -n "$RANDOM_PEER" ]; then
+            echo "Attempting to add peer $RANDOM_PEER"
+            bitcoin-cli addnode "$RANDOM_PEER" "onetry" || echo "Could not add peer $RANDOM_PEER"
+        fi
 
         sleep 10s
     else
