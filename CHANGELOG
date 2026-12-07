@@ -1,3 +1,14 @@
+=== v0.3.56 ===
+- Released 12/06/26
+- Upgrade Canary to v1.7.3
+- Faster initial sync by updating SSD cache settings
+- Check RSA-4096 and SLH-DSA release signatures for upgrades
+- Upgrade Tor to v0.4.9.17 on Debian 10
+- Add an Update button for OS updates
+- Default to no swap on 8GB+ devices
+- Improve Bitcoin startup reliability
+- Bug Fixes
+
 === v0.3.55 ===
 - Released 11/22/26
 - Upgrade Specter to v2.3.0
