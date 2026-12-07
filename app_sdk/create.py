@@ -194,6 +194,16 @@ def check_app(short_name, pins_are_errors=False):
     errors += port_errors
     warnings += port_warnings
 
+    # A service that starts Docker itself needs the flag, or it is treated as an app without Docker
+    # (Service Restrictions in doc/applications.md)
+    try:
+        with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
+            service_src = re.sub(r"\\\n", " ", f.read())
+    except IOError:
+        service_src = ""
+    if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M) and not app_data.get("requires_docker_image_installation"):
+        errors.append("The service starts Docker, but requires_docker_image_installation is false")
+
     return errors, warnings
 
 def to_port(value):

@@ -235,6 +235,16 @@ The MyNode login decides whether a request to an app needs a MyNode session. The
 
 The older public app tunnels in `var/pynode/public_apps.py` (Premium+, ports 6001 to 6003) are a separate feature and are unrelated to both.
 
+## Service Restrictions
+
+MyNode keeps one file of systemd settings for the services of apps that do not use Docker, `/usr/share/mynode/mynode_service_restrictions.conf`. When apps are loaded (`mynode-manage-apps init`, which runs at startup and on every upgrade), each service that qualifies gets a link to that file, `/etc/systemd/system/<service>.service.d/mynode_restrictions.conf`, and the link is removed from every service that does not. A service qualifies when its app does not set `requires_docker_image_installation`, it runs as a user other than root, and its service file does not start Docker itself. The settings today:
+
+- `InaccessiblePaths=-/run/docker.sock`: the service has no Docker access.
+- `NoNewPrivileges=yes`: setuid and setgid programs such as `sudo` run without their extra rights.
+- `SystemCallFilter=~@debug`: no `ptrace` or other debugging calls.
+
+`ExecStartPre=+` lines run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
+
 ## Application Data
 
 All application data is managed via a JSON file stored in the main application folder. A variety of settings allow control of the application, its dependencies, and how it appears within MyNode. Below is a table of the available settings and a description. Defaults for settings that are left out are set in `rootfs/standard/var/pynode/application_info.py`.
@@ -251,6 +261,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
 | <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed and added to the bitcoin group (and docker group for Docker apps). Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>services                           | <sub>[short_name] | <sub>The app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |

@@ -2,6 +2,7 @@
     {
         "name": "Bitcoin",
         "short_name": "bitcoin",
+        "services": ["bitcoin", "seed_bitcoin_peers"],
         "author": {"name": "Satoshi Nakamoto", "link":""},
         "website": {"name": "GitHub", "link": "https://github.com/bitcoin/bitcoin"},
         "description": "Bitcoin Core connects to the Bitcoin peer-to-peer network to download and fully validate blocks and transactions.",
@@ -13,6 +14,7 @@
     {
         "name": "LND",
         "short_name": "lnd",
+        "services": ["lnd", "lnd_backup"],
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightningnetwork/lnd"},
         "description": "The Lightning Network Daemon (lnd) - is a complete implementation of a Lightning Network node.",
@@ -328,6 +330,7 @@
     {
         "name": "Joinmarket",
         "short_name": "joinmarket",
+        "services": ["joinmarket-api", "ob-watcher"],
         "show_on_application_page": false,
         "can_reinstall": false,
         "is_premium": true

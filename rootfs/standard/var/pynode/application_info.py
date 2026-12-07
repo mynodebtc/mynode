@@ -228,6 +228,7 @@ def initialize_application_defaults(app):
     if not "screenshots" in app: app["screenshots"] = get_app_screenshots( app["short_name"] )
     if not "app_tile_name" in app: app["app_tile_name"] = app["name"]
     if not "linux_user" in app: app["linux_user"] = "bitcoin"
+    if not "services" in app: app["services"] = [app["short_name"]]
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
@@ -1070,6 +1071,82 @@ def register_dynamic_app_flask_blueprints(flask_app):
     except Exception as e:
         log_message("register_dynamic_app_flask_blueprints error - ({})".format(str(e)))
 
+SERVICE_RESTRICTIONS_FILE = "/usr/share/mynode/mynode_service_restrictions.conf"
+SERVICE_RESTRICTIONS_LINK = "mynode_restrictions.conf"
+SERVICE_NAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]+$")    # joinmarket-api, ob-watcher, seed_bitcoin_peers
+
+# The user a service runs as and whether it starts Docker itself. None if there is no such service.
+def get_service_user_and_docker(service, systemd_dir):
+    try:
+        with open("{}/{}.service".format(systemd_dir, service)) as f:
+            text = re.sub(r"\\\n", " ", f.read())
+    except IOError:
+        return None
+    user = re.search(r"^User=(\S+)", text, re.M)
+    runs_docker = re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", text, re.M)
+    return (user.group(1) if user else "root"), runs_docker != None
+
+# The services that get the restrictions file: each service of an app that does not use Docker,
+# when it runs as a user other than root and does not start Docker itself
+def get_restricted_services(apps, systemd_dir="/etc/systemd/system"):
+    restricted = set()
+    for app in apps:
+        if app.get("requires_docker_image_installation", False):
+            continue
+        for service in app.get("services", [app.get("short_name", "")]):
+            if not isinstance(service, str) or not SERVICE_NAME_REGEX.match(service):
+                continue
+            info = get_service_user_and_docker(service, systemd_dir)
+            if info != None and info[0] != "root" and not info[1]:
+                restricted.add(service)
+    return sorted(restricted)
+
+# Link the restrictions file into each restricted service's drop-in folder, and take the link away
+# from every service it does not (or no longer) apply to. The file itself stays in one place.
+def update_service_restrictions(apps, systemd_dir="/etc/systemd/system", restrictions_file=SERVICE_RESTRICTIONS_FILE):
+    if not os.path.isfile(restrictions_file):
+        log_message("  ERROR: Missing {}".format(restrictions_file))
+        return []
+    restricted = get_restricted_services(apps, systemd_dir)
+    for service in restricted:
+        folder = "{}/{}.service.d".format(systemd_dir, service)
+        link = "{}/{}".format(folder, SERVICE_RESTRICTIONS_LINK)
+        if os.path.islink(link) and os.readlink(link) == restrictions_file:
+            continue
+        log_message("  Adding service restrictions for {}".format(service))
+        os.makedirs(folder, exist_ok=True)
+        if os.path.lexists(link + ".new"):
+            os.remove(link + ".new")
+        os.symlink(restrictions_file, link + ".new")
+        os.rename(link + ".new", link)    # also replaces a plain file of that name
+    for link in glob.glob("{}/*.service.d/{}".format(systemd_dir, SERVICE_RESTRICTIONS_LINK)):
+        folder = os.path.dirname(link)
+        service = os.path.basename(folder)[:-len(".service.d")]
+        if service not in restricted:
+            log_message("  Removing service restrictions for {}".format(service))
+            os.remove(link)
+            try:
+                os.rmdir(folder)    # only when nothing else is in it
+            except OSError:
+                pass
+    return restricted
+
+# Every app's definition as written in its JSON file: the built-in apps and the ones in /usr/share/mynode_apps
+def get_app_definitions():
+    apps = []
+    try:
+        with open("/usr/share/mynode/application_info.json", "r") as f:
+            apps += json.load(f)
+    except Exception as e:
+        log_message("  ERROR: Error loading application_info.json ({})".format(str(e)))
+    for app_name in get_dynamic_app_names():
+        try:
+            with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
+                apps.append(json.load(f))
+        except Exception as e:
+            log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
+    return apps
+
 def init_dynamic_app(app_info):
     app_name = app_info["short_name"]
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
@@ -1164,6 +1241,12 @@ def init_dynamic_apps(short_name="all"):
 
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
+
+    # Service restrictions for apps that do not use Docker (all apps, built-in ones included)
+    try:
+        update_service_restrictions(get_app_definitions())
+    except Exception as e:
+        log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 
     # Reload systemctl files
     os.system("systemctl daemon-reload")
