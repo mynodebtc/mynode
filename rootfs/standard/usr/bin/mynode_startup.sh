@@ -406,8 +406,8 @@ rm -rf $MYNODE_DIR/.mynode_bitcoin_synced
 
 
 # Sync product key (SD preferred)
-cp -f /home/bitcoin/.mynode/.product_key* /mnt/hdd/mynode/settings/ || true
-cp -f /mnt/hdd/mynode/settings/.product_key* home/bitcoin/.mynode/ || true
+for f in /home/bitcoin/.mynode/.product_key*; do cp -f "$f" /mnt/hdd/mynode/settings/ || true; done
+for f in /mnt/hdd/mynode/settings/.product_key*; do cp -f "$f" /home/bitcoin/.mynode/ || true; done
 for f in /home/bitcoin/.mynode/.product_key /mnt/hdd/mynode/settings/.product_key \
          /home/bitcoin/.mynode/.premium_plus_token /mnt/hdd/mynode/settings/.premium_plus_token; do
     if [ -f "$f" ]; then
