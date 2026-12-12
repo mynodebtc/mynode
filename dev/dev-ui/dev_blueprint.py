@@ -435,7 +435,7 @@ def dev_warning():
 
 @mynode_dev.route("/dev/memory")
 def dev_memory():
-    """Memory health check states: ok, swapping, swap_full, iowait, starting (no samples yet)."""
+    """Memory health check states: ok, swapping, swap_full, swap_full_idle, iowait, starting (no samples yet)."""
     state = request.args.get("state", "ok")
     if state not in device_info.MEMORY_STATES:
         return jsonify({"result": "error", "message": "unknown state", "valid": list(device_info.MEMORY_STATES)}), 400

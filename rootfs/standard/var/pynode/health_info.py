@@ -33,6 +33,8 @@ DRIVE_USAGE_ERROR = 95
 TEMPERATURE_WARNING = 80
 SWAP_ACTIVITY_WARNING_MB_PER_S = 1.0
 SWAP_FULL_WARNING = 90
+# A full swap only matters when RAM is short too. Otherwise it just holds pages nothing has needed in a while.
+MEMORY_AVAILABLE_LOW = 300 * 1000 * 1000
 IOWAIT_INFO = 50
 
 
@@ -211,8 +213,8 @@ def check_memory():
     if pressure and pressure["swap_in_mb_per_s"] + pressure["swap_out_mb_per_s"] >= SWAP_ACTIVITY_WARNING_MB_PER_S:
         return _check("Memory", "warning", "The device is short of memory and keeps swapping to the data drive, which slows everything down. "
                       "Try disabling some apps, or less swap.", details=details, link=swap_link)
-    if mem["swap_total"] > 0 and mem["swap_percent"] >= SWAP_FULL_WARNING:
-        return _check("Memory", "warning", "Swap is almost full. The device may run out of memory. You may want to disable some apps.",
+    if mem["swap_total"] > 0 and mem["swap_percent"] >= SWAP_FULL_WARNING and mem["available"] < MEMORY_AVAILABLE_LOW:
+        return _check("Memory", "warning", "RAM and swap are almost full. The device may run out of memory. You may want to disable some apps.",
                       details=details, link=swap_link)
     if pressure and pressure["iowait_percent"] >= IOWAIT_INFO:
         return _check("Memory", "info", "The device spends {:.0f}% of its time waiting on the data drive. This is expected while "
