@@ -14,13 +14,32 @@ BTCPAY_PASSWORD_TOOL="/usr/bin/mynode-python /usr/share/mynode/btcpay_password.p
 # does itself once the first administrator exists.
 
 # Wait for the API to answer - BTCPay brings up a container stack, so this takes a while. Its
-# database is only ready to read once this answers.
+# database is only ready to read once this answers. btcpay_up returns success even when the
+# BTCPay container could not start (it stays "created"), so stop waiting once it stays that way.
+API_UP=0
+NOT_STARTED=0
 for _ in $(seq 1 150); do
-    if curl -s -o /dev/null --max-time 5 http://127.0.0.1:59392/api/v1/server/info; then
+    if curl -s -o /dev/null --max-time 5 http://127.0.0.1:61392/api/v1/server/info; then
+        API_UP=1
         break
+    fi
+    STATE=$(docker ps -a --filter label=com.docker.compose.service=btcpayserver --format '{{.State}}' | head -n 1)
+    if [ "$STATE" = "created" ]; then
+        NOT_STARTED=$((NOT_STARTED + 1))
+        if [ "$NOT_STARTED" -ge 3 ]; then
+            break
+        fi
+    else
+        NOT_STARTED=0
     fi
     sleep 4
 done
+
+# Fail the start, so it shows as failed and systemd starts it again
+if [ "$API_UP" != "1" ]; then
+    echo "ERROR: BTCPay did not start"
+    exit 1
+fi
 
 # A saved login says nothing about a database with no administrator, like the one Reset Docker
 # leaves behind. An empty list with a failed read means the database could not be asked.

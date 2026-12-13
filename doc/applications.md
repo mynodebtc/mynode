@@ -118,7 +118,7 @@ Apps that follow this today:
 | App | HTTP / HTTPS (nginx) | App on localhost |
 |---|---|---|
 | Alby Hub | 3040 / 3041 | 13040 |
-| BTCPay Server | 49392 / 49393 | 59392 |
+| BTCPay Server | 49392 / 49393 | 61392 |
 | Canary | 3005 / 3006 | 13005 |
 | Jam | 5020 / 5021 | 15020 |
 | JoinMarket orderbook | 62601 / 62602 | 26601 |

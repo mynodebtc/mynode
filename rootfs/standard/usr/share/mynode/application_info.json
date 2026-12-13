@@ -130,7 +130,7 @@
     {
         "name": "BTCPay Server",
         "short_name": "btcpayserver",
-        "internal_port": 59392,
+        "internal_port": 61392,
         "https_port": 49393,
         "app_page_content": [
             {
