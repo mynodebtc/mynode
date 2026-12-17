@@ -16,13 +16,13 @@
         "Get instant notifications when your bitcoins move via ntfy push notifications.",
         "Features include: transaction monitoring, RBF/CPFP detection, balance alerts, and deep wallet scanning."
     ],
-    "latest_version": "v1.7.3",
+    "latest_version": "v1.7.4",
     "supported_archs": ["aarch64", "x86_64"],
     "download_skip": true,
     "requires_docker_image_installation": true,
     "install_env_vars": {
-        "BACKEND_IMAGE_DIGEST": "v1.7.3 sha256:e9dff67fc604b8a76bcd1cd3ad482cd609e2d541b54f8fd76318f26fd66f9376",
-        "FRONTEND_IMAGE_DIGEST": "v1.7.3 sha256:2486963395b76011bac714897f38d0febca1711ee45c909fa7e8edf87ee73bf3"
+        "BACKEND_IMAGE_DIGEST": "v1.7.4 sha256:453342df7f16a9487b63ffd3f10b9679e7f72456790796eb2ea225e9eba9590a",
+        "FRONTEND_IMAGE_DIGEST": "v1.7.4 sha256:731abe1968256bdf0bf864ebff0da6ae5f09be56f52bf430840d5558ff917649"
     },
     "requires_electrs": true,
     "requires_bitcoin": false,
