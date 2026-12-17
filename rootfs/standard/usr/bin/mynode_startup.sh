@@ -912,6 +912,19 @@ for OLD_SERVICE in dojo whirlpool; do
 done
 rm -f /usr/bin/mynode_gen_dojo_config.sh /usr/bin/service_scripts/post_dojo.sh || true
 rm -f /usr/bin/service_scripts/pre_whirlpool.sh || true
+# BTCPay Server needs a 64-bit device on Debian 11 or newer. On any other device it stays
+# installed but does not run, and its data stays until it is uninstalled. The file tells the
+# service and the web interface why.
+mkdir -p /var/lib/mynode/blocked_apps || true
+BTCPAYSERVER_BLOCK_REASON=$(get_btcpayserver_block_reason) || true
+if [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
+    echo "$BTCPAYSERVER_BLOCK_REASON" > /var/lib/mynode/blocked_apps/btcpayserver || true
+    systemctl stop btcpayserver || true
+    systemctl disable btcpayserver || true
+    rm -f /mnt/hdd/mynode/settings/btcpayserver_enabled || true
+else
+    rm -f /var/lib/mynode/blocked_apps/btcpayserver || true
+fi
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

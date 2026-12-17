@@ -107,12 +107,12 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {% if app.is_installed and app.current_version != app.latest_version %}
+                                    {% if app.is_installed and app.is_supported and app.current_version != app.latest_version %}
                                         <button class="ui-button ui-widget ui-corner-all mynode_button_small" style="width: 80px;" data-app-action="upgrade" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Upgrade</button>
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {% if app.is_installed and app.can_reinstall %}
+                                    {% if app.is_installed and app.can_reinstall and app.is_supported %}
                                     <button class="ui-button ui-widget ui-corner-all mynode_button_small" style="width: 80px;" data-app-action="reinstall" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Reinstall</button>
                                     {% elif not app.is_installed %}
                                     <button class="ui-button ui-widget ui-corner-all mynode_button_small install_button" style="width: 80px;" data-app-action="install" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Install</button>

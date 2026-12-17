@@ -20,6 +20,7 @@ import tempfile
 
 # Globals
 DYNAMIC_APPLICATIONS_FOLDER = "/usr/share/mynode_apps"
+BLOCKED_APPLICATIONS_FOLDER = "/var/lib/mynode/blocked_apps"
 
 # Cached data
 JSON_APPLICATION_CACHE_FILE = "/run/mynode/app_cache.json"
@@ -216,6 +217,18 @@ def get_app_not_supported_reason(app):
 def is_app_supported(app):
     return get_app_not_supported_reason(app) == ""
 
+def get_app_block_reason(short_name):
+    # Startup leaves a file here for an app that can't run on this device, holding the reason.
+    # The app's service has a condition on the same file.
+    try:
+        with open(os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)) as f:
+            reason = f.readline().strip()
+    except Exception:
+        return ""
+    if reason == "":
+        return "Not supported on this device"
+    return reason
+
 def initialize_application_defaults(app):
     if not "name" in app: app["name"] = "NO_NAME"
     if not "short_name" in app: app["short_name"] = "NO_SHORT_NAME"
@@ -283,6 +296,8 @@ def initialize_application_defaults(app):
         app["show_on_marketplace_page"] = False
     if not "show_on_status_page" in app: app["show_on_status_page"] = False             # New apps should set to true
     if not "can_enable_disable" in app: app["can_enable_disable"] = True
+    if get_app_block_reason(app["short_name"]) != "":
+        app["can_enable_disable"] = False
     if not "is_enabled" in app: app["is_enabled"] = is_service_enabled( app["short_name"] )
     #app["status"] = get_application_status( app["short_name"] )
     #app["status_color"] = get_service_status_color( app["short_name"] )
@@ -547,6 +562,11 @@ def get_application_status(short_name):
     if short_name in ["dojo", "whirlpool"]:
         return "No longer available"
 
+    # An app this device can't run stays installed so it can be uninstalled
+    block_reason = get_app_block_reason(short_name)
+    if block_reason != "":
+        return block_reason
+
     # Check Disabled, Testnet, Lightning, Electrum requirements...
     if is_testnet_enabled() and not app["supports_testnet"]:
         return "Requires Mainnet"
@@ -601,8 +621,8 @@ def get_application_status_color(short_name):
     if app["hide_status_icon"]:
         return "clear"
 
-    # Dojo and Whirlpool no longer run
-    if short_name in ["dojo", "whirlpool"]:
+    # Dojo and Whirlpool no longer run, and neither does an app this device can't run
+    if short_name in ["dojo", "whirlpool"] or get_app_block_reason(short_name) != "":
         return "gray"
 
     # Check Disabled, Testnet, Lightning, Electrum requirements...

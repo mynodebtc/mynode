@@ -5,19 +5,12 @@ source /usr/share/mynode/mynode_config.sh
 set -x
 
 # Update Bitcoin RPC Credentials. BTCPay Server has its own login, for the methods in
-# bitcoin_rpc_methods of its app JSON. Those are the ones BTCPay Server 2 and its NBXplorer call,
-# so the older version that 32-bit devices have keeps the node's login.
+# bitcoin_rpc_methods of its app JSON.
 set +x
 NBXPLORER_VARIABLES_FILE=/mnt/hdd/mynode/btcpayserver/btcpayserver-docker/Generated/nbxplorer-variables.env
-if [ "$IS_32_BIT" = "1" ]; then
-    BTCRPCUSER=mynode
-    BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-else
-    BTCRPCUSER=btcpayserver
-    BTCRPCPW=$(head -n 1 $APP_CREDENTIALS_DIR/btcpayserver/bitcoin_rpc_password) || exit 1
-fi
+BTCRPCPW=$(head -n 1 $APP_CREDENTIALS_DIR/btcpayserver/bitcoin_rpc_password) || exit 1
 install -m 600 /dev/null $NBXPLORER_VARIABLES_FILE
-echo "NBXPLORER_BTCRPCUSER=$BTCRPCUSER"       > $NBXPLORER_VARIABLES_FILE
+echo "NBXPLORER_BTCRPCUSER=btcpayserver"      > $NBXPLORER_VARIABLES_FILE
 echo "NBXPLORER_BTCRPCPASSWORD=$BTCRPCPW"    >> $NBXPLORER_VARIABLES_FILE
 set -x
 

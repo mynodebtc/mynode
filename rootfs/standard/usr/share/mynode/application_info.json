@@ -198,6 +198,7 @@
         ],
         "category": "bitcoin_app",
         "short_description": "Merchant Tool",
+        "supported_archs": ["aarch64", "x86_64"],
         "minimum_debian_version": 11,
         "can_uninstall": true,
         "requires_lightning": true,

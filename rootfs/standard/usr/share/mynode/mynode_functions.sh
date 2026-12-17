@@ -24,6 +24,19 @@ function is_service_enabled {
     systemctl is-enabled "$1" > /dev/null 2>&1
 }
 
+# Prints why BTCPay Server can't run on this device, or nothing when it can: it needs a 64-bit
+# device on Debian 11 or newer. A Debian version that can't be read counts as new enough.
+# Uses IS_32_BIT and DEBIAN_VERSION from mynode_device_info.sh.
+function get_btcpayserver_block_reason {
+    local debian_major="${DEBIAN_VERSION%%.*}"
+    if [ "$IS_32_BIT" = "1" ]; then
+        echo "Requires a 64-bit device"
+    elif [[ "$debian_major" =~ ^[0-9]+$ ]] && [ "$debian_major" -lt 11 ]; then
+        echo "Requires Debian 11+"
+    fi
+    return 0
+}
+
 # Keep the daily apt jobs (automatic OS security updates) from starting while MyNode
 # uses apt, and wait for a run that already started to finish. The timers start again
 # on the next boot (see mynode_unattended_upgrades.sh).

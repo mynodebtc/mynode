@@ -983,6 +983,10 @@ def page_toggle_app():
     if is_service_enabled(app_short_name):
         disable_service(app_short_name)
     else:
+        block_reason = get_app_block_reason(app_short_name)
+        if block_reason != "":
+            flash("{} can't be enabled: {}".format(get_application(app_short_name)["name"], block_reason), category="error")
+            return redirect(return_page)
         enable_service(app_short_name)
     return redirect(return_page)
 

@@ -48,6 +48,17 @@ remove_dojo_containers() {
     fi
 }
 
+# Remove BTCPay Server's containers, which Docker starts by itself when they are left behind.
+# Its images and volumes are not touched.
+remove_btcpayserver_containers() {
+    docker kill $(docker ps -a -q --filter name=generated_postgres) 2>/dev/null || true
+    docker kill $(docker ps -a -q --filter name=generated_btcpayserver) 2>/dev/null || true
+    docker kill $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
+    docker rm $(docker ps -a -q --filter name=generated_postgres) 2>/dev/null || true
+    docker rm $(docker ps -a -q --filter name=generated_btcpayserver) 2>/dev/null || true
+    docker rm $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
+}
+
 # Drive should be mounted, let's still wait a bit
 sleep 10s
 
@@ -164,7 +175,13 @@ while true; do
 
 
     # Upgrade BTCPay Server
-    if should_install_app "btcpayserver" ; then
+    BTCPAYSERVER_BLOCK_REASON=$(get_btcpayserver_block_reason)
+    if should_install_app "btcpayserver" && [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
+        # Installed on a device it can't run on. Nothing is installed or upgraded, and its files,
+        # images and volumes stay until it is uninstalled.
+        echo "BTCPay Server does not run on this device: $BTCPAYSERVER_BLOCK_REASON"
+        remove_btcpayserver_containers
+    elif should_install_app "btcpayserver" ; then
         CURRENT=""
         if [ -f $BTCPAYSERVER_VERSION_FILE ]; then
             CURRENT=$(cat $BTCPAYSERVER_VERSION_FILE)
@@ -211,9 +228,7 @@ while true; do
 
                 cp -f /usr/share/btcpayserver/bitcoin.custom.yml /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/bitcoin.custom.yml
                 cp -f /usr/share/btcpayserver/lnd.custom.yml /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/lnd.custom.yml
-                if [ -n "$NBXPLORER_VERSION" ]; then
-                    sed -i "s|image: nicolasdorier/nbxplorer:.*|image: nicolasdorier/nbxplorer:$NBXPLORER_VERSION@${NBXPLORER_DIGEST##* }|" /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/nbxplorer.yml
-                fi
+                sed -i "s|image: nicolasdorier/nbxplorer:.*|image: nicolasdorier/nbxplorer:$NBXPLORER_VERSION@${NBXPLORER_DIGEST##* }|" /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/nbxplorer.yml
 
                 rm -rf /usr/local/bin/btcpay-*
                 rm -rf /usr/local/bin/changedomain.sh
@@ -239,12 +254,7 @@ while true; do
         # BTC Pay Not Installed, make sure old images are gone to prevent docker compose from running
         # For some reason, containers will re-launch after uninstalling btcpayserver
         echo "Removing BTC Pay Containers..."
-        docker kill $(docker ps -a -q --filter name=generated_postgres) 2>/dev/null || true
-        docker kill $(docker ps -a -q --filter name=generated_btcpayserver) 2>/dev/null || true
-        docker kill $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
-        docker rm $(docker ps -a -q --filter name=generated_postgres) 2>/dev/null || true
-        docker rm $(docker ps -a -q --filter name=generated_btcpayserver) 2>/dev/null || true
-        docker rm $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
+        remove_btcpayserver_containers
         remove_docker_images_by_name 'btcpayserver/btcpayserver'
         remove_docker_images_by_name 'nicolasdorier/nbxplorer'
         remove_docker_images_by_name 'btcpayserver/postgres'

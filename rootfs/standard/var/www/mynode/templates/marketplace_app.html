@@ -111,6 +111,10 @@
                         {% else %}
                             <p style="font-size: 14px; text-align: center;"><i>App Not Supported</i></p>
                             <p style="font-size: 10px; text-align: center;">{{app.not_supported_reason}}</p>
+                            {% if app.is_installed and app.can_uninstall %}
+                                <!-- Installed before the device stopped supporting it -->
+                                <button class="ui-button ui-widget ui-corner-all mynode_button marketplace_app_page_button uninstall_button" data-app-action="uninstall" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}" data-return-page="marketplace_app">Uninstall</button>
+                            {% endif %}
                         {% endif %}
                     {% else %}
                         <p style="font-size: 14px; text-align: center;"><i>Premium Feature</i></p>

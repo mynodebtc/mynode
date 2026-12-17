@@ -5,6 +5,8 @@
 Description=BTCPayServer service
 After=docker.service network-online.target bitcoin.service lnd.service
 Wants=docker.service network-online.target bitcoin.service lnd.service
+# Startup leaves this file on a device BTCPay Server can't run on
+ConditionPathExists=!/var/lib/mynode/blocked_apps/btcpayserver
 
 [Service]
 Type=oneshot

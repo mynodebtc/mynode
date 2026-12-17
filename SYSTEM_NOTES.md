@@ -46,7 +46,7 @@ have support or partial support.
 ## BTC Pay Server
 
 - The upgrade button within BTC Pay Server will not work on MyNode. Upgrades are performed as part of the MyNode upgrade process.
-- On 32-bit ARM devices BTC Pay Server can only upgrade to version 1.3.6
+- BTC Pay Server needs a 64-bit device running Debian 11 or newer. On other devices it stays installed, so it can be uninstalled, but does not run.
 
 ## CKBunker
 

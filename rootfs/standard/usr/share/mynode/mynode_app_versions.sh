@@ -327,22 +327,15 @@ RTL_LATEST_VERSION_FILE=/home/bitcoin/.mynode/rtl_version_latest
 RTL_SIGNER_FINGERPRINTS="3E9BD4436C288039CA827A9200C9E2BC2E45666F"
 
 BTCPAYSERVER_VERSION="2.4.7"
-if [ "$IS_32_BIT" = "1" ]; then
-    BTCPAYSERVER_VERSION="1.3.6"
-fi
 BTCPAYSERVER_DOCKER_COMMIT="6b2b270f7318af19c4e32e92cfc070722165e911"
 # Image btcpayserver-docker's build.sh runs to generate its compose file
 BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:e92303cc1499331974aeb95099348791e6b944d091a028f0cae40ccee5ecc122"
 BTCPAYSERVER_VERSION=$(get_app_version "$BTCPAYSERVER_VERSION" "btcpayserver")
 BTCPAYSERVER_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version
 BTCPAYSERVER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version_latest
-# NBXplorer for BTCPay Server, in place of the one BTCPAYSERVER_DOCKER_COMMIT has. 32-bit devices
-# keep that one, for BTCPay Server 1.3.6.
+# NBXplorer for BTCPay Server, in place of the one BTCPAYSERVER_DOCKER_COMMIT has
 NBXPLORER_VERSION="2.6.21"
 NBXPLORER_DIGEST="2.6.21 sha256:117b061886f7b1f0a9ebdb0792c0195c77abda855b76dd51b0481bb4cae3fdc3"
-if [ "$IS_32_BIT" = "1" ]; then
-    NBXPLORER_VERSION=""
-fi
 NBXPLORER_VERSION_FILE=/home/bitcoin/.mynode/nbxplorer_version
 
 BTCRPCEXPLORER_VERSION="v3.5.1"
