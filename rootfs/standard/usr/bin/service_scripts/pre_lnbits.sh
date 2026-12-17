@@ -70,7 +70,7 @@ else
             --volume $LNBITS_DIR/.env:/app/.env \
             --volume $LNBITS_DIR/:/app/data \
             --mount type=bind,src=/mnt/hdd/mynode/lnd/tls.cert,target=/app/tls.cert,readonly \
-            --mount type=bind,src=/mnt/hdd/mynode/lnd/lnbits.macaroon,target=/app/admin.macaroon,readonly \
+            --mount type=bind,src=/var/lib/mynode/app_credentials/lnbits/lnd.macaroon,target=/app/admin.macaroon,readonly \
             --add-host=host.docker.internal:host-gateway \
             lnbits
         for _ in $(seq 1 120); do

@@ -18,6 +18,7 @@ ExecStartPre=/usr/bin/is_mainnet.sh
 ExecStartPre=/usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/usr/bin/wait_on_lnd.sh
 ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare btcpayserver
 ExecStartPre=+/usr/bin/service_scripts/pre_btcpayserver.sh
 
 ExecStart=/bin/bash -c  '. "/etc/profile.d/btcpay-env.sh" && cd "$BTCPAY_BASE_DIRECTORY/btcpayserver-docker" && . helpers.sh && btcpay_up'

@@ -123,3 +123,6 @@ ALIAS="$ALIAS" awk '/^alias=/ { print "alias=" ENVIRON["ALIAS"]; next } { print 
     cat $LND_CONF_TMP > /mnt/hdd/mynode/lnd/lnd.conf
 rm -f $LND_CONF_TMP
 chown bitcoin:bitcoin /mnt/hdd/mynode/lnd/lnd.conf
+
+# LND's own Bitcoin RPC login, when Bitcoin has it
+/usr/bin/mynode_gen_lnd_bitcoin_login.sh || true

@@ -25,7 +25,7 @@ docker run --rm -d \
   --add-host=host.docker.internal:host-gateway \
   --volume $ALBYHUB_DIR:/data \
   --mount type=bind,src=/mnt/hdd/mynode/lnd/tls.cert,target=/lnd/tls.cert,readonly \
-  --mount type=bind,src=/mnt/hdd/mynode/lnd/albyhub.macaroon,target=/lnd/albyhub.macaroon,readonly \
+  --mount type=bind,src=/var/lib/mynode/app_credentials/albyhub/lnd.macaroon,target=/lnd/albyhub.macaroon,readonly \
   --env WORK_DIR="/data" \
   --env LN_BACKEND_TYPE="LND" \
   --env LND_ADDRESS="host.docker.internal:10009" \

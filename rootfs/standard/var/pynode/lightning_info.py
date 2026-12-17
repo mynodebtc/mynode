@@ -797,10 +797,34 @@ def get_lnd_custom_config():
     except:
         return "ERROR"
 
+# MyNode adds LND's own Bitcoin RPC login to lnd.conf every time LND starts
+# (mynode_gen_lnd_bitcoin_login.sh has these two lines too), so a custom config that was saved
+# from the running one is kept without it
+LND_BITCOIN_LOGIN_BEGIN = "# LND's own Bitcoin RPC login (MyNode adds these lines every time LND starts)"
+LND_BITCOIN_LOGIN_END = "# End of LND's own Bitcoin RPC login"
+
+def remove_lnd_bitcoin_login(config):
+    kept = []
+    block = None
+    for line in config.splitlines(True):
+        text = line.strip()
+        if block is None and text == LND_BITCOIN_LOGIN_BEGIN:
+            block = [line]
+        elif block is not None and text == LND_BITCOIN_LOGIN_END:
+            block = None
+        elif block is not None:
+            block.append(line)
+        else:
+            kept.append(line)
+    if block is not None:
+        # No end line: leave those lines as they were
+        kept.extend(block)
+    return "".join(kept)
+
 def set_lnd_custom_config(config):
     try:
         with open("/mnt/hdd/mynode/settings/lnd_custom.conf", "w") as f:
-            f.write(config)
+            f.write(remove_lnd_bitcoin_login(config))
         os.system("sync")
         return True
     except:

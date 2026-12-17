@@ -229,6 +229,10 @@ def initialize_application_defaults(app):
     if not "app_tile_name" in app: app["app_tile_name"] = app["name"]
     if not "linux_user" in app: app["linux_user"] = "bitcoin"
     if not "services" in app: app["services"] = [app["short_name"]]
+    if not "linux_user_in_bitcoin_group" in app: app["linux_user_in_bitcoin_group"] = True
+    # Access the app gets its own credentials for (see mynode_app_credentials.sh)
+    if not "bitcoin_rpc_methods" in app: app["bitcoin_rpc_methods"] = []
+    if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
@@ -824,12 +828,27 @@ def create_application_user(app_data):
     if not linux_user_exists(username):
         linux_create_user(username)
     
-    # Ensure user belongs to bitcoin group
-    add_user_to_group(username, "bitcoin")
+    # Add the user to the bitcoin group, unless the app gets its own credentials instead
+    if username != "bitcoin":
+        if app_data["linux_user_in_bitcoin_group"]:
+            add_user_to_group(username, "bitcoin")
+        else:
+            remove_user_from_group(username, "bitcoin")
 
     # If docker app, add them to docker
     if app_data["requires_docker_image_installation"]:
         add_user_to_group(username, "docker")
+
+def update_application_folder_owner(app_data):
+    # Folders of an app that moved from the bitcoin user to its own user are still owned by
+    # bitcoin until it is reinstalled, so hand them to the app's user
+    username = app_data["linux_user"]
+    if username == "bitcoin" or app_data["linux_user_in_bitcoin_group"]:
+        return
+    for folder in [app_data["install_folder"], app_data["storage_folder"]]:
+        if os.path.isdir(folder) and not os.path.islink(folder) and get_file_owner(folder) == "bitcoin":
+            log_message("  Changing owner of {} to {}...".format(folder, username))
+            run_linux_cmd(["chown", "-R", "{}:{}".format(username, username), folder])
 
 def create_application_install_folder(app_data):
     log_message("  Running create_application_install_folder...")
@@ -1153,6 +1172,7 @@ def init_dynamic_app(app_info):
     log_message(" Loading " + app_name + "...")
     # Create user if necessary
     create_application_user(app_info)
+    update_application_folder_owner(app_info)
     # Install Service File (if exists)
     if (os.path.isfile(app_dir+"/"+app_name+".service")):
         os.system("cp -f {} {}".format(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service"))
@@ -1317,8 +1337,12 @@ def upgrade_dynamic_apps(short_name="all"):
                             if app_data["install_env_vars"]:
                                 for key in app_data["install_env_vars"]:
                                     my_env[key] = app_data["install_env_vars"][key]
-                            # Home dir needs to be set to user so it doesn't inherit root home (causes docker issues)
-                            subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME=/home/{} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], app_data["linux_user"], app_name), shell=True, env=my_env)
+                            # Home dir needs to be set to user so it doesn't inherit root home (causes docker issues).
+                            # App users have no home folder, so tools like npm use the install folder instead.
+                            home_folder = "/home/{}".format(app_data["linux_user"])
+                            if app_data["linux_user"] != "root" and not os.path.isdir(home_folder):
+                                home_folder = app_data["install_folder"]
+                            subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME={} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], home_folder, app_name), shell=True, env=my_env)
 
                             # Mark update latest version if success
                             log_message("  Upgrade success!")
@@ -1376,6 +1400,9 @@ def uninstall_dynamic_app(short_name):
         except Exception as e:
             print("  Exception: {}".format(str(e)))
     
+    # Revoke and delete the credentials MyNode made for the app
+    run_linux_cmd(["/usr/bin/mynode_app_credentials.sh", "remove", short_name], ignore_failure=True)
+
     # Delete install marker files
     clear_app_installed(short_name)
 

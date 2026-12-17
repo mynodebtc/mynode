@@ -2,6 +2,7 @@
 
 # This will run prior to launching the application
 
+source /usr/share/mynode/mynode_config.sh
 source /usr/share/mynode/mynode_functions.sh
 
 set -e
@@ -10,13 +11,15 @@ DATUM_CONFIG=/mnt/hdd/mynode/datum/datum_config.json
 # Hash of the last password MyNode set, so it can be told apart from one the user chose
 SET_HASH_FILE=/mnt/hdd/mynode/datum/.app_password_hash
 
-# Keep the Bitcoin RPC password in the config current, in case .btcrpcpw was regenerated
-if [ -f $DATUM_CONFIG ] && [ -s /mnt/hdd/mynode/settings/.btcrpcpw ]; then
-    BTCPSW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-    if [ "$(jq -r '.bitcoind.rpcpassword // ""' $DATUM_CONFIG)" != "$BTCPSW" ]; then
+# Keep DATUM's own Bitcoin RPC login in the config current (see mynode_app_credentials.sh)
+DATUM_RPC_PASSWORD_FILE=$APP_CREDENTIALS_DIR/datum/bitcoin_rpc_password
+if [ -f $DATUM_CONFIG ] && [ -s $DATUM_RPC_PASSWORD_FILE ]; then
+    BTCPSW=$(head -n 1 $DATUM_RPC_PASSWORD_FILE)
+    if [ "$(jq -r '.bitcoind.rpcuser // ""' $DATUM_CONFIG)" != "datum" ] || \
+       [ "$(jq -r '.bitcoind.rpcpassword // ""' $DATUM_CONFIG)" != "$BTCPSW" ]; then
         export BTCPSW
         (umask 077
-         jq '.bitcoind.rpcpassword = env.BTCPSW' $DATUM_CONFIG > $DATUM_CONFIG.tmp
+         jq '.bitcoind.rpcuser = "datum" | .bitcoind.rpcpassword = env.BTCPSW' $DATUM_CONFIG > $DATUM_CONFIG.tmp
          mv $DATUM_CONFIG.tmp $DATUM_CONFIG)
     fi
     unset BTCPSW

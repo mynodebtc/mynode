@@ -194,6 +194,10 @@ def check_app(short_name, pins_are_errors=False):
     errors += port_errors
     warnings += port_warnings
 
+    access_errors, access_warnings = check_app_access(short_name, app_dir, app_data)
+    errors += access_errors
+    warnings += access_warnings
+
     # A service that starts Docker itself needs the flag, or it is treated as an app without Docker
     # (Service Restrictions in doc/applications.md)
     try:
@@ -203,6 +207,56 @@ def check_app(short_name, pins_are_errors=False):
         service_src = ""
     if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M) and not app_data.get("requires_docker_image_installation"):
         errors.append("The service starts Docker, but requires_docker_image_installation is false")
+
+    return errors, warnings
+
+def check_app_access(short_name, app_dir, app_data):
+    # The app's own Bitcoin RPC login and LND macaroon (see Bitcoin and Lightning Access in
+    # doc/applications.md)
+    errors = []
+    warnings = []
+    methods = app_data.get("bitcoin_rpc_methods", [])
+    permissions = app_data.get("lnd_permissions", [])
+    if methods == ["*"]:
+        errors.append('bitcoin_rpc_methods ["*"] (every method) is only for apps built into MyNode: list the methods the app calls')
+        methods = []
+    elif not isinstance(methods, list) or not all(isinstance(m, str) and re.fullmatch(r'[a-z0-9]+', m) for m in methods):
+        errors.append("bitcoin_rpc_methods must be a list of Bitcoin RPC method names, such as getblockchaininfo")
+        methods = []
+    if not isinstance(permissions, list) or not all(isinstance(p, str) and re.fullmatch(r'uri:/[A-Za-z0-9_.]+/[A-Za-z0-9_]+|[a-z]+:[a-z]+', p) for p in permissions):
+        errors.append('lnd_permissions must be a list of LND permissions, such as "uri:/lnrpc.Lightning/GetInfo" or "info:read"')
+        permissions = []
+    own_user = app_data.get("linux_user", "bitcoin") != "bitcoin" and app_data.get("linux_user_in_bitcoin_group", True) == False
+
+    if own_user and app_data.get("requires_lightning") and not permissions:
+        warnings.append("requires_lightning is true but lnd_permissions is empty, so the app gets no LND macaroon")
+
+    service_path = os.path.join(app_dir, "{}.service".format(short_name))
+    if not os.path.isfile(service_path):
+        return errors, warnings
+    with open(service_path) as f:
+        pre_lines = [l.strip() for l in f if l.strip().startswith("ExecStartPre=")]
+
+    def find(script):
+        for i, line in enumerate(pre_lines):
+            if "/usr/bin/" + script in line:
+                return i, line
+        return None, None
+
+    credentials_line = "ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare {}".format(short_name)
+    credentials_index, line = find("mynode_app_credentials.sh")
+    if line != None and line != credentials_line:
+        errors.append("The credentials step must be: {}".format(credentials_line))
+    if (methods or permissions) and line == None:
+        errors.append("The service must run {} to get the credentials bitcoin_rpc_methods and lnd_permissions ask for".format(credentials_line))
+
+    # The wait scripts use the node's own credentials
+    for script in ["wait_on_bitcoin.sh", "wait_on_lnd.sh"]:
+        index, line = find(script)
+        if line != None and own_user and not line.startswith("ExecStartPre=+"):
+            errors.append("{} must run as root (ExecStartPre=+) for an app outside the bitcoin group".format(script))
+        if script == "wait_on_lnd.sh" and permissions and credentials_index != None and (index == None or index > credentials_index):
+            errors.append("ExecStartPre=/usr/bin/wait_on_lnd.sh must come before the credentials step")
 
     return errors, warnings
 
@@ -414,6 +468,7 @@ def create():
     replace_string_in_file(service_file,                            "sampleapp", short_name)
     replace_string_in_file(app_dir+"/sampleapp.json",               "sampleapp", short_name)
     replace_string_in_file(app_dir+"/scripts/install_sampleapp.sh", "sampleapp", short_name)
+    replace_string_in_file(app_dir+"/scripts/pre_sampleapp.sh",     "sampleapp", short_name)
 
     # Is this a service?
     is_service = prompt_yes_no("Is this application a service (can be enabled/disabled and not a cli tool)?")
@@ -489,7 +544,8 @@ def create():
     # Wait on dependencies before the app starts
     if os.path.exists(service_file):
         for script in wait_scripts:
-            replace_string_in_file(service_file, "#ExecStartPre=/usr/bin/"+script, "ExecStartPre=/usr/bin/"+script)
+            for line in ["ExecStartPre=+/usr/bin/"+script, "ExecStartPre=/usr/bin/"+script]:
+                replace_string_in_file(service_file, "#"+line, line)
 
     # Finally, rename files for app (makes them easier to search for when many apps are loaded)
     rename_files = [
@@ -531,6 +587,12 @@ def create():
         print(" - Added {} to MARKETPLACE_APPS in {}".format(short_name, HASHES_SCRIPT))
     if uses_docker:
         print(" - Add your image to MARKETPLACE_DOCKER_IMAGES in {}".format(HASHES_SCRIPT))
+    if "wait_on_bitcoin.sh" in wait_scripts:
+        print(" - List the Bitcoin RPC methods the app calls in bitcoin_rpc_methods")
+        print("   (see Bitcoin and Lightning Access in doc/applications.md)")
+    if "wait_on_lnd.sh" in wait_scripts:
+        print(" - List the LND permissions the app uses in lnd_permissions")
+        print("   (see Bitcoin and Lightning Access in doc/applications.md)")
     if downloads_source or uses_docker:
         print(" - Pin your download: run {} {}".format(HASHES_SCRIPT, short_name))
         print("   and paste the printed value into your app's JSON or install script")

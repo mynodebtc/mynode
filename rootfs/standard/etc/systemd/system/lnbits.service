@@ -12,7 +12,7 @@ ExecStartPre=/usr/bin/is_mainnet.sh
 ExecStartPre=/usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/usr/bin/wait_on_lnd.sh
 ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
-ExecStartPre=+/usr/bin/mynode_bake_app_macaroon.sh lnbits
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lnbits
 ExecStartPre=/usr/bin/service_scripts/pre_lnbits.sh
 ExecStartPre=-/usr/bin/docker rm -f lnbits
 WorkingDirectory=/opt/mynode/lnbits
@@ -23,7 +23,7 @@ ExecStart=/usr/bin/docker run --rm \
     --volume /mnt/hdd/mynode/lnbits/.env:/app/.env \
     --volume /mnt/hdd/mynode/lnbits/:/app/data \
     --mount type=bind,src=/mnt/hdd/mynode/lnd/tls.cert,target=/app/tls.cert,readonly \
-    --mount type=bind,src=/mnt/hdd/mynode/lnd/lnbits.macaroon,target=/app/admin.macaroon,readonly \
+    --mount type=bind,src=/var/lib/mynode/app_credentials/lnbits/lnd.macaroon,target=/app/admin.macaroon,readonly \
     --add-host=host.docker.internal:host-gateway \
     lnbits
 ExecStop=/usr/bin/docker stop -t 2 lnbits

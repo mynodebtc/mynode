@@ -1,5 +1,7 @@
 #!/bin/bash
 
+source /usr/share/mynode/mynode_config.sh
+
 set -x
 set -e
 
@@ -18,10 +20,13 @@ if [ -f /mnt/hdd/mynode/sphinxrelay/app.json ] && [ "$SPHINX_PUBLIC_ADDR" != "" 
     sed -i "s/public_url\": \".*/public_url\": \"${SPHINX_PUBLIC_ADDR}:53001\",/g" /mnt/hdd/mynode/sphinxrelay/app.json
 fi
 
-# Use the macaroon baked for Sphinx Relay before this runs
-SPHINXRELAY_MACAROON=/mnt/hdd/mynode/lnd/sphinxrelay.macaroon
+# Use the macaroon baked for Sphinx Relay before this runs, in place of the admin macaroon or
+# the earlier location of its own
+SPHINXRELAY_MACAROON=$APP_CREDENTIALS_DIR/sphinxrelay/lnd.macaroon
 if [ -f /mnt/hdd/mynode/sphinxrelay/app.json ]; then
-    sed -i "s|\"macaroon_location\": \"/home/bitcoin/.lnd/data/chain/bitcoin/mainnet/admin.macaroon\"|\"macaroon_location\": \"$SPHINXRELAY_MACAROON\"|g" /mnt/hdd/mynode/sphinxrelay/app.json
+    for OLD_MACAROON in /home/bitcoin/.lnd/data/chain/bitcoin/mainnet/admin.macaroon /mnt/hdd/mynode/lnd/sphinxrelay.macaroon; do
+        sed -i "s|\"macaroon_location\": \"$OLD_MACAROON\"|\"macaroon_location\": \"$SPHINXRELAY_MACAROON\"|g" /mnt/hdd/mynode/sphinxrelay/app.json
+    done
 fi
 
 # Listen on 127.0.0.1 only; nginx serves 53001. The relay has no setting for this.

@@ -73,7 +73,7 @@ This is the app icon. It should be updated to your app's icon. It must be a PNG 
 This is the core file that controls your application information. It will require several updates. Details are specified in the Application Data section below.
 
 ### sampleapp.service
-This is the systemd service file that will launch your application. It can be customised as necessary. Updating the "ExecStart" line is required. Uncomment the `wait_on_*.sh` lines for any services your app depends on. The service runs as the `linux_user` from the JSON file.
+This is the systemd service file that will launch your application. It can be customised as necessary. Updating the "ExecStart" line is required. Uncomment the `wait_on_*.sh` lines for any services your app depends on. The service runs as the `linux_user` from the JSON file; lines that start with `ExecStartPre=+` are MyNode's own steps and run as root (see Bitcoin and Lightning Access).
 
 ### screenshots/*.png
 All PNG files within the screenshots folder will be copied to the proper MyNode folders to be displayed on the Marketplace page for the app.
@@ -85,7 +85,7 @@ This script is required. The script will be executed from within the application
 This script must be present, but content is optional. By default, during uninstall will remove the app installation folder. This script will be run prior to deletion in case any special steps need to be performed.
 
 ### scripts/pre_sampleapp.sh
-This script is optional. If present, it will run prior to launching the application.
+This script is optional. If present, it will run prior to launching the application, as the app's `linux_user`.
 
 ### scripts/post_sampleapp.sh
 This script is optional. If present, it will run after launching the application.
@@ -235,6 +235,46 @@ The MyNode login decides whether a request to an app needs a MyNode session. The
 
 The older public app tunnels in `var/pynode/public_apps.py` (Premium+, ports 6001 to 6003) are a separate feature and are unrelated to both.
 
+## Bitcoin and Lightning Access
+
+An app made from the template runs as its own `linux_user`, outside the bitcoin group (`"linux_user_in_bitcoin_group": false`), and does not use the node's own Bitcoin RPC login or LND's admin macaroon. Instead its JSON lists what it calls, and MyNode makes credentials for just that:
+
+- `bitcoin_rpc_methods`: a Bitcoin RPC login limited to these methods, for example `["getblockchaininfo", "getblock"]`. The RPC user is the app's short name, and the RPC port is 8332. The list limits which methods the login can call, not their arguments: a wallet method works on every loaded wallet. A few apps built into MyNode have `["*"]`, a login that can call every method. MyNode does not accept that from any other app, and `app_sdk/create.py check` reports it.
+- `lnd_permissions`: an LND macaroon limited to these permissions. Use `uri:` permissions for the calls the app makes, for example `"uri:/lnrpc.Lightning/GetInfo"`, or `entity:action` permissions such as `"offchain:read"` for a tool that manages the whole node. `lncli listpermissions` on a device lists both kinds. LND's TLS certificate is `/mnt/hdd/mynode/lnd/tls.cert`.
+
+The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/app_credentials`, set in `/usr/share/mynode/mynode_config.sh`), and only `linux_user` can read them:
+
+| File | Contents |
+|---|---|
+| `bitcoin_rpc_password` | The app's RPC password, on one line. It stays the same while the app is installed. After an uninstall, the next start of Bitcoin replaces it. |
+| `bitcoin_rpc.env` | The same login as environment variables: `BTC_RPC_USER`, `BTC_RPC_PASSWORD`, `BTC_RPC_HOST`, `BTC_RPC_PORT` and `BTC_RPC_PROTOCOL`. A service can load it with `EnvironmentFile=-/var/lib/mynode/app_credentials/<short_name>/bitcoin_rpc.env`. Keep the dash: the file is not there before the credentials step of the first start, and systemd reads it again for each later step. |
+| `lnd.macaroon` | The app's macaroon, baked again every time the app starts. Baking a new one revokes the one before, and uninstalling the app revokes it. |
+
+Bitcoin only reads logins when it starts, so each time it starts MyNode makes a login for every app that lists methods, installed or not. An app that is copied to a running device has no login until Bitcoin restarts: its service does not start, and its log says why. When an app's list changes, the login keeps the old list until Bitcoin restarts. An upgrade of MyNode restarts the device, so neither needs a step from the user. While developing, restart the device, not Bitcoin alone: a service that still logs in to Bitcoin with its cookie reads it only once, and Bitcoin makes a new cookie each time it starts.
+
+The service makes the credentials with one root step, after waiting on LND when the app has a macaroon. The wait scripts use the node's own credentials, so they run as root too:
+
+```
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare sampleapp
+ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_sampleapp.sh ]; then /bin/bash /usr/bin/service_scripts/pre_sampleapp.sh; fi'
+```
+
+The pre script, or the app itself, then reads them as the app's user:
+
+```bash
+source /usr/share/mynode/mynode_config.sh
+RPC_PASSWORD=$(head -n 1 $APP_CREDENTIALS_DIR/sampleapp/bitcoin_rpc_password)
+MACAROON_FILE=$APP_CREDENTIALS_DIR/sampleapp/lnd.macaroon
+```
+
+Read the password every time the app starts, not in the install script: the app's user cannot read it before the first start, and it can change while the app is not installed.
+
+A Docker app mounts the files instead, for example `--mount type=bind,src=/var/lib/mynode/app_credentials/sampleapp/lnd.macaroon,target=/lnd/app.macaroon,readonly`.
+
+List the exact calls from the app's source for the version in `latest_version`. A call that is left out fails only when the app makes it (Bitcoin answers 403 Forbidden for a method that is not in the list), so test every feature, and update the lists when the app's version changes. `app_sdk/create.py check <app>` checks the lists' format and the service lines above.
+
 ## Service Restrictions
 
 MyNode keeps one file of systemd settings for the services of apps that do not use Docker, `/usr/share/mynode/mynode_service_restrictions.conf`. When apps are loaded (`mynode-manage-apps init`, which runs at startup and on every upgrade), each service that qualifies gets a link to that file, `/etc/systemd/system/<service>.service.d/mynode_restrictions.conf`, and the link is removed from every service that does not. A service qualifies when its app does not set `requires_docker_image_installation`, it runs as a user other than root, and its service file does not start Docker itself. The settings today:
@@ -260,7 +300,10 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>category                           | <sub>lightning_app | <sub>This defines the section the app appears within the Marketplace. Options are bitcoin_app, lightning_app, communication, networking, device_management, and uncategorized. |
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
-| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed and added to the bitcoin group (and docker group for Docker apps). Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed, and added to the docker group for Docker apps. Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>linux_user_in_bitcoin_group        | <sub>true | <sub>Whether linux_user is added to the bitcoin group. The template sets false, and the app lists what it uses in bitcoin_rpc_methods and lnd_permissions instead (see Bitcoin and Lightning Access). When an installed app changes this to false, its install and data folders are handed from the bitcoin user to linux_user the next time apps are loaded. |
+| <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, and only apps built into MyNode can have it. |
+| <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
 | <sub>services                           | <sub>[short_name] | <sub>The app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |

@@ -1147,6 +1147,11 @@ rm -rf /tmp/ngrok*
 rm -f /usr/bin/mynode_gen_debug_tarball.sh
 rm -rf /tmp/mynode_logs.tar.gz /tmp/mynode_info
 
+# Remove the script that made app macaroons and the copies it kept in LND's folder (replaced by
+# mynode_app_credentials.sh, which makes them again at each app's next start)
+rm -f /usr/bin/mynode_bake_app_macaroon.sh
+rm -f /mnt/hdd/mynode/lnd/lnbits.macaroon /mnt/hdd/mynode/lnd/sphinxrelay.macaroon /mnt/hdd/mynode/lnd/albyhub.macaroon
+
 
 # Stop WebSSH2 (replaced by the Terminal app)
 systemctl disable --now webssh2 || true

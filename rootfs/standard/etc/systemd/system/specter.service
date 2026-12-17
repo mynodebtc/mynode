@@ -9,9 +9,13 @@ After=bitcoin.service
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=-+/usr/bin/mynode_app_credentials.sh prepare specter
 ExecStartPre=/usr/bin/service_scripts/pre_specter.sh
 WorkingDirectory=/opt/mynode/specter
 Environment="SPECTER_API_ACTIVE=True"
+# Specter's own Bitcoin RPC login. Specter tries it first when a node is set to autodetect, and
+# uses Bitcoin's cookie when Bitcoin does not accept it.
+EnvironmentFile=-/var/lib/mynode/app_credentials/specter/bitcoin_rpc.env
 
 ExecStart=/opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 127.0.0.1 --port 25442
 
@@ -20,6 +24,7 @@ Environment=PATH=/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr
 
 User=bitcoin
 Group=bitcoin
+UMask=0077
 Type=simple
 TimeoutSec=120
 Restart=always

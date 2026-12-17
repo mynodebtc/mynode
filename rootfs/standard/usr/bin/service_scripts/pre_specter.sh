@@ -9,6 +9,22 @@ if [ ! -f /mnt/hdd/mynode/specter/config.json ]; then
     cp -f /usr/share/mynode/specter.conf /mnt/hdd/mynode/specter/config.json
 fi
 
+# Specter makes its Bitcoin Core node from the "rpc" settings of config.json, and takes them out
+# once the node exists. When there is no node and no settings, put MyNode's settings back, so
+# Specter makes the node again the way it does on its first start.
+if ! ls /mnt/hdd/mynode/specter/nodes/*.json > /dev/null 2>&1; then
+    /usr/bin/mynode-python - <<'EOF'
+import json, os
+
+CONFIG_FILE = "/mnt/hdd/mynode/specter/config.json"
+config = json.load(open(CONFIG_FILE))
+if "rpc" not in config:
+    config["rpc"] = json.load(open("/usr/share/mynode/specter.conf"))["rpc"]
+    with open(os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(config, f, indent=4)
+EOF
+fi
+
 # Turn on password login with a generated password the first time Specter starts after an
 # install or reinstall. A password the user set up themselves is left alone.
 set +x

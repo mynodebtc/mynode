@@ -23,6 +23,8 @@ LND_CHANNEL_FILE_BACKUP="/home/bitcoin/lnd_backup/channel.backup"
 LND_ADMIN_MACAROON_FILE="/mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet/admin.macaroon"
 PRODUCT_KEY_FILE="/home/bitcoin/.mynode/.product_key"
 IS_TESTNET_ENABLED_FILE="/mnt/hdd/mynode/settings/.testnet_enabled"
+# Credentials MyNode makes for apps (mynode_app_credentials.sh)
+APP_CREDENTIALS_DIR="/var/lib/mynode/app_credentials"
 
 if [ -f $IS_TESTNET_ENABLED_FILE ]; then
     LND_WALLET_FILE="/mnt/hdd/mynode/lnd/data/chain/bitcoin/testnet/wallet.db"

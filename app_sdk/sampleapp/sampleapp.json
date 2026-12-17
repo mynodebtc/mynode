@@ -15,6 +15,9 @@
         "Fill in longer description"
     ],
     "linux_user": "sampleapp",
+    "linux_user_in_bitcoin_group": false,
+    "bitcoin_rpc_methods": [],
+    "lnd_permissions": [],
     "latest_version": "v0.0.1",
     "supported_archs": null,
     "download_skip": false,

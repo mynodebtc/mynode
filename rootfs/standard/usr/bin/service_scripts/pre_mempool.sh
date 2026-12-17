@@ -9,8 +9,9 @@ cp -f /usr/share/mynode/mempool-docker-compose.yml /mnt/hdd/mynode/mempool/docke
 
 cp -f /usr/share/mynode/mempool.env /mnt/hdd/mynode/mempool/.env
 sed -i "s/VERSION=.*/VERSION=$MEMPOOL_VERSION/g" /mnt/hdd/mynode/mempool/.env
+# Mempool has its own Bitcoin RPC login (see mynode_app_credentials.sh)
 set +x
-BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
+BTCRPCPW=$(head -n 1 $APP_CREDENTIALS_DIR/mempool/bitcoin_rpc_password)
 printf 's/BITCOIN_RPC_PASS=.*/BITCOIN_RPC_PASS=%s/g\n' "$BTCRPCPW" | sed -i -f - /mnt/hdd/mynode/mempool/.env
 set -x
 

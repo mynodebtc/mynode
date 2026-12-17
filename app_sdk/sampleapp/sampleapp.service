@@ -10,10 +10,14 @@ After=www.service docker_images.service
 WorkingDirectory=/opt/mynode/sampleapp
 
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-#ExecStartPre=/usr/bin/wait_on_bitcoin.sh
-#ExecStartPre=/usr/bin/wait_on_lnd.sh
+# The + runs these MyNode steps as root, and the rest as the app's user
+#ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+#ExecStartPre=+/usr/bin/wait_on_lnd.sh
 #ExecStartPre=/usr/bin/wait_on_electrs.sh
 #ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+# Makes the Bitcoin RPC login and LND macaroon the app JSON asks for (see Bitcoin and Lightning
+# Access in doc/applications.md)
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare sampleapp
 ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_sampleapp.sh ]; then /bin/bash /usr/bin/service_scripts/pre_sampleapp.sh; fi'
 ExecStart=FILL_IN_EXECSTART
 # Docker apps publish on localhost only, at the HTTP port plus 10000 (see Ports in doc/applications.md):

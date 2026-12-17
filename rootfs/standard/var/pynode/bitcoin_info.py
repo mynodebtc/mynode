@@ -712,10 +712,17 @@ def get_bitcoin_custom_config():
     except:
         return "ERROR"
 
+# The editor is filled from the running bitcoin.conf, which starts with the line that includes
+# the apps' RPC logins. MyNode adds that line at every start (mynode_app_credentials.sh), so it
+# is not saved with a custom config.
+def remove_app_rpc_include(config):
+    lines = config.splitlines(True)
+    return "".join([l for l in lines if l.strip() != "includeconf=/var/lib/mynode/bitcoin_app_rpc.conf"])
+
 def set_bitcoin_custom_config(config):
     try:
         with open("/mnt/hdd/mynode/settings/bitcoin_custom.conf", "w") as f:
-            f.write(config)
+            f.write(remove_app_rpc_include(config))
         os.system("sync")
         return True
     except:

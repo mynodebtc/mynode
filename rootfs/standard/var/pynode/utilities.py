@@ -469,3 +469,14 @@ def user_is_in_group(username, group):
 def add_user_to_group(username, group):
     if not user_is_in_group(username, group):
         run_linux_cmd(["adduser", username, group], print_command=True)
+
+def remove_user_from_group(username, group):
+    if user_is_in_group(username, group):
+        run_linux_cmd(["deluser", username, group], print_command=True)
+
+def get_file_owner(path):
+    uid = os.stat(path).st_uid
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)

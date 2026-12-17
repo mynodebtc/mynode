@@ -10,7 +10,10 @@ After=bitcoin.service
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/usr/bin/service_scripts/pre_lnd.sh
 ExecStartPre=/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=-+/usr/bin/mynode_app_credentials.sh prepare lnd
 ExecStartPre=+/usr/bin/mynode_gen_lnd_config.sh
+# LND's own Bitcoin RPC login. lnd.conf names BTC_RPC_PASSWORD when LND uses it.
+EnvironmentFile=-/var/lib/mynode/app_credentials/lnd/bitcoin_rpc.env
 ExecStart=/usr/local/bin/lnd
 ExecStartPost=/usr/bin/service_scripts/post_lnd.sh
 

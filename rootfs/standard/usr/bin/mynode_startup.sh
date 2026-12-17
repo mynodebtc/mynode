@@ -638,24 +638,21 @@ if [ "$DEBIAN_VERSION" -lt "12" ] && [ -f /etc/nut/nut.conf ]; then
     fi
 fi
 
-# Update other files that need RPC password (needed if upgrades overwrite files).
+# JoinMarket has its own Bitcoin RPC login, made above with Bitcoin's config. JoininBox reads
+# joinmarket.cfg without a service starting, so the login is written here.
 # The password goes to sed on stdin, since command lines are visible to every user.
 set +x
-BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-if [ -f /opt/mynode/btc-rpc-explorer/.env ]; then
-    printf 's/BTCEXP_BITCOIND_PASS=.*/BTCEXP_BITCOIND_PASS=%s/g\n' "$BTCRPCPW" | sed -i -f - /opt/mynode/btc-rpc-explorer/.env
-    chmod 600 /opt/mynode/btc-rpc-explorer/.env
-fi
-if [ -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ]; then
-    printf 's/rpc_password = .*/rpc_password = %s/g\n' "$BTCRPCPW" | sed -i -f - /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+JOINMARKET_RPC_PASSWORD_FILE=/var/lib/mynode/app_credentials/joinmarket/bitcoin_rpc_password
+if /usr/bin/mynode_app_credentials.sh prepare joinmarket && \
+   [ -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ] && [ -s $JOINMARKET_RPC_PASSWORD_FILE ]; then
+    sed -i 's/^rpc_user = .*/rpc_user = joinmarket/' /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+    printf 's/^rpc_password = .*/rpc_password = %s/\n' "$(head -n 1 $JOINMARKET_RPC_PASSWORD_FILE)" | sed -i -f - /mnt/hdd/mynode/joinmarket/joinmarket.cfg
     chmod 600 /mnt/hdd/mynode/joinmarket/joinmarket.cfg
 fi
-if [ -f /mnt/hdd/mynode/lit/lit.conf ]; then
-    printf 's/faraday.bitcoin.password=.*/faraday.bitcoin.password=%s/g\n' "$BTCRPCPW" | sed -i -f - /mnt/hdd/mynode/lit/lit.conf
-    chmod 600 /mnt/hdd/mynode/lit/lit.conf
-fi
+
+BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
+# Services installed before no longer read the password from this file, but may still load it
 install -m 600 -o bitcoin -g bitcoin /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
-echo "BTC_RPC_PASSWORD=$BTCRPCPW" > /mnt/hdd/mynode/settings/.btcrpc_environment
 # Upgrade logs written by older versions can hold the RPC password
 if [ -n "$BTCRPCPW" ] && [ -d /home/admin/upgrade_logs ]; then
     # The password is passed on stdin, never in a command line

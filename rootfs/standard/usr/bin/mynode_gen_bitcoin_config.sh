@@ -214,6 +214,14 @@ sed -i "s/rpcauth=.*/$RPCAUTH/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
 
 chown bitcoin:bitcoin /mnt/hdd/mynode/bitcoin/bitcoin.conf
 
+# Apps have Bitcoin RPC logins of their own, kept in a file that bitcoin.conf includes (see
+# mynode_app_credentials.sh), so the rpcauth line above stays the only one in bitcoin.conf.
+# Bitcoin does not start when an included file is missing, so an include line that came in with a
+# custom config is taken out first. mynode_startup.sh sources this script and stops on a failed
+# command, so neither step may fail.
+sed -i '\|^[[:space:]]*includeconf=/var/lib/mynode/bitcoin_app_rpc\.conf[[:space:]]*$|d' /mnt/hdd/mynode/bitcoin/bitcoin.conf || true
+/usr/bin/mynode_app_credentials.sh bitcoin_rpc_config || true
+
 # Run i2pd when Bitcoin uses it or when it was turned on in Settings
 if grep -q "^i2psam=" /mnt/hdd/mynode/bitcoin/bitcoin.conf; then
     systemctl enable --now --no-block i2pd || true

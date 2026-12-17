@@ -8,11 +8,6 @@ set -e
 
 echo \"==================== INSTALLING APP ====================\"
 
-# export bitcoin password
-set +x
-BTCPSW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-set -x
-
 # GIT VERIFY IS FAILING DUE TO EXPIRED KEY
 # USE GITHUB TARBALL FOR INSTALL FOR NOW
 
@@ -38,8 +33,8 @@ if [ ! -f /mnt/hdd/mynode/datum/datum_config.json ]; then
     touch datum_config.json
     echo "{
   \"bitcoind\": {
-    \"rpcuser\": \"mynode\",
-    \"rpcpassword\": \"auto-config\",
+    \"rpcuser\": \"datum\",
+    \"rpcpassword\": \"\",
     \"rpcurl\": \"127.0.0.1:8332\"
   },
   \"api\": {
@@ -67,12 +62,9 @@ if [ ! -f /mnt/hdd/mynode/datum/datum_config.json ]; then
 }
 " > datum_config.json
 
-    set +x
-    BTCPSW="$BTCPSW" jq '.bitcoind.rpcpassword = env.BTCPSW' datum_config.json > datum_config.json.tmp && mv datum_config.json.tmp datum_config.json
-    set -x
-
+    # pre_datum.sh fills in DATUM's own Bitcoin RPC password at every start
     cp datum_config.json /mnt/hdd/mynode/datum
-    rm -f datum_config.json   # the working copy holds the RPC password
+    rm -f datum_config.json
 
     # The fresh config has no admin password, so let pre_datum.sh set a new one
     rm -f /mnt/hdd/mynode/datum/.app_password
