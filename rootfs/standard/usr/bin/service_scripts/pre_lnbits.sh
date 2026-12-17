@@ -6,6 +6,9 @@ set -x
 
 LNBITS_DIR=/mnt/hdd/mynode/lnbits
 
+# Only LNbits uses this folder
+chmod 700 $LNBITS_DIR
+
 # Copy config file
 if [ ! -f $LNBITS_DIR/.env ]; then
     cp /usr/share/mynode/lnbits.env $LNBITS_DIR/.env

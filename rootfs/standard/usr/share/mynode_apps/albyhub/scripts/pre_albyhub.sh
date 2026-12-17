@@ -10,6 +10,9 @@ ALBYHUB_DIR=/mnt/hdd/mynode/albyhub
 PENDING_PASSWORD_FILE=$ALBYHUB_DIR/.app_password_pending
 PROVISION_CONTAINER=albyhub-provision
 
+# Only Alby Hub uses this folder
+chmod 700 $ALBYHUB_DIR
+
 # Set up the hub with a generated unlock password, shown on the app page. Alby Hub counts as set
 # up once it has started its node, so both steps run here, in a container with no published port.
 if has_app_password albyhub; then

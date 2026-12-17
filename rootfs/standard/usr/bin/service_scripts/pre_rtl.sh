@@ -9,6 +9,7 @@ set -e
 # RTL config
 sudo -u bitcoin mkdir -p /opt/mynode/RTL
 sudo -u bitcoin mkdir -p /mnt/hdd/mynode/rtl
+chmod 700 /mnt/hdd/mynode/rtl
 
 # If local settings file is not a symlink, delete and setup symlink to HDD
 if [ ! -L /opt/mynode/RTL/RTL-Config.json ]; then

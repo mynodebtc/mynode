@@ -8,6 +8,9 @@ set -e
 
 echo "==================== INSTALLING APP ===================="
 
+# Only LNDg uses these folders
+chmod 700 /opt/mynode/lndg /mnt/hdd/mynode/lndg
+
 # Setup data folder symlink
 mkdir -p /mnt/hdd/mynode/lndg/data
 ln -s /mnt/hdd/mynode/lndg/data /opt/mynode/lndg/data

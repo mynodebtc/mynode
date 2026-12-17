@@ -740,6 +740,13 @@ USER=$(stat -c '%U' /mnt/hdd/mynode/rtl)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/rtl
 fi
+# These apps keep their logins here, so only their own user opens them. The folders stay when an
+# app is uninstalled or disabled.
+for APP_FOLDER in lnbits rtl albyhub lndg; do
+    if [ -d /mnt/hdd/mynode/$APP_FOLDER ] && [ ! -L /mnt/hdd/mynode/$APP_FOLDER ]; then
+        chmod 700 /mnt/hdd/mynode/$APP_FOLDER
+    fi
+done
 USER=$(stat -c '%U' /mnt/hdd/mynode/specter)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/specter

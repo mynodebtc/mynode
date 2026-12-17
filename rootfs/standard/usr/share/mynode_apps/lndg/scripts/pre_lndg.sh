@@ -5,6 +5,9 @@ source /usr/share/mynode/mynode_functions.sh
 
 set -e
 
+# Only LNDg uses these folders. nginx does not read from them.
+chmod 700 /opt/mynode/lndg /mnt/hdd/mynode/lndg
+
 # LNDg has its own LND macaroon (see mynode_app_credentials.sh)
 sed -i "s|^LND_MACAROON_PATH = .*|LND_MACAROON_PATH = '$APP_CREDENTIALS_DIR/lndg/lnd.macaroon'|" /opt/mynode/lndg/lndg/settings.py
 
