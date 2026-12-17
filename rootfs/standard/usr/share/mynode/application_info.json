@@ -374,6 +374,7 @@
         "is_deprecated": true,
         "deprecated_reason": "Samourai Wallet shut down in April 2024 and Dojo is no longer maintained by its developers. It can't be installed and no longer runs on MyNode. Uninstall it to free the space it uses.",
         "can_enable_disable": false,
+        "can_reinstall": false,
         "show_on_application_page": true,
         "show_on_homepage": true,
         "requires_electrs": true,
@@ -402,6 +403,7 @@
         "is_deprecated": true,
         "deprecated_reason": "The Whirlpool coordinator shut down in April 2024, so Whirlpool can no longer mix coins. It can't be installed and no longer runs on MyNode. Uninstall it to free the space it uses.",
         "can_enable_disable": false,
+        "can_reinstall": false,
         "show_on_homepage": true,
         "homepage_order": 23
     },
