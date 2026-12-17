@@ -526,20 +526,6 @@ def get_application_status_special(short_name):
             return "Setting up..."
     elif short_name == "electrs":
         return get_electrs_status()
-    elif short_name == "whirlpool":
-        if not os.path.isfile("/mnt/hdd/mynode/whirlpool/whirlpool-cli-config.properties"):
-            return "Waiting for initialization..."
-    elif short_name == "dojo":
-        if not is_dojo_initialized():
-            return "Error Starting"
-        tracker_status, tracker_status_text = get_dojo_tracker_status()
-        dojo_status_code = get_service_status_code("dojo")
-        if dojo_status_code != 0:
-            return "Error"
-        if tracker_status == TrackerStatus.SYNCING:
-            return "Syncing..."
-        elif tracker_status == TrackerStatus.ERROR:
-            return "Tracker Error"
     elif short_name == "jam":
         if not is_installed("joininbox"):
             return "Requires JoinMarket"
@@ -556,6 +542,10 @@ def get_application_status(short_name):
     
     # Get application
     app = get_application(short_name)
+
+    # Dojo and Whirlpool no longer run. Their tiles stay so they can be uninstalled.
+    if short_name in ["dojo", "whirlpool"]:
+        return "No longer available"
 
     # Check Disabled, Testnet, Lightning, Electrum requirements...
     if is_testnet_enabled() and not app["supports_testnet"]:
@@ -583,16 +573,6 @@ def get_application_status(short_name):
 def get_application_status_color_special(short_name):
     if short_name == "lnd":
         return get_lnd_status_color()
-    elif short_name == "whirlpool":
-        if not os.path.isfile("/mnt/hdd/mynode/whirlpool/whirlpool-cli-config.properties"):
-            return "yellow"
-    elif short_name == "dojo":
-        try:
-            dojo_initialized = to_string(subprocess.check_output("docker inspect --format={{.State.Running}} db", shell=True).strip())
-        except:
-            dojo_initialized = ""
-        if dojo_initialized != "true":
-            return "red"
     elif short_name == "premium_plus":
         if has_premium_plus_token():
             if get_premium_plus_is_connected():
@@ -620,6 +600,10 @@ def get_application_status_color(short_name):
     # Check hidden icon
     if app["hide_status_icon"]:
         return "clear"
+
+    # Dojo and Whirlpool no longer run
+    if short_name in ["dojo", "whirlpool"]:
+        return "gray"
 
     # Check Disabled, Testnet, Lightning, Electrum requirements...
     if is_testnet_enabled() and not app["supports_testnet"]:

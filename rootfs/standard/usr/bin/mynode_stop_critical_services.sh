@@ -12,7 +12,7 @@ mynode-manage-apps stop
 
 # Stop additional services
 date
-systemctl stop glances lndhub netdata rtl whirlpool dojo
+systemctl stop glances lndhub netdata rtl
 date
 systemctl stop btcpayserver btcrpcexplorer specter caravan lnbits
 date

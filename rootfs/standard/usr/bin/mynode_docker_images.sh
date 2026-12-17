@@ -37,8 +37,21 @@ stop_disabled_app_containers() {
     done
 }
 
+# Dojo no longer runs. Remove the containers it left, which Docker starts by itself when they
+# have a restart policy. Its data stays until Dojo is uninstalled.
+remove_dojo_containers() {
+    local containers
+    containers=$( { docker ps -a -q --filter label=com.docker.compose.project.working_dir=/mnt/hdd/mynode/dojo/docker/my-dojo
+                    docker ps -a -q --filter label=com.docker.compose.project=my-dojo; } | sort -u )
+    if [ -n "$containers" ]; then
+        docker rm -f $containers
+    fi
+}
+
 # Drive should be mounted, let's still wait a bit
 sleep 10s
+
+remove_dojo_containers
 
 (sleep 5m; stop_disabled_app_containers) &
 

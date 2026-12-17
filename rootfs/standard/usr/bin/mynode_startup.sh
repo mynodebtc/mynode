@@ -663,12 +663,12 @@ fi
 if [ -f /mnt/hdd/mynode/bitcoin/bitcoin.conf ]; then
     sed -i "s/rpcauth=.*/$RPCAUTH/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
 fi
-if [ -f /mnt/hdd/mynode/dojo/docker/my-dojo/conf/docker-bitcoind.conf ]; then
-    printf 's/BITCOIND_RPC_PASSWORD=.*/BITCOIND_RPC_PASSWORD=%s/g\n' "$BTCRPCPW" | sed -i -f - /mnt/hdd/mynode/dojo/docker/my-dojo/conf/docker-bitcoind.conf
-fi
-if [ -f /mnt/hdd/mynode/dojo/docker/my-dojo/conf/docker-bitcoind.conf.tpl ]; then
-    printf 's/BITCOIND_RPC_PASSWORD=.*/BITCOIND_RPC_PASSWORD=%s/g\n' "$BTCRPCPW" | sed -i -f - /mnt/hdd/mynode/dojo/docker/my-dojo/conf/docker-bitcoind.conf.tpl
-fi
+# Dojo no longer runs, so its config no longer gets the RPC password
+for DOJO_CONF in docker-bitcoind.conf docker-bitcoind.conf.tpl; do
+    if [ -f /mnt/hdd/mynode/dojo/docker/my-dojo/conf/$DOJO_CONF ]; then
+        sed -i 's/^BITCOIND_RPC_PASSWORD=.*/BITCOIND_RPC_PASSWORD=/' /mnt/hdd/mynode/dojo/docker/my-dojo/conf/$DOJO_CONF
+    fi
+done
 set -x
 
 
@@ -902,6 +902,16 @@ rm -rf /usr/share/quicksync || true
 rm -f /usr/bin/mynode_quicksync.sh /usr/bin/mynode_quicksync_complete.sh || true
 rm -f /usr/bin/mynode-get-quicksync-status /usr/bin/mynode_torrent_check.sh || true
 rm -f /usr/bin/mynode_bandwidth.sh /usr/bin/wait_on_uploader.sh || true
+# Dojo and Whirlpool no longer run: Samourai's services shut down in 2024. Their data stays
+# until the app is uninstalled.
+for OLD_SERVICE in dojo whirlpool; do
+    systemctl stop $OLD_SERVICE || true
+    systemctl disable $OLD_SERVICE || true
+    rm -f /etc/systemd/system/$OLD_SERVICE.service || true
+    rm -f /mnt/hdd/mynode/settings/${OLD_SERVICE}_enabled || true
+done
+rm -f /usr/bin/mynode_gen_dojo_config.sh /usr/bin/service_scripts/post_dojo.sh || true
+rm -f /usr/bin/service_scripts/pre_whirlpool.sh || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true
