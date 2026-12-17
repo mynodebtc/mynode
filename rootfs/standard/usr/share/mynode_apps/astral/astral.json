@@ -11,6 +11,8 @@
     },
     "category": "communication",
     "short_description": "Nostr Web Client",
+    "linux_user": "astral",
+    "linux_user_in_bitcoin_group": false,
     "description": [
         "Astral is a web client for interacting with Nostr, a protocol that attempts to make decentralized social media a reality. astral began as a fork of Branle."
     ],

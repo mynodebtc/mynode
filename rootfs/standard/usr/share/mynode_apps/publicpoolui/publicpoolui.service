@@ -15,8 +15,8 @@ ExecStart=npx --no ng serve --host 127.0.0.1 --port 14200
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_publicpoolui.sh ]; then /bin/bash /usr/bin/service_scripts/post_publicpoolui.sh; fi'
 #ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED
 
-User=bitcoin
-Group=bitcoin
+User=publicpoolui
+Group=publicpoolui
 Type=simple
 TimeoutSec=120
 Restart=always

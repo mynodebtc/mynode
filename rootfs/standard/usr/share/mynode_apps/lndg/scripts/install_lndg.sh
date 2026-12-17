@@ -21,8 +21,19 @@ sed -i 's|/usr/local/supervisord.conf|/opt/mynode/lndg/.venv/supervisord.conf|g'
 #sed -i 's|lndg-admin|admin|g' initialize.py
 
 # Init LNDg (the admin password is set by pre_lndg.sh, so drop the one LNDg generates)
-.venv/bin/python initialize.py --lnddir=/mnt/hdd/mynode/lnd --adminuser=admin -wn -dx -sd --sduser=lndg
-rm -f data/lndg-admin.txt
+# LNDg does not load without a macaroon file, and its own is only made when the service starts. An
+# empty one is enough here: the setup steps that call LND are skipped when LND refuses them.
+(umask 077; : > .install.macaroon)
+.venv/bin/python initialize.py --lnddir=/mnt/hdd/mynode/lnd --macaroon="$(pwd)/.install.macaroon" --adminuser=admin -wn -dx -sd --sduser=lndg
+rm -f data/lndg-admin.txt .install.macaroon
+
+# initialize.py only prints most errors, so make sure it set up the database
+.venv/bin/python - <<'EOF'
+import sqlite3
+db = sqlite3.connect("file:data/db.sqlite3?mode=ro", uri=True)
+if not db.execute("SELECT 1 FROM auth_user").fetchone():
+    raise SystemExit("LNDg's database was not set up")
+EOF
 
 # Patch supervisord config
 mkdir -p logs

@@ -16,8 +16,8 @@ ExecStart=/usr/bin/sleep 365d
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_astral.sh ]; then /bin/bash /usr/bin/service_scripts/post_astral.sh; fi'
 #ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED
 
-User=bitcoin
-Group=bitcoin
+User=astral
+Group=astral
 Type=simple
 TimeoutSec=120
 Restart=always

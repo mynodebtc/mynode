@@ -844,13 +844,16 @@ def create_application_user(app_data):
         add_user_to_group(username, "docker")
 
 def update_application_folder_owner(app_data):
-    # Folders of an app that moved from the bitcoin user to its own user are still owned by
-    # bitcoin until it is reinstalled, so hand them to the app's user
+    # Folders of an app that moved from the bitcoin user to its own user, or back, keep their old
+    # owner until it is reinstalled, so hand them to the app's user
     username = app_data["linux_user"]
-    if username == "bitcoin" or app_data["linux_user_in_bitcoin_group"]:
+    old_username = "bitcoin"
+    if username == "bitcoin":
+        old_username = app_data["short_name"]   # An app's own user has the app's name
+    elif app_data["linux_user_in_bitcoin_group"]:
         return
     for folder in [app_data["install_folder"], app_data["storage_folder"]]:
-        if os.path.isdir(folder) and not os.path.islink(folder) and get_file_owner(folder) == "bitcoin":
+        if os.path.isdir(folder) and not os.path.islink(folder) and get_file_owner(folder) == old_username:
             log_message("  Changing owner of {} to {}...".format(folder, username))
             run_linux_cmd(["chown", "-R", "{}:{}".format(username, username), folder])
 

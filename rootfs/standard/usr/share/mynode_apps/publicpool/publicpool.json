@@ -11,6 +11,8 @@
     },
     "category": "bitcoin_app",
     "short_description": "Stratum Server",
+    "linux_user": "publicpool",
+    "linux_user_in_bitcoin_group": false,
     "description": [
         "Public Pool is an open source, self-hosted Stratum server that allows you to solo mine Bitcoin.",
         "This application provides the backend Stratum server. To monitor and manage your mining pool, please install the separate Public Pool UI application from the MyNode Marketplace."

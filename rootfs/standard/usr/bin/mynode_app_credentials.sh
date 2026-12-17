@@ -351,6 +351,12 @@ prepare() {
             echo "$app has no Bitcoin RPC login yet. Logins are made when Bitcoin starts: restart the device." >&2
             return 1
         fi
+        # Made for the user the app ran as before. Bitcoin's next start replaces it.
+        if [ "$(stat -c %u "$dir/bitcoin_rpc_password")" != "0" ] && \
+           [ "$(stat -c %U "$dir/bitcoin_rpc_password")" != "$LINUX_USER" ]; then
+            echo "$app runs as another user now and gets a new Bitcoin RPC login: restart the device." >&2
+            return 1
+        fi
         if [ "$(grep "^rpcwhitelist=$app:" "$BITCOIN_APP_RPC_CONF")" != "$(bitcoin_rpc_whitelist_line "$app")" ]; then
             echo "The Bitcoin RPC methods of $app have changed. Its login gets the new list when the device restarts." >&2
         fi

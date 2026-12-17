@@ -16,8 +16,8 @@ ExecStart=/opt/mynode/datum/datum_gateway -c /mnt/hdd/mynode/datum/datum_config.
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_datum.sh ]; then /bin/bash /usr/bin/service_scripts/post_datum.sh; fi'
 #ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED
 
-User=bitcoin
-Group=bitcoin
+User=datum
+Group=datum
 Type=simple
 TimeoutSec=120
 Restart=always

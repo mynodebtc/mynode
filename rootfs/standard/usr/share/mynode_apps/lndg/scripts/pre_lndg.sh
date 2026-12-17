@@ -1,8 +1,12 @@
 #!/bin/bash
 
+source /usr/share/mynode/mynode_config.sh
 source /usr/share/mynode/mynode_functions.sh
 
 set -e
+
+# LNDg has its own LND macaroon (see mynode_app_credentials.sh)
+sed -i "s|^LND_MACAROON_PATH = .*|LND_MACAROON_PATH = '$APP_CREDENTIALS_DIR/lndg/lnd.macaroon'|" /opt/mynode/lndg/lndg/settings.py
 
 # Work out whose admin password is in the LNDg database: "default" (the old "bolt" default),
 # "mynode" (the last one MyNode set), "unknown" (never tracked, e.g. the random one LNDg sets
