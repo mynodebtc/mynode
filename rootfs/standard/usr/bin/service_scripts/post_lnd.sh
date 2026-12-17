@@ -2,11 +2,11 @@
 
 sleep 10s
 
-# Set folders +x so files can be navigated by bitcoin group
-chmod +x /mnt/hdd/mynode/lnd/data || true
-chmod +x /mnt/hdd/mynode/lnd/data/chain || true
-chmod +x /mnt/hdd/mynode/lnd/data/chain/bitcoin || true
-chmod +x /mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet || true
+# Set folders g+x so files can be navigated by bitcoin group, and by no one else
+chmod g+x,o-rwx /mnt/hdd/mynode/lnd/data || true
+chmod g+x,o-rwx /mnt/hdd/mynode/lnd/data/chain || true
+chmod g+x,o-rwx /mnt/hdd/mynode/lnd/data/chain/bitcoin || true
+chmod g+x,o-rwx /mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet || true
 
 # New files should be 640, if it already exists update it so bitcoin group can read macaroon
 if [ -f /mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet/admin.macaroon ]; then

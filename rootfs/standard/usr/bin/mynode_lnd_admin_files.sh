@@ -44,7 +44,9 @@ app_watch_paths() {
     done
 }
 
+# Only admin uses these copies
 mkdir -p /home/admin/.lnd/
+chmod 700 /home/admin/.lnd/
 mkdir -p /home/admin/.lnd/data/chain/bitcoin/$NETWORK/
 chown -R admin:admin /home/admin/.lnd/
 
@@ -63,6 +65,7 @@ echo "LND files found!"
 while true; do
     # Make sure lnd path exists for admin user
     mkdir -p /home/admin/.lnd/
+    chmod 700 /home/admin/.lnd/
     mkdir -p /home/admin/.lnd/data/chain/bitcoin/$NETWORK/
     chown -R admin:admin /home/admin/.lnd/
 
