@@ -932,6 +932,8 @@ if [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
 else
     rm -f /var/lib/mynode/blocked_apps/btcpayserver || true
 fi
+# Caravan is in /usr/share/mynode_apps now
+rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsyslog.d/caravan.conf || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

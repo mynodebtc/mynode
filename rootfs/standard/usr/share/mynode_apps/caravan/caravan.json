@@ -1,0 +1,74 @@
+{
+    "name": "Caravan",
+    "short_name": "caravan",
+    "author": {
+        "name": "Unchained Capital",
+        "link": "https://unchained.com/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/unchained-capital/caravan"
+    },
+    "description": [
+        "Caravan is making bitcoin multisig custody easier and safer through transparency and standards.",
+        "Caravan is a coordination software. It connects to a source of consensus and your keys to build and interact with multisig bitcoin addresses.",
+        "Caravan is also stateless. It does not itself store any data. You must safekeep the addresses (and redeem scripts & BIP32 paths) you create.",
+        "Caravan is a stateless pure HTML & JavaScript web application. It can be run in any web browser from a local or remote installation."
+    ],
+    "category": "bitcoin_app",
+    "short_description": "Multisig Tool",
+    "linux_user": "caravan",
+    "linux_user_in_bitcoin_group": false,
+    "latest_version": "v0.6.2",
+    "supported_archs": null,
+    "download_type": "source",
+    "download_source_url": "https://github.com/unchained-capital/caravan/archive/caravan-{VERSION}.tar.gz",
+    "download_source_sha256": "v0.6.2 07e955175403f2a3eac9ef02c4d88200265ee2d47b946023a659e5c92ab237d3",
+    "supports_testnet": true,
+    "http_port": 3020,
+    "https_port": 3021,
+    "requires_bitcoin": true,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/caravan/info",
+    "app_page_show_open_button": true,
+    "app_page_additional_buttons": [
+        {
+            "title": "Bitcoin Page",
+            "href": "/bitcoin"
+        }
+    ],
+    "app_page_content": [
+        {
+            "heading": "Notice",
+            "content": [
+                "Caravan is provided as-is and from Unchained Capital. It is alpha software."
+            ]
+        },
+        {
+            "heading": "Using Caravan",
+            "content": [
+                "Caravan is a stateless app to help manage multi-sig wallets. The default settings use an external server for accessing the Bitcoin network, but you can use the local Bitcoin instance on your MyNode device.",
+                "To use your node, edit the Bitcoin Client settings within Caravan:",
+                "1. Change the Public/Private option to Private.",
+                "2. Change the URL to your node's address: https://{LOCAL_IP_ADDRESS}:8336. You may need to visit it in your browser first and accept the HTTPS certificate.",
+                "3. Change the Username to \"mynode\".",
+                "4. Change the Password to the RPC Password from the Bitcoin page.",
+                "5. Click \"Test Connection\". You should see a success message!"
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": true,
+    "homepage_section": "apps",
+    "homepage_order": 31,
+    "app_type": "custom",
+    "sdk_version": 2
+}

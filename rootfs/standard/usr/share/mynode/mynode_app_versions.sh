@@ -273,13 +273,6 @@ LNDHUB_VERSION=$(get_app_version "$LNDHUB_VERSION" "lndhub")
 LNDHUB_VERSION_FILE=/home/bitcoin/.mynode/lndhub_version
 LNDHUB_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndhub_version_latest
 
-CARAVAN_VERSION="v0.6.2"
-CARAVAN_SHA256="v0.6.2 07e955175403f2a3eac9ef02c4d88200265ee2d47b946023a659e5c92ab237d3"
-CARAVAN_VERSION=$(get_app_version "$CARAVAN_VERSION" "caravan")
-CARAVAN_SETTINGS_UPDATE_FILE=/home/bitcoin/.mynode/caravan_settings_1
-CARAVAN_VERSION_FILE=/home/bitcoin/.mynode/caravan_version
-CARAVAN_LATEST_VERSION_FILE=/home/bitcoin/.mynode/caravan_version_latest
-
 CORSPROXY_VERSION="v1.7.0"
 CORSPROXY_SHA256="v1.7.0 984f2f95297b4b098614b32712c359fb6de753ba51cba592560b7ecdd607bafd"
 CORSPROXY_VERSION=$(get_app_version "$CORSPROXY_VERSION" "corsproxy")

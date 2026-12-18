@@ -38,7 +38,6 @@ FIREWALL_CORE_SERVICES = [
     {"id": "lit",             "name": "Lightning Terminal",          "ports": ["8443/tcp"]},
     {"id": "lndhub",          "name": "LND Hub",                     "ports": ["3000/tcp", "3001/tcp"]},
     {"id": "btcrpcexplorer",  "name": "BTC RPC Explorer",            "ports": ["3002/tcp", "3003/tcp"]},
-    {"id": "caravan",         "name": "Caravan",                     "ports": ["3020/tcp", "3021/tcp"]},
     {"id": "nut",             "name": "Network UPS Tools",           "ports": ["3493/tcp"]},
     {"id": "mempool",         "name": "Mempool",                     "ports": ["4080/tcp", "4081/tcp"]},
     {"id": "wardenterminal",  "name": "Warden Terminal",             "ports": ["5010/tcp", "5011/tcp"]},

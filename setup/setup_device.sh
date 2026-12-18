@@ -876,10 +876,6 @@ chown -R bitcoin:bitcoin /opt/mynode
 # Install LND Hub
 # Skip - no longer default app
 
-# Install Caravan
-# Skip - no longer default app
-
-
 # Install cors proxy (mynode fork)
 CORSPROXY_UPGRADE_URL=https://github.com/mynodebtc/CORS-Proxy/archive/$CORSPROXY_VERSION.tar.gz
 CURRENT=""

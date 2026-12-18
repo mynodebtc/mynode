@@ -825,41 +825,6 @@ if should_install_app "lndhub" ; then
 fi
 
 
-# Install Caravan
-if should_install_app "caravan" ; then
-    CARAVAN_UPGRADE_URL=https://github.com/unchained-capital/caravan/archive/caravan-$CARAVAN_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $CARAVAN_VERSION_FILE ]; then
-        CURRENT=$(cat $CARAVAN_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$CARAVAN_VERSION" ] || [ ! -f $CARAVAN_SETTINGS_UPDATE_FILE ]; then
-        cd /opt/mynode
-        rm -rf caravan
-
-        rm -f caravan.tar.gz
-        wget $CARAVAN_UPGRADE_URL -O caravan.tar.gz
-        check_app_download caravan.tar.gz caravan $CARAVAN_VERSION "$CARAVAN_SHA256"
-        tar -xzf caravan.tar.gz
-        rm -f caravan.tar.gz
-        mv caravan-* caravan
-        chown -R bitcoin:bitcoin caravan
-
-        cd caravan
-
-        # Change path to / from /caravan
-        sed -i 's|/caravan/#|/#|' vite.config.js
-
-        if sudo -u bitcoin npm install && sudo -u bitcoin npm run build; then
-            echo $CARAVAN_VERSION > $CARAVAN_VERSION_FILE
-            touch $CARAVAN_SETTINGS_UPDATE_FILE
-        else
-            upgrade_component_failed "ERROR: Caravan build failed"
-        fi
-    fi
-    cd ~
-fi
-
-
 # Install cors proxy (mynode fork)
 CORSPROXY_UPGRADE_URL=https://github.com/mynodebtc/CORS-Proxy/archive/$CORSPROXY_VERSION.tar.gz
 CURRENT=""

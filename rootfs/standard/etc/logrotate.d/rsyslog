@@ -8,7 +8,6 @@
 /var/log/mynode.log
 /var/log/redis-server.log
 /var/log/rtl.log
-/var/log/caravan.log
 /var/log/www.log
 /var/log/bitcoin.log
 /var/log/unlock_lnd.log

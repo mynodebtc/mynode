@@ -10,7 +10,6 @@ from bitcoin import mynode_bitcoin
 from whirlpool import mynode_whirlpool
 from dojo import mynode_dojo
 from joinmarket import mynode_joinmarket
-from caravan import mynode_caravan
 from sphinxrelay import mynode_sphinxrelay
 from pyblock import mynode_pyblock
 from bos import mynode_bos
@@ -189,7 +188,6 @@ app.register_blueprint(mynode_api)
 app.register_blueprint(mynode_whirlpool)
 app.register_blueprint(mynode_dojo)
 app.register_blueprint(mynode_joinmarket)
-app.register_blueprint(mynode_caravan)
 app.register_blueprint(mynode_sphinxrelay)
 app.register_blueprint(mynode_pyblock)
 app.register_blueprint(mynode_bos)
@@ -1077,8 +1075,6 @@ def get_session_login_ports():
 LOGIN_BUILTIN_APP_NAMES = {
     "3002": "BTC RPC Explorer",
     "3003": "BTC RPC Explorer",
-    "3020": "Caravan",
-    "3021": "Caravan",
     "5010": "Warden Terminal",
     "5011": "Warden Terminal",
     "8443": "Lightning Terminal",
@@ -1102,7 +1098,6 @@ def get_login_app_name(app_port):
 # The HTTPS port of the same nginx server, for the services above that are not in the app list
 LOGIN_BUILTIN_HTTPS_PORTS = {
     "3002": "3003",
-    "3020": "3021",
     "5010": "5011",
     "61208": "61209",
 }

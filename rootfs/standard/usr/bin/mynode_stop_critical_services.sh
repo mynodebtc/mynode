@@ -14,7 +14,7 @@ mynode-manage-apps stop
 date
 systemctl stop glances lndhub netdata rtl
 date
-systemctl stop btcpayserver btcrpcexplorer specter caravan lnbits
+systemctl stop btcpayserver btcrpcexplorer specter lnbits
 date
 systemctl stop thunderhub mempool  
 date

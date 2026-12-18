@@ -508,29 +508,6 @@
         ]
     },
     {
-        "name": "Caravan",
-        "short_name": "caravan",
-        "short_description": "Multisig Tool",
-        "author": {"name": "Unchained Capital", "link":"https://unchained.com/"},
-        "website": {"name": "GitHub", "link": "https://github.com/unchained-capital/caravan"},
-        "description": [
-            "Caravan is making bitcoin multisig custody easier and safer through transparency and standards.",
-            "Caravan is a coordination software. It connects to a source of consensus and your keys to build and interact with multisig bitcoin addresses.",    
-            "Caravan is also stateless. It does not itself store any data. You must safekeep the addresses (and redeem scripts & BIP32 paths) you create.",
-            "Caravan is a stateless pure HTML & JavaScript web application. It can be run in any web browser from a local or remote installation."
-        ],
-        "category": "bitcoin_app",
-        "requires_bitcoin": true,
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/caravan",
-        "can_uninstall": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 31,
-        "supports_testnet": true,
-        "is_premium": true
-    },
-    {
         "name": "Specter",
         "short_name": "specter",
         "bitcoin_rpc_methods": ["*"],
