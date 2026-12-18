@@ -962,24 +962,53 @@ def get_https_ca_info():
         return None
     return {"name": name.group(1).strip(), "fingerprint": fingerprint.group(1).upper()}
 
-FLASK_SECRET_KEY_FILE = "/home/bitcoin/.mynode/flask_secret_key"
+FLASK_SECRET_KEY_FILE = "/var/lib/mynode/flask_secret_key"
+PREVIOUS_FLASK_SECRET_KEY_FILE = "/home/bitcoin/.mynode/flask_secret_key"
+
+def read_flask_secret_key():
+    try:
+        with open(FLASK_SECRET_KEY_FILE, "r") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+# Written under another name and moved into place, so the key file is complete and
+# private from the moment it exists
+def write_flask_secret_key(key):
+    tmp_file = FLASK_SECRET_KEY_FILE + ".new"
+    try:
+        os.makedirs(os.path.dirname(FLASK_SECRET_KEY_FILE), mode=0o755, exist_ok=True)
+        if os.path.lexists(tmp_file):
+            os.remove(tmp_file)
+        fd = os.open(tmp_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(key)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_file, FLASK_SECRET_KEY_FILE)
+        return True
+    except Exception as e:
+        log_message("Unable to save {} - ({})".format(FLASK_SECRET_KEY_FILE, str(e)))
+        return False
 
 def get_flask_secret_key():
-    key_file = FLASK_SECRET_KEY_FILE
-    if os.path.isfile(key_file):
-        key = to_string( get_file_contents(key_file) )
-    else:
-        key = secrets.token_hex()
-        set_file_contents(key_file, key)
+    # The key was kept here before. It is not carried over: the first start after an
+    # upgrade makes a new one.
+    delete_file(PREVIOUS_FLASK_SECRET_KEY_FILE)
+
+    key = read_flask_secret_key()
+    if key == "":
+        return rotate_flask_secret_key()
     try:
-        os.chmod(key_file, 0o600)
-    except:
-        log_message("Unable to set permissions on {}".format(key_file))
+        os.chmod(FLASK_SECRET_KEY_FILE, 0o600)
+    except Exception:
+        log_message("Unable to set permissions on {}".format(FLASK_SECRET_KEY_FILE))
     return key
 
 def rotate_flask_secret_key():
-    delete_file(FLASK_SECRET_KEY_FILE)
-    return get_flask_secret_key()
+    key = secrets.token_hex()
+    write_flask_secret_key(key)
+    return key
 
 FLASK_SESSION_TIMEOUT_DAY_OPTIONS = [0,1,2,3,5,10,15,20,30]
 
