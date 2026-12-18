@@ -2385,3 +2385,65 @@ html:has(.mn_section_nav) {
     margin-left: 8px;
     vertical-align: 1px;
 }
+
+/* What an app can reach, on its page and in the install prompt */
+.app_access_table {
+    font-size: 12px;
+    margin-left: 10px;
+    text-align: left;
+}
+.ui-dialog .app_access_table {
+    margin-left: 0;
+    color: inherit;
+}
+.app_access_table th,
+.app_access_table td {
+    padding: 4px 0;
+    vertical-align: top;
+    line-height: 20px;
+}
+.app_access_state {
+    display: inline-block;
+    min-width: 48px;
+    font-weight: 500;
+}
+.app_access_yes {
+    color: #2b8a3e;
+}
+.app_access_no,
+.app_access_details summary {
+    color: #868e96;
+}
+.app_access_tag {
+    display: inline-block;
+    padding: 0 8px;
+    margin: 0 4px 4px 0;
+    border: 1px solid #d0d4d9;
+    border-radius: 10px;
+    line-height: 18px;
+    color: #495057;
+    white-space: nowrap;
+}
+.app_access_tag_highlight {
+    border-color: #f19c00;
+    color: #b35c00;
+    background-color: #ffb70026;
+}
+.app_access_details summary {
+    cursor: pointer;
+    width: fit-content;
+}
+.app_access_details ul {
+    margin: 2px 0 4px 0;
+    padding-left: 18px;
+}
+.app_access_details li {
+    overflow-wrap: anywhere;
+}
+.app_access_note {
+    font-size: 12px;
+    margin: 6px 0 0 10px;
+}
+.ui-dialog .app_access_note {
+    margin-left: 0;
+}

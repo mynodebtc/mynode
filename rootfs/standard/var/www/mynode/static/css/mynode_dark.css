@@ -504,3 +504,37 @@ body .ui-tooltip.ui-widget {
     border-color: #2a343d;
     color: #ffffff;
 }
+
+/* App access. The install prompt is a dialog, which stays light. */
+.app_access_yes {
+    color: #69db7c;
+}
+.app_access_no,
+.app_access_details summary {
+    color: #8b949e;
+}
+.app_access_tag {
+    border-color: #ffffff2e;
+    color: #c9d1d9;
+}
+.app_access_tag_highlight {
+    border-color: #f19c00;
+    color: #ffc04d;
+    background-color: #ffb70024;
+}
+.ui-dialog .app_access_yes {
+    color: #2b8a3e;
+}
+.ui-dialog .app_access_no,
+.ui-dialog .app_access_details summary {
+    color: #868e96;
+}
+.ui-dialog .app_access_tag {
+    border-color: #d0d4d9;
+    color: #495057;
+}
+.ui-dialog .app_access_tag_highlight {
+    border-color: #f19c00;
+    color: #b35c00;
+    background-color: #ffb70026;
+}

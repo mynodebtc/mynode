@@ -158,6 +158,15 @@
                         </table>
                     </div>
 
+                    {% if app.access %}
+                    <div class="app_page_block_contents_heading">
+                        <div class="info-page-block">Access</div>
+                    </div>
+                    <div class="app_page_block_contents_text">
+                        {% include 'includes/app_access.html' %}
+                    </div>
+                    {% endif %}
+
                     {% if app_password_state or login_username_live %}
                     <div class="app_page_block_contents_heading">
                         <div class="info-page-block">App Default Credentials

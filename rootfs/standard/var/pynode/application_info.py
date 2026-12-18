@@ -8,6 +8,7 @@ from systemctl_info import *
 from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
+from application_access import get_application_access, is_app_user_in_docker_group
 import copy
 import glob
 import re
@@ -265,6 +266,7 @@ def initialize_application_defaults(app):
     if not "bitcoin_rpc_methods" in app: app["bitcoin_rpc_methods"] = []
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
+    if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
@@ -356,6 +358,9 @@ def initialize_application_defaults(app):
         for j,line in enumerate(section["content"]):
             section["content"][j] = replace_app_info_variables(app, line)
         app["app_page_content"][i] = section
+
+    # What the app can reach, for the app pages and the install prompt
+    app["access"] = get_application_access(app)
 
     # This data will be initialized once all apps are loaded
     app["is_supported"] = None
@@ -865,7 +870,7 @@ def create_application_user(app_data):
             remove_user_from_group(username, "bitcoin")
 
     # If docker app, add them to docker
-    if app_data["requires_docker_image_installation"]:
+    if is_app_user_in_docker_group(app_data):
         add_user_to_group(username, "docker")
 
     # Other groups an app's own user can ask for with linux_user_groups

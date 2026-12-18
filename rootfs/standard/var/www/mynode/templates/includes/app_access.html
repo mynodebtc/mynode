@@ -1,0 +1,26 @@
+{# What an app can reach: one row per area, with the calls behind a Details toggle.
+   The install prompt builds the same rows in static/js/manage_apps.js. #}
+<table class="info_table app_access_table">
+    {% for row in app.access.rows %}
+    <tr>
+        <th>{{row.name}}</th>
+        <td>
+            {% if row.granted %}
+            <span class="app_access_state app_access_yes">&#10003; Yes</span>
+            {% for item in row.summary %}<span class="app_access_tag{% if item.highlight %} app_access_tag_highlight{% endif %}">{{item.text}}</span>{% endfor %}
+            {% if row.details %}
+            <details class="app_access_details">
+                <summary>Details</summary>
+                <ul>{% for line in row.details %}<li>{{line}}</li>{% endfor %}</ul>
+            </details>
+            {% endif %}
+            {% else %}
+            <span class="app_access_state app_access_no">&#10005; No</span>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% if app.access.note %}
+<p class="app_access_note">{{app.access.note}}</p>
+{% endif %}

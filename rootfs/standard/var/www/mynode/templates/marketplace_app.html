@@ -184,6 +184,15 @@
                         </table>
                     </div>
 
+                    {% if app.access %}
+                    <div class="marketplace_app_page_block_contents_heading">
+                        <div class="info-page-block">Access</div>
+                    </div>
+                    <div class="marketplace_app_page_block_contents_text">
+                        {% include 'includes/app_access.html' %}
+                    </div>
+                    {% endif %}
+
                     <div class="marketplace_app_page_block_contents_heading">
                         <div class="info-page-block">Description</div>
                     </div>
