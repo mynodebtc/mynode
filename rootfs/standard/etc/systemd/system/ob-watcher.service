@@ -7,7 +7,11 @@ ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
 
 WorkingDirectory=/home/joinmarket/joinmarket-clientserver/scripts/obwatch
-ExecStart=/bin/sh -c '. /home/joinmarket/joinmarket-clientserver/jmvenv/bin/activate && python ob-watcher.py --host=127.0.0.1 --port=26601'
+# ob-watcher keeps running but never serves its page if no directory answers in
+# its first 60 seconds, which happens while Tor is still settling after boot.
+# Stop the whole service when it logs that (python logs nothing more, so it
+# would never see a closed pipe), so it gets restarted.
+ExecStart=/bin/bash -c '. /home/joinmarket/joinmarket-clientserver/jmvenv/bin/activate && python ob-watcher.py --host=127.0.0.1 --port=26601 2>&1 | while IFS= read -r line; do echo "$$line"; if [[ "$$line" == *"handshake with ANY directories"* ]]; then kill 0; fi; done'
 User=joinmarket
 Group=joinmarket
 Type=simple
