@@ -1,24 +1,24 @@
 from flask import Blueprint, render_template, redirect, flash
 from user_management import check_logged_in
-from device_info import read_ui_settings, reset_sphinxrelay, get_onion_url_sphinxrelay, is_tor_remote_access_enabled
+from device_info import read_ui_settings, get_onion_url_for_service, is_tor_remote_access_enabled
 from utilities import *
 from systemctl_info import *
-import subprocess
 import time
 import os
 
 mynode_sphinxrelay = Blueprint('mynode_sphinxrelay',__name__)
 
 ### Functions
-def get_connection_string():
-    s = to_string( get_file_contents("/opt/mynode/sphinxrelay/connection_string.txt") )
-    if ".onion" in s and not is_tor_remote_access_enabled():
-        return "Not available - Tor Remote Access is disabled"
-    return s
+def reset_sphinxrelay():
+    os.system("systemctl stop sphinxrelay")
+    os.system("rm -rf /mnt/hdd/mynode/sphinxrelay/sphinx.db")
+    os.system("rm -rf /opt/mynode/sphinxrelay/connection_string.txt")
+    if is_service_enabled("sphinxrelay", force_refresh=True):
+        os.system("systemctl restart --no-block sphinxrelay")
 
 
-### Page functions
-@mynode_sphinxrelay.route("/sphinxrelay")
+### Page functions (have prefix /app/<app name/)
+@mynode_sphinxrelay.route("/info")
 def sphinxrelay_page():
     check_logged_in()
 
@@ -32,11 +32,11 @@ def sphinxrelay_page():
         "ui_settings": read_ui_settings(),
         "sphinxrelay_status": sphinxrelay_status,
         "is_tor_remote_access_enabled": is_tor_remote_access_enabled(),
-        "sphinxrelay_onion_url": get_onion_url_sphinxrelay(),
+        "sphinxrelay_onion_url": get_onion_url_for_service("sphinx"),
     }
-    return render_template('sphinxrelay.html', **templateData)
+    return render_template('/app/sphinxrelay/sphinxrelay.html', **templateData)
 
-@mynode_sphinxrelay.route("/sphinxrelay/reset")
+@mynode_sphinxrelay.route("/reset")
 def sphinxrelay_reset_page():
     check_logged_in()
 
@@ -44,4 +44,4 @@ def sphinxrelay_reset_page():
     time.sleep(3)
 
     flash("Sphinx Relay Data Reset", category="message")
-    return redirect("/sphinxrelay")
+    return redirect("/app/sphinxrelay/info")

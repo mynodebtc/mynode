@@ -793,38 +793,6 @@ if [ "$CURRENT" != "$CHANTOOLS_VERSION" ]; then
     fi
 fi
 
-# Install LndHub
-if should_install_app "lndhub" ; then
-    LNDHUB_UPGRADE_URL=https://github.com/BlueWallet/LndHub/archive/$LNDHUB_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $LNDHUB_VERSION_FILE ]; then
-        CURRENT=$(cat $LNDHUB_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$LNDHUB_VERSION" ]; then
-        cd /opt/mynode
-        rm -rf LndHub
-
-        wget $LNDHUB_UPGRADE_URL
-        check_app_download ${LNDHUB_VERSION}.tar.gz lndhub $LNDHUB_VERSION "$LNDHUB_SHA256"
-        tar -xzf ${LNDHUB_VERSION}.tar.gz
-        rm -f ${LNDHUB_VERSION}.tar.gz
-        mv LndHub-* LndHub
-        chown -R bitcoin:bitcoin LndHub
-
-        cd LndHub
-        if sudo -u bitcoin npm install --omit=dev; then
-            sudo -u bitcoin ln -s /home/bitcoin/.lnd/tls.cert tls.cert
-            sudo -u bitcoin ln -s /home/bitcoin/.lnd/data/chain/bitcoin/mainnet/admin.macaroon admin.macaroon
-
-            echo $LNDHUB_VERSION > $LNDHUB_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: LndHub install failed"
-        fi
-    fi
-    cd ~
-fi
-
-
 # Install cors proxy (mynode fork)
 CORSPROXY_UPGRADE_URL=https://github.com/mynodebtc/CORS-Proxy/archive/$CORSPROXY_VERSION.tar.gz
 CURRENT=""
@@ -1147,33 +1115,6 @@ if should_install_app "ckbunker" ; then
         sudo -u bitcoin mynode-uv pip install --no-deps --python env/bin/python -C editable_mode=compat -e .
 
         echo $CKBUNKER_VERSION > $CKBUNKER_VERSION_FILE
-    fi
-fi
-
-
-# Upgrade Sphinx Relay
-if should_install_app "sphinxrelay" ; then
-    SPHINXRELAY_UPGRADE_URL=https://github.com/stakwork/sphinx-relay/archive/$SPHINXRELAY_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $SPHINXRELAY_VERSION_FILE ]; then
-        CURRENT=$(cat $SPHINXRELAY_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$SPHINXRELAY_VERSION" ]; then
-        cd /opt/mynode
-        rm -rf sphinxrelay
-
-        sudo -u bitcoin wget $SPHINXRELAY_UPGRADE_URL -O sphinx-relay.tar.gz
-        check_app_download sphinx-relay.tar.gz sphinxrelay $SPHINXRELAY_VERSION "$SPHINXRELAY_SHA256"
-        sudo -u bitcoin tar -xvf sphinx-relay.tar.gz
-        sudo -u bitcoin rm sphinx-relay.tar.gz
-        sudo -u bitcoin mv sphinx-relay-* sphinxrelay
-        cd sphinxrelay
-
-        if sudo -u bitcoin npm install; then
-            echo $SPHINXRELAY_VERSION > $SPHINXRELAY_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: Sphinx Relay build failed"
-        fi
     fi
 fi
 

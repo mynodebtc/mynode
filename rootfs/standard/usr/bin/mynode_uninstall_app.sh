@@ -68,8 +68,6 @@ elif [ "$APP" = "joininbox" ]; then
     rm -rf /home/joinmarket/*
     rm -rf /home/joinmarket/joininbox-*
     rm -rf /home/joinmarket/.cache
-elif [ "$APP" = "lndhub" ]; then
-    rm -rf /opt/mynode/LndHub
 elif [ "$APP" = "lndmanage" ]; then
     rm -f /usr/local/bin/lndmanage
     rm -rf /usr/local/lib/mynode/venv/lndmanage

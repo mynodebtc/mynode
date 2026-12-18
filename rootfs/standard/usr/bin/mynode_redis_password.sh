@@ -1,40 +1,47 @@
 #!/bin/bash
 
-# Makes the Redis password the first time (see the include at the end of /etc/redis/redis.conf) and
-# writes LndHub's config with it. Run as root before Redis and LndHub start.
+# The Redis password. LNDHub is the only app that uses Redis.
+#
+#   mynode_redis_password.sh          Makes the password (see the include at the end of
+#                                     /etc/redis/redis.conf), before Redis starts. It is replaced
+#                                     when LNDHub does not have a copy of it.
+#   mynode_redis_password.sh lndhub   Gives LNDHub its copy, before LNDHub starts
+#
+# Run as root.
+
+source /usr/share/mynode/mynode_config.sh
 
 # The character ranges below must mean ASCII, whatever locale this runs under
 export LC_ALL=C
 
 PASSWORD_CONF="/etc/redis/mynode_redis_password.conf"
-LNDHUB_FOLDER="/opt/mynode/LndHub"
-LNDHUB_CONFIG_TEMPLATE="/usr/share/mynode/lndhub-config.js"
+APP_COPY="$APP_CREDENTIALS_DIR/lndhub/redis_password"
 
-# Redis and LndHub can start at the same time; only one of them may make the password
+# Redis and LNDHub can start at the same time
 exec 9> /run/lock/mynode_redis_password.lock
 flock 9
 
 umask 077
-mkdir -p "$(dirname "$PASSWORD_CONF")"
 
 password=""
 if [ -f "$PASSWORD_CONF" ]; then
     password="$(sed -n 's/^requirepass \([A-Za-z0-9]\{32,\}\)$/\1/p' "$PASSWORD_CONF" | head -n 1)"
 fi
-if [ -z "$password" ]; then
+
+if [ "$1" = "lndhub" ]; then
+    if [ -z "$password" ]; then
+        echo "Redis has no password yet. It gets one when it starts." >&2
+        exit 1
+    fi
+    TMP_FILE="$(mktemp "${APP_COPY}.XXXXXX")" || exit 1
+    echo "$password" > "$TMP_FILE"
+    chown lndhub:lndhub "$TMP_FILE"
+    mv -fT "$TMP_FILE" "$APP_COPY"
+elif [ -z "$password" ] || [ "$(cat "$APP_COPY" 2> /dev/null)" != "$password" ]; then
+    mkdir -p "$(dirname "$PASSWORD_CONF")"
     password="$(< /dev/urandom tr -dc A-Za-z0-9 | head -c 48)"
     TMP_FILE="$(mktemp "${PASSWORD_CONF}.XXXXXX")" || exit 1
     echo "requirepass $password" > "$TMP_FILE"
     chown redis:redis "$TMP_FILE"
-    chmod 600 "$TMP_FILE"
     mv -f "$TMP_FILE" "$PASSWORD_CONF"
-fi
-
-if [ -d "$LNDHUB_FOLDER" ]; then
-    TMP_FILE="$(mktemp "${LNDHUB_FOLDER}/config.js.XXXXXX")" || exit 1
-    # The password goes to sed on stdin, since command lines are visible to every user
-    printf 's/MYNODE_REDIS_PASSWORD/%s/\n' "$password" | sed -f - "$LNDHUB_CONFIG_TEMPLATE" > "$TMP_FILE"
-    chown bitcoin:bitcoin "$TMP_FILE"
-    chmod 600 "$TMP_FILE"
-    mv -f "$TMP_FILE" "$LNDHUB_FOLDER/config.js"
 fi

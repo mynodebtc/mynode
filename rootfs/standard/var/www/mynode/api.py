@@ -9,7 +9,6 @@ from device_info import *
 from thread_functions import *
 from systemctl_info import *
 from application_info import *
-from sphinxrelay import get_connection_string
 from drive_info import *
 from price_info import *
 from messages import *
@@ -223,7 +222,7 @@ def api_reveal_secret():
     elif secret == "lit_password":
         value = get_lnd_lit_password()
     elif secret == "sphinxrelay_connection_string":
-        value = get_connection_string()
+        value = get_sphinxrelay_connection_string()
     elif secret == "app_password":
         app_name = request.form.get("app")
         if get_application_password_state(app_name) == "hidden":

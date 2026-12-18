@@ -8,7 +8,7 @@ After=lnd.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
 ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare sphinxrelay
 ExecStartPre=+/usr/bin/service_scripts/pre_sphinxrelay.sh
 WorkingDirectory=/opt/mynode/sphinxrelay
@@ -16,13 +16,18 @@ Environment=USE_PASSWORD=true
 # Behind nginx on 53001; its rate limit counts clients by nginx's X-Forwarded-For
 Environment=PORT=63001
 Environment=RATE_LIMIT_TRUST_PROXY=1
-ExecStart=npm run prod
+# These replace what app.json has
+Environment=MACAROON_LOCATION=/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon
+Environment=TLS_LOCATION=/mnt/hdd/mynode/lnd/tls.cert
+# PUBLIC_URL, from pre_sphinxrelay.sh
+EnvironmentFile=-/run/mynode/sphinxrelay.env
+ExecStart=/usr/bin/npm run prod
 
-User=bitcoin
-Group=bitcoin
+User=sphinxrelay
+Group=sphinxrelay
 Type=simple
 KillMode=control-group
-TimeoutSec=60
+TimeoutSec=240
 Restart=always
 RestartSec=30
 StandardOutput=journal

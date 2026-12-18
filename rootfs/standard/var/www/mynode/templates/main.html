@@ -485,22 +485,6 @@
                     window.open(url,'_blank');
                 })
 
-                $("#lndhub").on("click", function() {
-                    hostname=location.hostname
-                    port_string=""
-                    if (is_using_tor()) {
-                        hostname={{ lndhub_onion|tojson }}
-                        // Use "default" port - either 80 or 443 for HTTP/HTTPS
-                    } else {
-                        port_string=":3000"
-                        if (location.protocol == "https:") {
-                            port_string=":3001"
-                        }
-                    }
-                    url = location.protocol+'//'+hostname+port_string
-                    window.open(url,'_blank');
-                })
-
                 $("#btcrpcexplorer").on("click", function() {
                     hostname=location.hostname
                     port="3002"

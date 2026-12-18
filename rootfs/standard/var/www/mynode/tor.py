@@ -63,16 +63,13 @@ def page_tor():
     general_onion_url = get_onion_url_general()
     btc_onion_url = get_onion_url_btc()
     lnd_onion_url = get_onion_url_lnd()
-    lndhub_onion_url = get_onion_url_lndhub()
     lnbits_onion_url = get_onion_url_lnbits()
     electrs_onion_url = get_onion_url_electrs()
     btcpay_onion_url = get_onion_url_btcpay()
-    sphinxrelay_onion_url = get_onion_url_sphinxrelay()
 
     # v3 Services
     v3_services = []
     v3_services.append(create_v3_service("MyNode Web", general_onion_url, "80", True, ""))
-    v3_services.append(create_v3_service("LND Hub", lndhub_onion_url, "80 / 443", True, "", app="lndhub"))
     v3_services.append(create_v3_service("BTC RPC Explorer", general_onion_url, "3002 / 3003", False, "", app="btcrpcexplorer"))
     v3_services.append(create_v3_service("Ride the Lightning", general_onion_url, "3010 / 3011", True, "", app="rtl"))
     v3_services.append(create_v3_service("Thunderhub", general_onion_url, "3030 / 3031", True, "", app="thunderhub"))
@@ -89,7 +86,6 @@ def page_tor():
     v3_services.append(create_v3_service("SSH", ssh_onion_url, "22022", False, ""))
     v3_services.append(create_v3_service("Electrum Server", electrs_onion_url, "50001", False, "https://docs.mynodebtc.com/tor/electrum.html", app="electrs"))
     v3_services.append(create_v3_service("Electrum Server", electrs_onion_url, "50002", False, "https://docs.mynodebtc.com/tor/electrum.html", app="electrs"))
-    v3_services.append(create_v3_service("Sphinx Relay", sphinxrelay_onion_url, "53001", True, "", app="sphinxrelay"))
 
     v3_services = [s for s in v3_services if s["app"] == None or is_installed(s["app"])]
 

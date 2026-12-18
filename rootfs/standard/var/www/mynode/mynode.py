@@ -10,7 +10,6 @@ from bitcoin import mynode_bitcoin
 from whirlpool import mynode_whirlpool
 from dojo import mynode_dojo
 from joinmarket import mynode_joinmarket
-from sphinxrelay import mynode_sphinxrelay
 from pyblock import mynode_pyblock
 from bos import mynode_bos
 from wardenterminal import mynode_wardenterminal
@@ -188,7 +187,6 @@ app.register_blueprint(mynode_api)
 app.register_blueprint(mynode_whirlpool)
 app.register_blueprint(mynode_dojo)
 app.register_blueprint(mynode_joinmarket)
-app.register_blueprint(mynode_sphinxrelay)
 app.register_blueprint(mynode_pyblock)
 app.register_blueprint(mynode_bos)
 app.register_blueprint(mynode_wardenterminal)
@@ -831,7 +829,6 @@ def index():
             "lnd_channels": get_lightning_channels(),
             "electrs_active": electrs_active,
             "btcpayserver_onion": get_onion_url_btcpay(),
-            "lndhub_onion": get_onion_url_lndhub(),
             "lnbits_onion": get_onion_url_lnbits(),
             "is_testnet_enabled": is_testnet_enabled(),
             "is_installing_docker_images": is_installing_docker_images(),

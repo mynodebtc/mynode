@@ -267,12 +267,6 @@ MEMPOOL_VERSION=$(get_app_version "$MEMPOOL_VERSION" "mempool")
 MEMPOOL_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version
 MEMPOOL_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version_latest
 
-LNDHUB_VERSION="v1.4.1"
-LNDHUB_SHA256="v1.4.1 913ab417607cffdadcf33eed41171036bf63e6aac2f26c54ad19e35b2cfce0dc"
-LNDHUB_VERSION=$(get_app_version "$LNDHUB_VERSION" "lndhub")
-LNDHUB_VERSION_FILE=/home/bitcoin/.mynode/lndhub_version
-LNDHUB_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndhub_version_latest
-
 CORSPROXY_VERSION="v1.7.0"
 CORSPROXY_SHA256="v1.7.0 984f2f95297b4b098614b32712c359fb6de753ba51cba592560b7ecdd607bafd"
 CORSPROXY_VERSION=$(get_app_version "$CORSPROXY_VERSION" "corsproxy")
@@ -387,12 +381,6 @@ fi
 BOS_VERSION=$(get_app_version "$BOS_VERSION" "bos")
 BOS_VERSION_FILE=/home/bitcoin/.mynode/bos_version
 BOS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/bos_version_latest
-
-SPHINXRELAY_VERSION="v2.5.3"
-SPHINXRELAY_SHA256="v2.5.3 264fe2fd6b734a5744d3cdab22afe3858a88b798e3de9a94a8bb20bb0777e354"
-SPHINXRELAY_VERSION=$(get_app_version "$SPHINXRELAY_VERSION" "sphinxrelay")
-SPHINXRELAY_VERSION_FILE=/home/bitcoin/.mynode/sphinxrelay_version
-SPHINXRELAY_LATEST_VERSION_FILE=/home/bitcoin/.mynode/sphinxrelay_version_latest
 
 PYBLOCK_VERSION="v1.1.9"
 PYBLOCK_SHA256="v1.1.9 f4dcfc632f248109b5dd0cee03ca37e46ad273ec75a08aff16cde21d9e68df93"

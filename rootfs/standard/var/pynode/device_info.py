@@ -1932,25 +1932,11 @@ def reset_thunderhub_config():
 #==================================
 # Sphinx Relay Server Functions
 #==================================
-def stop_sphinxrelay():
-    os.system("systemctl stop sphinxrelay")
-
-def restart_sphinxrelay_actual():
-    if is_service_enabled("sphinxrelay", force_refresh=True):
-        os.system("systemctl restart sphinxrelay")
-
-def restart_sphinxrelay():
-    t = Timer(0.1, restart_sphinxrelay_actual)
-    t.start()
-
-def delete_sphinxrelay_data():
-    os.system("rm -rf /mnt/hdd/mynode/sphinxrelay/sphinx.db")
-    os.system("rm -rf /opt/mynode/sphinxrelay/connection_string.txt")
-
-def reset_sphinxrelay():
-    stop_sphinxrelay()
-    delete_sphinxrelay_data()
-    restart_sphinxrelay()
+def get_sphinxrelay_connection_string():
+    s = to_string( get_file_contents("/opt/mynode/sphinxrelay/connection_string.txt") )
+    if ".onion" in s and not is_tor_remote_access_enabled():
+        return "Not available - Tor Remote Access is disabled"
+    return s
 
 #==================================
 # Mempool Functions
@@ -2237,17 +2223,6 @@ def get_onion_url_electrs():
         pass
     return "error"
 
-def get_onion_url_lndhub():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_lndhub/hostname"):
-            with open("/var/lib/tor/mynode_lndhub/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
-
 def get_onion_url_lnbits():
     if is_community_edition(): return "not_available"
     if not is_tor_remote_access_enabled(): return "not_available"
@@ -2265,17 +2240,6 @@ def get_onion_url_btcpay():
     try:
         if os.path.isfile("/var/lib/tor/mynode_btcpay/hostname"):
             with open("/var/lib/tor/mynode_btcpay/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
-
-def get_onion_url_sphinxrelay():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_sphinx/hostname"):
-            with open("/var/lib/tor/mynode_sphinx/hostname") as f:
                 return f.read().strip()
     except:
         pass

@@ -400,7 +400,7 @@ def page_lnd_pair_wallet():
 
     # Blue Wallet Data
     electrs_onion_url = get_onion_url_electrs()
-    lndhub_onion_url = get_onion_url_lndhub()
+    lndhub_onion_url = get_onion_url_for_service("lndhub")
     local_ip = get_local_ip()
     #LNDhub QR:
     #bluewallet:setlndhuburl?url=http%3A%2F%2Fg45wix2qhsxtoz2k675ikmlt5ypmcoz4nyhy44teku7amb7vqoh7jyyd.onion:3001

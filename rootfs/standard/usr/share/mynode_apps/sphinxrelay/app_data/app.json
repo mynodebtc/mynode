@@ -24,8 +24,8 @@
     },
     "production": {
       "senza_url": "https://staging.senza.us/api/v2/",
-      "macaroon_location": "/home/bitcoin/.lnd/data/chain/bitcoin/mainnet/admin.macaroon",
-      "tls_location": "/home/bitcoin/.lnd/tls.cert",
+      "macaroon_location": "/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon",
+      "tls_location": "/mnt/hdd/mynode/lnd/tls.cert",
       "lnd_log_location": "/home/bitcoin/.lnd/logs/bitcoin/mainnet/lnd.log",
       "lncli_location": "/home/bitcoin/go/bin",
       "node_ip": "localhost",

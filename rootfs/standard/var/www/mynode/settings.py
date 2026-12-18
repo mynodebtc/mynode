@@ -195,7 +195,6 @@ def page_status():
     # lnd_status_log = get_journalctl_log("lnd")
     # loop_status_log = get_journalctl_log("loop")
     # pool_status_log = get_journalctl_log("pool")
-    # lndhub_status_log = get_journalctl_log("lndhub")
     # tor_status_log = get_journalctl_log("tor@default")
     # electrs_status_log = get_journalctl_log("electrs")
     # netdata_status_log = get_journalctl_log("netdata")
@@ -203,7 +202,6 @@ def page_status():
     # lnbits_status_log = get_journalctl_log("lnbits")
     # thunderhub_status_log = get_journalctl_log("thunderhub")
     # ckbunker_status_log = get_journalctl_log("ckbunker")
-    # sphinxrelay_status_log = get_journalctl_log("sphinxrelay")
     # docker_status_log = get_journalctl_log("docker")
     # docker_image_build_status_log = get_journalctl_log("docker_images")
 
@@ -265,9 +263,6 @@ def page_status():
         #"tor_status_log": tor_status_log,
         "tor_status": get_service_status_basic_text("tor@default"),
         "tor_status_color": get_service_status_color("tor@default"),
-        #"lndhub_status_log": lndhub_status_log,
-        "lndhub_status": get_service_status_basic_text("lndhub"),
-        "lndhub_status_color": get_service_status_color("lndhub"),
         #"netdata_status_log": netdata_status_log,
         "netdata_status": get_service_status_basic_text("netdata"),
         "netdata_status_color": get_service_status_color("netdata"),
@@ -286,9 +281,6 @@ def page_status():
         #"ckbunker_status_log": ckbunker_status_log,
         "ckbunker_status": get_service_status_basic_text("ckbunker"),
         "ckbunker_status_color": get_service_status_color("ckbunker"),
-        #"sphinxrelay_status_log": sphinxrelay_status_log,
-        "sphinxrelay_status": get_service_status_basic_text("sphinxrelay"),
-        "sphinxrelay_status_color": get_service_status_color("sphinxrelay"),
         #"docker_status_log": docker_status_log,
         "docker_status": get_service_status_basic_text("docker"),
         "docker_status_color": get_service_status_color("docker"),

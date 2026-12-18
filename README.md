@@ -52,7 +52,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/caravan/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lilywallet/lilywallet.png" alt="" height="48"><br><sub>Lily Wallet</sub></td>
   </tr>
   <tr>
@@ -85,7 +85,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
   <tr><th colspan="7" align="left">Payments</th></tr>
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/btcpayserver.png" alt="" height="48"><br><sub>BTCPay Server</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lndhub.png" alt="" height="48"><br><sub>LND Hub</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lndhub/lndhub.png" alt="" height="48"><br><sub>LND Hub</sub></td>
   </tr>
   <tr><th colspan="7" align="left">Mining</th></tr>
   <tr>
@@ -97,7 +97,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/nostrrsrelay/nostrrsrelay.png" alt="" height="48"><br><sub>Nostr RS Relay</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/astral/astral.png" alt="" height="48"><br><sub>Astral</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/noscl/noscl.png" alt="" height="48"><br><sub>Noscl</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/sphinxrelay.png" alt="" height="48"><br><sub>Sphinx Relay</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/sphinxrelay/sphinxrelay.png" alt="" height="48"><br><sub>Sphinx Relay</sub></td>
   </tr>
   <tr><th colspan="7" align="left">System</th></tr>
   <tr>

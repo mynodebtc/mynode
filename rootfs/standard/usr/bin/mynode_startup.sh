@@ -384,7 +384,6 @@ mkdir -p /mnt/hdd/mynode/whirlpool
 mkdir -p /mnt/hdd/mynode/lnbits
 mkdir -p /mnt/hdd/mynode/specter
 mkdir -p /mnt/hdd/mynode/ckbunker
-mkdir -p /mnt/hdd/mynode/sphinxrelay
 mkdir -p /mnt/hdd/mynode/joinmarket
 mkdir -p /mnt/hdd/mynode/mempool
 mkdir -p /mnt/hdd/mynode/tor_backup
@@ -540,25 +539,6 @@ if [ ! -f /mnt/hdd/mynode/ckbunker/update_settings_$CKBUNKER_CONFIG_UPDATE_NUM ]
     rm -f /mnt/hdd/mynode/ckbunker/.app_password
 
     touch /mnt/hdd/mynode/ckbunker/update_settings_$CKBUNKER_CONFIG_UPDATE_NUM
-fi
-
-# Setup Sphinx Relay
-SPHINXRELAY_CONFIG_UPDATE_NUM=1
-if [ ! -f /mnt/hdd/mynode/sphinxrelay/update_settings_$SPHINXRELAY_CONFIG_UPDATE_NUM ]; then
-    cp -f /usr/share/mynode/sphinxrelay_app.json /mnt/hdd/mynode/sphinxrelay/app.json
-    cp -f /usr/share/mynode/sphinxrelay_config.json /mnt/hdd/mynode/sphinxrelay/config.json
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/sphinxrelay
-
-    touch /mnt/hdd/mynode/sphinxrelay/update_settings_$SPHINXRELAY_CONFIG_UPDATE_NUM
-fi
-if [ -d /opt/mynode/sphinxrelay/config ]; then
-    if [ ! -L /opt/mynode/sphinxrelay/config/app.json ] || [ ! -L /opt/mynode/sphinxrelay/config/config.json ]; then
-        rm -f /opt/mynode/sphinxrelay/config/app.json
-        rm -f /opt/mynode/sphinxrelay/config/config.json
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/sphinxrelay/app.json /opt/mynode/sphinxrelay/config/app.json
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/sphinxrelay/config.json /opt/mynode/sphinxrelay/config/config.json
-        chown -R bitcoin:bitcoin /opt/mynode/sphinxrelay/config/*
-    fi
 fi
 
 # Setup JoinMarket
@@ -742,7 +722,7 @@ if [ "$USER" != "bitcoin" ]; then
 fi
 # These apps keep their logins here, so only their own user opens them. The folders stay when an
 # app is uninstalled or disabled.
-for APP_FOLDER in lnbits rtl albyhub lndg; do
+for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay; do
     if [ -d /mnt/hdd/mynode/$APP_FOLDER ] && [ ! -L /mnt/hdd/mynode/$APP_FOLDER ]; then
         chmod 700 /mnt/hdd/mynode/$APP_FOLDER
     fi
@@ -754,10 +734,6 @@ fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/ckbunker)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/ckbunker
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/sphinxrelay)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/sphinxrelay
 fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/joinmarket)
 if [ "$USER" != "joinmarket" ]; then
@@ -932,8 +908,11 @@ if [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
 else
     rm -f /var/lib/mynode/blocked_apps/btcpayserver || true
 fi
-# Caravan is in /usr/share/mynode_apps now
+# These apps are in /usr/share/mynode_apps now
 rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsyslog.d/caravan.conf || true
+rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true
+rm -f /var/www/mynode/sphinxrelay.py /var/www/mynode/templates/sphinxrelay.html /etc/nginx/sites-enabled/http_sphinxrelay.conf || true
+rm -f /usr/share/mynode/sphinxrelay_app.json /usr/share/mynode/sphinxrelay_config.json || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

@@ -4,20 +4,23 @@
 [Unit]
 Description=LND Hub
 Wants=lnd.service
-After=lnd.service
+# Redis can get a new password when it starts
+After=lnd.service redis-server.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/mynode_redis_password.sh
 ExecStartPre=/usr/bin/is_mainnet.sh
-ExecStartPre=/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lndhub
+ExecStartPre=+/usr/bin/mynode_redis_password.sh lndhub
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_lndhub.sh
 Environment=HOST=127.0.0.1
 Environment=PORT=13000
-WorkingDirectory=/opt/mynode/LndHub
+WorkingDirectory=/opt/mynode/lndhub
 ExecStart=/usr/bin/npm start
 
-User=bitcoin
-Group=bitcoin
+User=lndhub
+Group=lndhub
 Type=simple
 KillMode=control-group
 TimeoutSec=240

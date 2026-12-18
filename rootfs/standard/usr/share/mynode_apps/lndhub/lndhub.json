@@ -1,0 +1,67 @@
+{
+    "name": "LND Hub",
+    "short_name": "lndhub",
+    "author": {
+        "name": "BlueWallet",
+        "link": "https://bluewallet.io/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/BlueWallet/LndHub"
+    },
+    "category": "bitcoin_app",
+    "short_description": "BlueWallet Backend",
+    "description": [
+        "A free and open source, multiple account plugin for Lightning built on top of the Lightning Network Daemon. It allows that a group of users run different accounts with only one node in a trust-minimized setup.",
+        "Ideal for hosted shared services or groups, families and friends that want to share their own node."
+    ],
+    "linux_user": "lndhub",
+    "linux_user_in_bitcoin_group": false,
+    "lnd_permissions": [
+        "address:write",
+        "info:read",
+        "invoices:read",
+        "invoices:write",
+        "offchain:read",
+        "offchain:write",
+        "onchain:read"
+    ],
+    "previous_install_folder": "LndHub",
+    "latest_version": "v1.4.1",
+    "supported_archs": null,
+    "download_type": "source",
+    "download_source_url": "https://github.com/BlueWallet/LndHub/archive/{VERSION}.tar.gz",
+    "download_source_sha256": "v1.4.1 913ab417607cffdadcf33eed41171036bf63e6aac2f26c54ad19e35b2cfce0dc",
+    "supports_testnet": false,
+    "http_port": 3000,
+    "https_port": 3001,
+    "extra_ports": [
+        3000,
+        3001
+    ],
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": true,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Open",
+    "app_tile_button_open_app_directly": true,
+    "app_page_show_open_button": true,
+    "app_page_content": [
+        {
+            "heading": "Connecting BlueWallet",
+            "content": [
+                "Scan one of the Blue Wallet (LNDHub) codes on the Pair Wallet page, under Lightning. Each wallet gets its own LNDHub account on this device."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "homepage_section": "apps",
+    "homepage_order": 15,
+    "app_type": "custom",
+    "sdk_version": 2
+}
