@@ -13,10 +13,17 @@ mkdir -p /home/bitcoin/.mynode/
 chown -R bitcoin:bitcoin /home/bitcoin/.mynode/
 
 # Add users to groups
-bitcoin_users="admin joinmarket mempool"
+bitcoin_users="admin mempool"
 for bitcoin_user in $bitcoin_users; do
     adduser $bitcoin_user bitcoin
 done
+# JoinMarket has its own Bitcoin login. Only old JoinInBox installs (32-bit devices, which MyNode
+# no longer updates) stay in the bitcoin group.
+if [ "$IS_32_BIT" = "1" ]; then
+    adduser joinmarket bitcoin
+elif id -nG joinmarket 2> /dev/null | tr ' ' '\n' | grep -qx bitcoin; then
+    deluser joinmarket bitcoin
+fi
 docker_users="admin mempool"
 for docker_user in $docker_users; do
     adduser $docker_user docker

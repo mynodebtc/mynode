@@ -537,6 +537,7 @@ if [ -f /home/joinmarket/install.selfsignedcert.sh ]; then
     sudo -u joinmarket /home/joinmarket/install.selfsignedcert.sh || true
 fi
 chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
+chmod 700 /mnt/hdd/mynode/joinmarket
 
 # Setup Mempool
 # Moved to pre_mempool.sh
