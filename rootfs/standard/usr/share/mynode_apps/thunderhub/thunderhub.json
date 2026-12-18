@@ -1,0 +1,89 @@
+{
+    "name": "Thunderhub",
+    "short_name": "thunderhub",
+    "author": {
+        "name": "Thunderhub",
+        "link": "https://thunderhub.io"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/apotdevin/thunderhub"
+    },
+    "category": "lightning_app",
+    "short_description": "Lightning Wallet",
+    "description": [
+        "Monitor and manage your node from any browser and any device.",
+        "Send and Receive - Send and receive both Lightning and Bitcoin payments in a simple and easy to use interface with both basic and advanced features.",
+        "Transaction Reports - Have a quick overview of the invoices coming into your node and payments being made. Check both the amount and value of your transactions. See total amount together with confirmed and unconfirmed invoices.",
+        "Channel Management - See all your channels and get a quick preview of how balanced and active they are. Open new channels or close them.",
+        "Forward Payments - Quick glance at the forwarded payments that have been going through your node. See the incoming and outgoing channels being used.",
+        "Night / Day Mode - Prefer working in the dark? We have an awesome night mode just for you. Want it more bright? Got you covered as well."
+    ],
+    "linux_user": "thunderhub",
+    "linux_user_in_bitcoin_group": false,
+    "lnd_permissions": [
+        "address:read",
+        "address:write",
+        "info:read",
+        "invoices:read",
+        "invoices:write",
+        "message:read",
+        "message:write",
+        "offchain:read",
+        "offchain:write",
+        "onchain:read",
+        "onchain:write",
+        "peers:read",
+        "peers:write",
+        "signer:generate"
+    ],
+    "latest_version": "v0.19.1",
+    "supported_archs": null,
+    "download_type": "source",
+    "download_source_url": "https://github.com/apotdevin/thunderhub/archive/{VERSION}.tar.gz",
+    "download_source_sha256": "v0.19.1 56b9cc6e29aa7dd85725cdb421a249c802e03675125bcf27d1353b05c994832d",
+    "version_overrides": [
+        {
+            "maximum_debian_version": 10,
+            "latest_version": "v0.14.6",
+            "download_source_sha256": "v0.14.6 3506bbc78b7fa1239e345fb5310722b868b8af0d9055b10a14710cbe3fd8953e"
+        },
+        {
+            "archs": [
+                "armv7l"
+            ],
+            "latest_version": "v0.14.6",
+            "download_source_sha256": "v0.14.6 3506bbc78b7fa1239e345fb5310722b868b8af0d9055b10a14710cbe3fd8953e"
+        }
+    ],
+    "supports_testnet": true,
+    "http_port": 3030,
+    "https_port": 3031,
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": true,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/thunderhub/info",
+    "app_page_show_open_button": true,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "Thunderhub is a web interface for managing your Lightning node. You can open the app with the Open button on the left.",
+                "Thunderhub asks for a master password. It is shown in the App Default Credentials section on this page."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": true,
+    "homepage_section": "apps",
+    "homepage_order": 25,
+    "app_type": "custom",
+    "sdk_version": 2
+}

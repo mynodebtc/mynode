@@ -378,7 +378,6 @@ mkdir -p /mnt/hdd/mynode/mongodb
 mkdir -p /mnt/hdd/mynode/electrs
 mkdir -p /mnt/hdd/mynode/docker
 mkdir -p /mnt/hdd/mynode/containerd
-mkdir -p /mnt/hdd/mynode/rtl
 mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
 mkdir -p /mnt/hdd/mynode/lnbits
@@ -508,9 +507,6 @@ fi
 # Setup electrs
 # Moved to pre_electrs.sh
 
-# RTL config
-# Moved to pre_rtl.sh
-
 # BTCPay Server Setup
 # Now in mynode_docker_images.sh (any new setup should go into pre_btcpayserver.sh)
 
@@ -527,9 +523,6 @@ if [ ! -L /home/bitcoin/.specter ]; then
     sudo -u bitcoin ln -s /mnt/hdd/mynode/specter /home/bitcoin/.specter
 fi
 
-
-# Setup Thunderhub
-# Moved to pre_thunderhub.sh
 
 # Setup CKBunker
 CKBUNKER_CONFIG_UPDATE_NUM=1
@@ -716,17 +709,25 @@ USER=$(stat -c '%U' /mnt/hdd/mynode/lnbits)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/lnbits
 fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/rtl)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/rtl
+# RTL's channel backups are outside its data folder
+if id -u rtl > /dev/null 2>&1; then
+    USER=$(stat -c '%U' /mnt/hdd/mynode/rtl_backup)
+    if [ "$USER" != "rtl" ]; then
+        chown -R rtl:rtl /mnt/hdd/mynode/rtl_backup
+    fi
+    chmod 700 /mnt/hdd/mynode/rtl_backup
 fi
 # These apps keep their logins here, so only their own user opens them. The folders stay when an
 # app is uninstalled or disabled.
-for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay; do
+for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub; do
     if [ -d /mnt/hdd/mynode/$APP_FOLDER ] && [ ! -L /mnt/hdd/mynode/$APP_FOLDER ]; then
         chmod 700 /mnt/hdd/mynode/$APP_FOLDER
     fi
 done
+# Sphinx Relay keeps its connection string with its program files
+if [ -d /opt/mynode/sphinxrelay ]; then
+    chmod 700 /opt/mynode/sphinxrelay
+fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/specter)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/specter
@@ -913,6 +914,7 @@ rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsy
 rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true
 rm -f /var/www/mynode/sphinxrelay.py /var/www/mynode/templates/sphinxrelay.html /etc/nginx/sites-enabled/http_sphinxrelay.conf || true
 rm -f /usr/share/mynode/sphinxrelay_app.json /usr/share/mynode/sphinxrelay_config.json || true
+rm -f /etc/rsyslog.d/rtl.conf /usr/share/mynode/RTL-Config.json /usr/share/mynode/thunderhub.env /usr/share/mynode/thub_config.yaml || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

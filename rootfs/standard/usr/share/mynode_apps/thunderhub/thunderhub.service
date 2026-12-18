@@ -8,18 +8,22 @@ After=lnd.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/service_scripts/pre_thunderhub.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare thunderhub
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_thunderhub.sh
 # nginx serves 3030 (HTTP) and 3031 (HTTPS) behind the MyNode login
 Environment=PORT=13030
 Environment=HOST=127.0.0.1
+# These replace what .env.local has
+Environment=SSO_MACAROON_PATH=/opt/mynode/thunderhub/macaroons
+Environment=SSO_CERT_PATH=/mnt/hdd/mynode/lnd/tls.cert
 # Thunderhub's files, such as its login cookie, are for its own user (and root)
 UMask=0077
 WorkingDirectory=/opt/mynode/thunderhub
 ExecStart=/usr/bin/npm run start
 
-User=bitcoin
-Group=bitcoin
+User=thunderhub
+Group=thunderhub
 Type=simple
 KillMode=control-group
 TimeoutSec=240

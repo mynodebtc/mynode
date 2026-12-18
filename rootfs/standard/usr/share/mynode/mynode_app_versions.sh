@@ -303,16 +303,6 @@ fi
 DOJO_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version
 DOJO_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version_latest
 
-RTL_VERSION="v0.15.16"
-if [ "$IS_32_BIT" = "1" ] || [ "$DEBIAN_VERSION" -lt "11" ]; then
-    RTL_VERSION="v0.15.0"   # Newer versions require NodeJS 20.19+ (these devices stay on NodeJS 18)
-fi
-RTL_VERSION=$(get_app_version "$RTL_VERSION" "rtl")
-RTL_VERSION_FILE=/home/bitcoin/.mynode/rtl_version
-RTL_LATEST_VERSION_FILE=/home/bitcoin/.mynode/rtl_version_latest
-# RTL release signer: suheb
-RTL_SIGNER_FINGERPRINTS="3E9BD4436C288039CA827A9200C9E2BC2E45666F"
-
 BTCPAYSERVER_VERSION="2.4.7"
 BTCPAYSERVER_DOCKER_COMMIT="6b2b270f7318af19c4e32e92cfc070722165e911"
 # Image btcpayserver-docker's build.sh runs to generate its compose file
@@ -343,16 +333,6 @@ SPECTER_VERSION_FILE=/home/bitcoin/.mynode/specter_version
 SPECTER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/specter_version_latest
 # Makes Specter ask Bitcoin Core 32+ for v0 PSBTs (applied inside the venv's site-packages)
 SPECTER_PATCH=/usr/share/mynode/patches/specter-v2.3.0.patch
-
-THUNDERHUB_VERSION="v0.19.1"
-THUNDERHUB_SHA256="v0.19.1 56b9cc6e29aa7dd85725cdb421a249c802e03675125bcf27d1353b05c994832d"
-if [ "$IS_32_BIT" = "1" ] || [ "$DEBIAN_VERSION" -lt "11" ]; then
-    THUNDERHUB_VERSION="v0.14.6"   # Newer versions require NodeJS 24+ (these devices stay on NodeJS 18)
-    THUNDERHUB_SHA256="v0.14.6 3506bbc78b7fa1239e345fb5310722b868b8af0d9055b10a14710cbe3fd8953e"
-fi
-THUNDERHUB_VERSION=$(get_app_version "$THUNDERHUB_VERSION" "thunderhub")
-THUNDERHUB_VERSION_FILE=/home/bitcoin/.mynode/thunderhub_version
-THUNDERHUB_LATEST_VERSION_FILE=/home/bitcoin/.mynode/thunderhub_version_latest
 
 # Note: Newer versions won't be on pypi
 LNDMANAGE_VERSION="0.16.0"   # 64-bit; must match usr/share/mynode/venvs/lndmanage.in

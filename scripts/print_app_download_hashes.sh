@@ -7,7 +7,7 @@
 #   - marketplace apps: "download_source_sha256" in rootfs/standard/usr/share/mynode_apps/<app>/<app>.json,
 #     image digests in rootfs/standard/usr/share/mynode_apps/<app>/scripts/install_<app>.sh, or in
 #     "install_env_vars" in the app's JSON
-# Pass app names (e.g. THUNDERHUB lndg GO) to check only those. Image digests need docker buildx.
+# Pass app names (e.g. CORSPROXY lndg GO) to check only those. Image digests need docker buildx.
 # With --check, exit with an error if any pin is missing or does not match (for CI).
 
 set -e
@@ -18,10 +18,10 @@ DOCKER_IMAGES_FILE=rootfs/standard/usr/bin/mynode_docker_images.sh
 MARKETPLACE_DIR=rootfs/standard/usr/share/mynode_apps
 
 # Variable prefixes, matching <APP>_VERSION in VERSIONS_FILE and <APP>_UPGRADE_URL in UPGRADE_FILE, DOCKER_IMAGES_FILE or VERSIONS_FILE
-APPS="THUNDERHUB CORSPROXY JOININBOX BTCRPCEXPLORER CKBUNKER PYBLOCK WARDENTERMINAL LOG2RAM"
+APPS="CORSPROXY JOININBOX BTCRPCEXPLORER CKBUNKER PYBLOCK WARDENTERMINAL LOG2RAM"
 
 # Marketplace app short names, using latest_version and download_source_url from their JSON
-MARKETPLACE_APPS="astral caravan datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui sphinxrelay wetty"
+MARKETPLACE_APPS="astral caravan datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui rtl sphinxrelay thunderhub wetty"
 
 # Docker images pulled by mynode_docker_images.sh: <pin variable> <image> <version variable, or a fixed tag>
 DOCKER_IMAGES="

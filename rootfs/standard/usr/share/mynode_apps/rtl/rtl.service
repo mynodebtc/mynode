@@ -3,23 +3,25 @@
 
 [Unit]
 Description=RTL
-Wants=bitcoin.service
-After=bitcoin.service
+Wants=lnd.service
+# Loop makes its macaroon when it first starts
+After=lnd.service loop.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/service_scripts/pre_rtl.sh
-WorkingDirectory=/opt/mynode/RTL
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare rtl
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_rtl.sh
+WorkingDirectory=/opt/mynode/rtl
 # nginx serves 3010 (HTTP) and 3011 (HTTPS) behind the MyNode login
 Environment=HOST=127.0.0.1
 Environment=PORT=13010
 ExecStart=/usr/bin/node rtl
 
-User=bitcoin
-Group=bitcoin
+User=rtl
+Group=rtl
 Type=simple
-TimeoutSec=120
+TimeoutSec=240
 Restart=always
 RestartSec=60
 StandardOutput=journal

@@ -78,8 +78,6 @@ elif [ "$APP" = "mempool" ]; then
     rm -rf data
     rm -rf mysql/data
     cd ~
-elif [ "$APP" = "rtl" ]; then
-    rm -rf /opt/mynode/RTL
 else
     echo "No custom uninstall steps"
 fi

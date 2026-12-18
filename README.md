@@ -66,8 +66,8 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
   <tr><th colspan="7" align="left">Lightning</th></tr>
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lnd.png" alt="" height="48"><br><sub>LND</sub></td>
-    <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/rtl.png"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/rtl.png" alt="" height="48"></picture><br><sub>Ride the Lightning</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/thunderhub.png" alt="" height="48"><br><sub>Thunderhub</sub></td>
+    <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/rtl.png"><img src="rootfs/standard/usr/share/mynode_apps/rtl/rtl.png" alt="" height="48"></picture><br><sub>Ride the Lightning</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/thunderhub/thunderhub.png" alt="" height="48"><br><sub>Thunderhub</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lit_purple.png" alt="" height="48"><br><sub>Lightning Terminal</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/loop.png" alt="" height="48"><br><sub>Loop</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lnbits.png" alt="" height="48"><br><sub>LNbits</sub></td>

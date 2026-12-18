@@ -6,16 +6,17 @@ source /usr/share/mynode/mynode_functions.sh
 set -x
 set -e
 
-# RTL config
-sudo -u bitcoin mkdir -p /opt/mynode/RTL
-sudo -u bitcoin mkdir -p /mnt/hdd/mynode/rtl
+# Only RTL uses this folder
 chmod 700 /mnt/hdd/mynode/rtl
 
-# If local settings file is not a symlink, delete and setup symlink to HDD
-if [ ! -L /opt/mynode/RTL/RTL-Config.json ]; then
-    rm -f /opt/mynode/RTL/RTL-Config.json
-    sudo -u bitcoin ln -s /mnt/hdd/mynode/rtl/RTL-Config.json /opt/mynode/RTL/RTL-Config.json
-fi
+# RTL looks for admin.macaroon and loop.macaroon in a folder. Both are its own (see
+# mynode_app_credentials.sh), whatever the names say.
+mkdir -p /opt/mynode/rtl/macaroons
+ln -sfT $APP_CREDENTIALS_DIR/rtl/lnd.macaroon /opt/mynode/rtl/macaroons/admin.macaroon
+ln -sfT $APP_CREDENTIALS_DIR/rtl/loop.macaroon /opt/mynode/rtl/macaroons/loop.macaroon
+
+# The config is kept with the data
+ln -sfT /mnt/hdd/mynode/rtl/RTL-Config.json /opt/mynode/rtl/RTL-Config.json
 
 RTL_CONFIG=/mnt/hdd/mynode/rtl/RTL-Config.json
 # Hash of the last password MyNode set, so it can be told apart from one the user chose
@@ -26,13 +27,13 @@ BOLT_HASH="d0b3cba71f725563d316ea3516099328042095d10f4571be25c07f9ce31985a5"
 
 # If config file on HDD does not exist, create it
 if [ ! -f $RTL_CONFIG ]; then
-    cp -f /usr/share/mynode/RTL-Config.json $RTL_CONFIG
+    cp -f /usr/share/mynode_apps/rtl/app_data/RTL-Config.json $RTL_CONFIG
 fi
 
 # Force update of RTL config file (increment to force new update)
 RTL_CONFIG_UPDATE_NUM=1
 if [ ! -f /mnt/hdd/mynode/rtl/update_settings_$RTL_CONFIG_UPDATE_NUM ]; then
-    cp -f /usr/share/mynode/RTL-Config.json $RTL_CONFIG
+    cp -f /usr/share/mynode_apps/rtl/app_data/RTL-Config.json $RTL_CONFIG
     touch /mnt/hdd/mynode/rtl/update_settings_$RTL_CONFIG_UPDATE_NUM
 fi
 
@@ -92,9 +93,12 @@ fi
 # Update for loop connection
 sed -i "s/localhost:8081/127.0.0.1:8081/g" /mnt/hdd/mynode/rtl/RTL-Config.json || true
 
-# After the config is written, since RTL (running as bitcoin) must be able to write it
-chown -R bitcoin:bitcoin /mnt/hdd/mynode/rtl
-chown -R bitcoin:bitcoin /mnt/hdd/mynode/rtl_backup
+# Older configs use the node's own macaroons, and show LND's config file
+sed -i -E \
+    -e 's#("macaroonPath": *)"(/home/bitcoin/\.lnd|/mnt/hdd/mynode/lnd)/data/chain/bitcoin/(mainnet|testnet)/?"#\1"/opt/mynode/rtl/macaroons"#' \
+    -e 's#("swapMacaroonPath": *)"/mnt/hdd/mynode/loop/(mainnet|testnet)/?"#\1"/opt/mynode/rtl/macaroons"#' \
+    -e 's#("configPath": *)"(/home/bitcoin/\.lnd|/mnt/hdd/mynode/lnd)/lnd\.conf"#\1""#' \
+    $RTL_CONFIG
 
 sync
 sleep 3s

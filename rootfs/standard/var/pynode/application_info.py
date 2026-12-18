@@ -1230,6 +1230,9 @@ def init_dynamic_app(app_info):
     create_application_user(app_info)
     take_over_built_in_install(app_info)
     update_application_folder_owner(app_info)
+    # A new drive does not have the data folders of the apps on the OS disk
+    if app_info["is_installed"] and is_mynode_drive_mounted() and not os.path.isdir(app_info["storage_folder"]):
+        create_application_storage_folder(app_info)
     # Install Service File (if exists)
     if (os.path.isfile(app_dir+"/"+app_name+".service")):
         os.system("cp -f {} {}".format(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service"))
@@ -1296,9 +1299,9 @@ def init_dynamic_app(app_info):
 
     log_message(" Done.")
 
-def init_dynamic_apps(short_name="all"):
-    # Ensure external drive is mounted
-    if not is_mynode_drive_mounted():
+def init_dynamic_apps(short_name="all", need_drive=True):
+    # Ensure external drive is mounted (there is none while a new device is set up)
+    if need_drive and not is_mynode_drive_mounted():
         log_message("  ERROR: Data drive not mounted. Cannot Init Dynamic Apps.")
         return
     

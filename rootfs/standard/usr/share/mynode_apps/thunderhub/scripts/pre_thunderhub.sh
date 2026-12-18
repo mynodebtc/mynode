@@ -6,20 +6,27 @@ source /usr/share/mynode/mynode_functions.sh
 set -x
 set -e
 
+# Only Thunderhub uses this folder
+chmod 700 /mnt/hdd/mynode/thunderhub
+
+# Thunderhub looks for admin.macaroon in a folder. It is its own (see mynode_app_credentials.sh),
+# whatever the name says.
+mkdir -p /opt/mynode/thunderhub/macaroons
+ln -sfT $APP_CREDENTIALS_DIR/thunderhub/lnd.macaroon /opt/mynode/thunderhub/macaroons/admin.macaroon
+
 # Thunderhub config
-mkdir -p /mnt/hdd/mynode/thunderhub/
 if [ ! -f /mnt/hdd/mynode/thunderhub/.env.local ]; then
-    cp -f /usr/share/mynode/thunderhub.env /mnt/hdd/mynode/thunderhub/.env.local
+    cp -f /usr/share/mynode_apps/thunderhub/app_data/thunderhub.env /mnt/hdd/mynode/thunderhub/.env.local
 fi
 
 THUB_CONFIG=/mnt/hdd/mynode/thunderhub/thub_config.yaml
 if [ ! -f $THUB_CONFIG ]; then
-    cp -f /usr/share/mynode/thub_config.yaml $THUB_CONFIG
+    cp -f /usr/share/mynode_apps/thunderhub/app_data/thub_config.yaml $THUB_CONFIG
 fi
 THUNDERHUB_CONFIG_UPDATE_NUM=1
 if [ ! -f /mnt/hdd/mynode/thunderhub/update_settings_$THUNDERHUB_CONFIG_UPDATE_NUM ]; then
-    cp -f /usr/share/mynode/thunderhub.env /mnt/hdd/mynode/thunderhub/.env.local
-    cp -f /usr/share/mynode/thub_config.yaml $THUB_CONFIG
+    cp -f /usr/share/mynode_apps/thunderhub/app_data/thunderhub.env /mnt/hdd/mynode/thunderhub/.env.local
+    cp -f /usr/share/mynode_apps/thunderhub/app_data/thub_config.yaml $THUB_CONFIG
     touch /mnt/hdd/mynode/thunderhub/update_settings_$THUNDERHUB_CONFIG_UPDATE_NUM
 fi
 if [ -f $THUB_CONFIG ]; then
@@ -55,7 +62,7 @@ def verifies(password, value):
         return False
 
 value = master_password(DIR + "thub_config.yaml")
-if value in ["", master_password("/usr/share/mynode/thub_config.yaml")] or verifies("bolt", value):
+if value in ["", master_password("/usr/share/mynode_apps/thunderhub/app_data/thub_config.yaml")] or verifies("bolt", value):
     print("default")
     raise SystemExit
 
@@ -101,9 +108,13 @@ EOF
     else
         sed -i "s/testnet/mainnet/g" /mnt/hdd/mynode/thunderhub/thub_config.yaml || true
     fi
-fi
 
-chown -R bitcoin:bitcoin /mnt/hdd/mynode/thunderhub
+    # Older configs use the node's own macaroon
+    sed -i -E \
+        -e 's#(/home/bitcoin/\.lnd|/mnt/hdd/mynode/lnd)/data/chain/bitcoin/(mainnet|testnet)/admin\.macaroon#/opt/mynode/thunderhub/macaroons/admin.macaroon#' \
+        -e 's#/home/bitcoin/\.lnd/tls\.cert#/mnt/hdd/mynode/lnd/tls.cert#' \
+        $THUB_CONFIG
+fi
 
 # Thunderhub rewrites its login cookie at every start but keeps the file's mode
 if [ -f /opt/mynode/thunderhub/.cookie ]; then

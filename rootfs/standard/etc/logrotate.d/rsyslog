@@ -6,7 +6,6 @@
 /var/log/lnd_admin.log
 /var/log/mynode.log
 /var/log/redis-server.log
-/var/log/rtl.log
 /var/log/www.log
 /var/log/bitcoin.log
 /var/log/unlock_lnd.log

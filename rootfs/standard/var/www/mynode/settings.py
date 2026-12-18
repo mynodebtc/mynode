@@ -198,9 +198,7 @@ def page_status():
     # tor_status_log = get_journalctl_log("tor@default")
     # electrs_status_log = get_journalctl_log("electrs")
     # netdata_status_log = get_journalctl_log("netdata")
-    # rtl_status_log = get_journalctl_log("rtl")
     # lnbits_status_log = get_journalctl_log("lnbits")
-    # thunderhub_status_log = get_journalctl_log("thunderhub")
     # ckbunker_status_log = get_journalctl_log("ckbunker")
     # docker_status_log = get_journalctl_log("docker")
     # docker_image_build_status_log = get_journalctl_log("docker_images")
@@ -269,15 +267,9 @@ def page_status():
         #"electrs_status_log": electrs_status_log,
         "electrs_status": get_service_status_basic_text("electrs"),
         "electrs_status_color": get_service_status_color("electrs"),
-        #"rtl_status_log": rtl_status_log,
-        "rtl_status": get_service_status_basic_text("rtl"),
-        "rtl_status_color": get_service_status_color("rtl"),
         #"lnbits_status_log": lnbits_status_log,
         "lnbits_status": get_service_status_basic_text("lnbits"),
         "lnbits_status_color": get_service_status_color("lnbits"),
-        #"thunderhub_status_log": thunderhub_status_log,
-        "thunderhub_status": get_service_status_basic_text("thunderhub"),
-        "thunderhub_status_color": get_service_status_color("thunderhub"),
         #"ckbunker_status_log": ckbunker_status_log,
         "ckbunker_status": get_service_status_basic_text("ckbunker"),
         "ckbunker_status_color": get_service_status_color("ckbunker"),

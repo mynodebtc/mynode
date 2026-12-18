@@ -925,37 +925,6 @@ else
     systemctl disable --now ob-watcher > /dev/null 2>&1 || true
 fi
 
-# Upgrade RTL
-if should_install_app "rtl" ; then
-    RTL_UPGRADE_URL=https://github.com/Ride-The-Lightning/RTL/archive/$RTL_VERSION.tar.gz
-    RTL_UPGRADE_ASC_URL=https://github.com/Ride-The-Lightning/RTL/releases/download/$RTL_VERSION/$RTL_VERSION.tar.gz.asc
-    CURRENT=""
-    if [ -f $RTL_VERSION_FILE ]; then
-        CURRENT=$(cat $RTL_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$RTL_VERSION" ]; then
-        cd /opt/mynode
-        rm -rf RTL
-
-        sudo -u bitcoin wget $RTL_UPGRADE_URL -O RTL.tar.gz
-        sudo -u bitcoin wget $RTL_UPGRADE_ASC_URL -O RTL.tar.gz.asc
-
-        if check_gpg_signer RTL.tar.gz.asc RTL.tar.gz $RTL_SIGNER_FINGERPRINTS; then
-            sudo -u bitcoin tar -xvf RTL.tar.gz
-            sudo -u bitcoin rm RTL.tar.gz RTL.tar.gz.asc
-            sudo -u bitcoin mv RTL-* RTL
-            cd RTL
-            if sudo -u bitcoin NG_CLI_ANALYTICS=false npm install --omit=dev --legacy-peer-deps; then
-                echo $RTL_VERSION > $RTL_VERSION_FILE
-            else
-                upgrade_component_failed "ERROR: RTL install failed"
-            fi
-        else
-            upgrade_component_failed "ERROR UPGRADING RTL - GPG FAILED"
-        fi
-    fi
-fi
-
 # Upgrade BTC RPC Explorer
 if should_install_app "btcrpcexplorer" ; then
     BTCRPCEXPLORER_UPGRADE_URL=https://github.com/janoside/btc-rpc-explorer/archive/$BTCRPCEXPLORER_VERSION.tar.gz
@@ -1007,39 +976,6 @@ if should_install_app "specter" ; then
             echo $SPECTER_VERSION > $SPECTER_VERSION_FILE
         else
             upgrade_component_failed "ERROR: Specter patch failed"
-        fi
-    fi
-fi
-
-
-# Upgrade Thunderhub
-if should_install_app "thunderhub" ; then
-    THUNDERHUB_UPGRADE_URL=https://github.com/apotdevin/thunderhub/archive/$THUNDERHUB_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $THUNDERHUB_VERSION_FILE ]; then
-        CURRENT=$(cat $THUNDERHUB_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$THUNDERHUB_VERSION" ]; then
-        cd /opt/mynode
-        rm -rf thunderhub
-        sudo -u bitcoin wget $THUNDERHUB_UPGRADE_URL -O thunderhub.tar.gz
-        check_app_download thunderhub.tar.gz thunderhub $THUNDERHUB_VERSION "$THUNDERHUB_SHA256"
-        sudo -u bitcoin tar -xvf thunderhub.tar.gz
-        sudo -u bitcoin rm thunderhub.tar.gz
-        sudo -u bitcoin mv thunderhub-* thunderhub
-        cd thunderhub
-
-        # npm install --omit=dev can't be used (dev dependencies needed to build)
-        if sudo -u bitcoin npm install && sudo -u bitcoin npm run build; then
-            sudo -u bitcoin npx --yes next telemetry disable || true
-
-            # Setup symlink to service files
-            rm -f /opt/mynode/thunderhub/.env.local
-            sudo ln -s /mnt/hdd/mynode/thunderhub/.env.local /opt/mynode/thunderhub/.env.local
-
-            echo $THUNDERHUB_VERSION > $THUNDERHUB_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: Thunderhub build failed"
         fi
     fi
 fi

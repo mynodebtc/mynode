@@ -24,6 +24,7 @@ def main():
     subparsers = parser.add_subparsers(dest='command')
 
     parser_init = subparsers.add_parser('init', help='Initialize Apps')
+    parser_init.add_argument('--no-drive', help='Run without a data drive (only for setup_device.sh)', action='store_true')
 
     parser_openports = subparsers.add_parser('openports', help='Open app ports in firewall')
 
@@ -49,7 +50,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "init":
-        init_dynamic_apps()
+        init_dynamic_apps(need_drive=not args.no_drive)
     elif args.command == "openports":
         open_application_ports()
     elif args.command == "list":

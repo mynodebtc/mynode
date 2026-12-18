@@ -19,8 +19,9 @@ fi
 # page to show; the page shows it as user configured instead.
 case "$APP" in
     rtl)
+        # Run as RTL's own user
         export RTL_PASSWORD="$PASSWORD"
-        /usr/bin/mynode-python - <<'EOF'
+        runuser -u rtl -- /usr/bin/mynode-python - <<'EOF'
 import hashlib, os, re
 path = "/mnt/hdd/mynode/rtl/RTL-Config.json"
 digest = hashlib.sha256(os.environ["RTL_PASSWORD"].encode("utf-8")).hexdigest()
@@ -34,12 +35,12 @@ with open(path, "w") as f:
 EOF
         save_app_password_user_set rtl
         unset RTL_PASSWORD
-        chown -R bitcoin:bitcoin /mnt/hdd/mynode/rtl
         systemctl try-restart --no-block rtl
         ;;
     thunderhub)
+        # Run as Thunderhub's own user
         export THUNDERHUB_PASSWORD="$PASSWORD"
-        /usr/bin/mynode-python - <<'EOF'
+        runuser -u thunderhub -- /usr/bin/mynode-python - <<'EOF'
 import bcrypt, os, re
 path = "/mnt/hdd/mynode/thunderhub/thub_config.yaml"
 password_hash = bcrypt.hashpw(os.environ["THUNDERHUB_PASSWORD"].encode("utf-8"), bcrypt.gensalt()).decode("ascii")
@@ -54,7 +55,6 @@ with open(path, "w") as f:
 EOF
         save_app_password_user_set thunderhub
         unset THUNDERHUB_PASSWORD
-        chown -R bitcoin:bitcoin /mnt/hdd/mynode/thunderhub
         systemctl try-restart --no-block thunderhub
         ;;
     lndg)

@@ -13,9 +13,9 @@
             "lnNode": "MyNode",
             "lnImplementation": "LND",
             "Authentication": {
-                "macaroonPath": "/home/bitcoin/.lnd/data/chain/bitcoin/mainnet",
-                "configPath": "/home/bitcoin/.lnd/lnd.conf",
-                "swapMacaroonPath": "/mnt/hdd/mynode/loop/mainnet"
+                "macaroonPath": "/opt/mynode/rtl/macaroons",
+                "configPath": "",
+                "swapMacaroonPath": "/opt/mynode/rtl/macaroons"
             },
             "Settings": {
                 "userPersona": "MERCHANT",

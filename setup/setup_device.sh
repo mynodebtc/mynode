@@ -907,32 +907,6 @@ echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE
 #echo "Installing JoinInBox..."
 # No longer a default app
 
-# Install RTL
-RTL_UPGRADE_URL=https://github.com/Ride-The-Lightning/RTL/archive/$RTL_VERSION.tar.gz
-RTL_UPGRADE_ASC_URL=https://github.com/Ride-The-Lightning/RTL/releases/download/$RTL_VERSION/$RTL_VERSION.tar.gz.asc
-CURRENT=""
-if [ -f $RTL_VERSION_FILE ]; then
-    CURRENT=$(cat $RTL_VERSION_FILE)
-fi
-if [ "$CURRENT" != "$RTL_VERSION" ]; then
-    cd /opt/mynode
-    rm -rf RTL
-
-    sudo -u bitcoin wget $RTL_UPGRADE_URL -O RTL.tar.gz
-    sudo -u bitcoin wget $RTL_UPGRADE_ASC_URL -O RTL.tar.gz.asc
-
-    check_gpg_signer RTL.tar.gz.asc RTL.tar.gz $RTL_SIGNER_FINGERPRINTS
-
-    sudo -u bitcoin tar -xvf RTL.tar.gz
-    sudo -u bitcoin rm RTL.tar.gz RTL.tar.gz.asc
-    sudo -u bitcoin mv RTL-* RTL
-    cd RTL
-    sudo -u bitcoin NG_CLI_ANALYTICS=false npm install --omit=dev --legacy-peer-deps
-
-    echo $RTL_VERSION > $RTL_VERSION_FILE
-fi
-
-
 # Install BTC RPC Explorer
 BTCRPCEXPLORER_UPGRADE_URL=https://github.com/janoside/btc-rpc-explorer/archive/$BTCRPCEXPLORER_VERSION.tar.gz
 CURRENT=""
@@ -951,34 +925,6 @@ if [ "$CURRENT" != "$BTCRPCEXPLORER_VERSION" ]; then
     sudo -u bitcoin npm install --omit=dev
 
     echo $BTCRPCEXPLORER_VERSION > $BTCRPCEXPLORER_VERSION_FILE
-fi
-
-
-# Install Thunderhub
-THUNDERHUB_UPGRADE_URL=https://github.com/apotdevin/thunderhub/archive/$THUNDERHUB_VERSION.tar.gz
-CURRENT=""
-if [ -f $THUNDERHUB_VERSION_FILE ]; then
-    CURRENT=$(cat $THUNDERHUB_VERSION_FILE)
-fi
-if [ "$CURRENT" != "$THUNDERHUB_VERSION" ]; then
-    cd /opt/mynode
-    rm -rf thunderhub
-    sudo -u bitcoin wget $THUNDERHUB_UPGRADE_URL -O thunderhub.tar.gz
-    check_app_download thunderhub.tar.gz thunderhub $THUNDERHUB_VERSION "$THUNDERHUB_SHA256"
-    sudo -u bitcoin tar -xvf thunderhub.tar.gz
-    sudo -u bitcoin rm thunderhub.tar.gz
-    sudo -u bitcoin mv thunderhub-* thunderhub
-    cd thunderhub
-
-    sudo -u bitcoin npm install # --omit=dev # (can't build without dev dependencies)
-    sudo -u bitcoin npm run build
-    sudo -u bitcoin npx --yes next telemetry disable || true
-
-    # Setup symlink to service files
-    rm -f /opt/mynode/thunderhub/.env.local
-    sudo ln -s /mnt/hdd/mynode/thunderhub/.env.local /opt/mynode/thunderhub/.env.local
-
-    echo $THUNDERHUB_VERSION > $THUNDERHUB_VERSION_FILE
 fi
 
 
@@ -1065,11 +1011,18 @@ if has_app_python; then
 fi
 
 
-# Mark dynamic applications as default application
-# ... (none yet)
-
-# Upgrade Dynamic Applications (must be done after file installation)
-# mynode-manage-apps upgrade # not yet working during setup process
+# Install the dynamic applications new devices come with (must be done after file installation)
+mynode-manage-apps init --no-drive
+for APP in rtl thunderhub; do
+    mynode-manage-apps install $APP
+    APP_VERSION=$(cat /home/bitcoin/.mynode/${APP}_version || true)
+    if [ "$APP_VERSION" = "" ] || [ "$APP_VERSION" = "error" ]; then
+        echo "ERROR: Failed to install $APP"
+        exit 1
+    fi
+done
+# The data folders belong on the data drive, which the device does not have yet
+rmdir /mnt/hdd/mynode/rtl /mnt/hdd/mynode/thunderhub /mnt/hdd/mynode || true
 
 
 # Enable fan control
@@ -1150,6 +1103,7 @@ rm -rf /etc/resolv.conf
 rm -rf /tmp/*
 rm -rf ~/setup_device.sh
 rm -rf /etc/motd # Remove simple motd for update-motd.d
+rm -rf /var/lib/tor/mynode* # Every device makes its own onion addresses
 
 # Remove default debian stuff
 deluser mynode || true
