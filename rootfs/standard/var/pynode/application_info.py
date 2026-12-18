@@ -190,7 +190,7 @@ def replace_app_info_variables(app_data, text):
         text = text.replace("{HTTPS_PORT}", str(app_data["https_port"]))
     if app_data["internal_port"] != None:
         text = text.replace("{INTERNAL_PORT}", str(app_data["internal_port"]))
-    app_tor_address = get_onion_url_for_service(app_data["short_name"]) if is_tor_remote_access_enabled() else ""
+    app_tor_address = get_onion_url_for_service(app_data["tor_service_name"]) if is_tor_remote_access_enabled() else ""
     text = text.replace("{APP_TOR_ADDRESS}", app_tor_address)
     text = text.replace("{LOCAL_IP_ADDRESS}", get_local_ip())
     return text
@@ -229,6 +229,23 @@ def get_app_block_reason(short_name):
         return "Not supported on this device"
     return reason
 
+# The app settings a version_overrides entry can replace
+VERSION_OVERRIDE_SETTINGS = ["latest_version", "download_source_url", "download_source_sha256",
+                             "download_binary_url", "install_env_vars"]
+
+def apply_version_override(app):
+    # Some devices need another version than latest_version. The first entry that matches this
+    # device is used.
+    for override in app["version_overrides"]:
+        if "maximum_debian_version" in override and get_debian_version() > override["maximum_debian_version"]:
+            continue
+        if "archs" in override and get_device_arch() not in override["archs"]:
+            continue
+        for setting in VERSION_OVERRIDE_SETTINGS:
+            if setting in override:
+                app[setting] = copy.deepcopy(override[setting])
+        return
+
 def initialize_application_defaults(app):
     if not "name" in app: app["name"] = "NO_NAME"
     if not "short_name" in app: app["short_name"] = "NO_SHORT_NAME"
@@ -246,12 +263,16 @@ def initialize_application_defaults(app):
     # Access the app gets its own credentials for (see mynode_app_credentials.sh)
     if not "bitcoin_rpc_methods" in app: app["bitcoin_rpc_methods"] = []
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
+    if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
     if not "supported_archs" in app: app["supported_archs"] = None 
     if not "minimum_debian_version" in app: app["minimum_debian_version"] = 10
     if not "installed_app_dependencies" in app: app["installed_app_dependencies"] = []    # Prevents installation unless these apps are installed
+    if not "version_overrides" in app: app["version_overrides"] = []    # Other versions for older devices
+    apply_version_override(app)
+    if not "previous_install_folder" in app: app["previous_install_folder"] = None
     if not "download_skip" in app: app["download_skip"] = False
     if not "download_type" in app: app["download_type"] = "source"      # source or binary
     if not "download_source_url" in app: app["download_source_url"] = "not_specified"
@@ -857,6 +878,27 @@ def update_application_folder_owner(app_data):
             log_message("  Changing owner of {} to {}...".format(folder, username))
             run_linux_cmd(["chown", "-R", "{}:{}".format(username, username), folder])
 
+def take_over_built_in_install(app_data):
+    # Apps that used to be built into MyNode are taken over as they are. Their install marker and
+    # version file have the same names, so the app is only reinstalled if its version changed.
+    short_name = app_data["short_name"]
+
+    # Only built-in apps have this file. It would be used instead of the version in the app JSON.
+    for folder in ["/home/bitcoin/.mynode", "/mnt/hdd/mynode/settings"]:
+        delete_file("{}/{}_version_latest".format(folder, short_name))
+
+    # The install folder is named after the app now
+    if app_data["previous_install_folder"] == None:
+        return
+    if not re.match(r"^[A-Za-z0-9_-]+$", str(app_data["previous_install_folder"])):
+        log_message("  App {} has an unusable previous_install_folder".format(short_name))
+        return
+    previous_folder = "/opt/mynode/{}".format(app_data["previous_install_folder"])
+    install_folder = app_data["install_folder"]
+    if os.path.isdir(previous_folder) and not os.path.islink(previous_folder) and not os.path.lexists(install_folder):
+        log_message("  Moving {} to {}...".format(previous_folder, install_folder))
+        run_linux_cmd(["mv", "-T", previous_folder, install_folder])
+
 def create_application_install_folder(app_data):
     log_message("  Running create_application_install_folder...")
     app_folder = app_data["install_folder"]
@@ -893,9 +935,16 @@ def create_application_folders(app_data):
 def create_application_tor_service(app_data):
     has_ports = False
     run_linux_cmd(["mkdir", "-p", "/etc/torrc.d"])
-    torrc_file = "/etc/torrc.d/"+app_data["short_name"]
+    torrc_name = app_data["short_name"]
+    # An app that used to be built into MyNode may have this file already. It is kept in use, since
+    # tor does not start with two files for one hidden service folder.
+    built_in_torrc_name = "mynode_{}".format(app_data["tor_service_name"])
+    if os.path.isfile("/etc/torrc.d/"+built_in_torrc_name):
+        delete_file("/etc/torrc.d/"+torrc_name)
+        torrc_name = built_in_torrc_name
+    torrc_file = "/etc/torrc.d/"+torrc_name
     contents = "# Hidden Service for {}\n".format(app_data["short_name"])
-    contents += "HiddenServiceDir /var/lib/tor/mynode_{}/\n".format(app_data["short_name"])
+    contents += "HiddenServiceDir /var/lib/tor/mynode_{}/\n".format(app_data["tor_service_name"])
     if "http_port" in app_data and app_data["http_port"] != None:
         contents += "HiddenServicePort 80 127.0.0.1:{}\n".format(app_data["http_port"])
         has_ports = True
@@ -910,7 +959,7 @@ def create_application_tor_service(app_data):
     if has_ports:
         with open(torrc_file, "w") as f:
             f.write(contents)
-        run_linux_cmd(["/usr/bin/mynode_gen_tor_config.sh", app_data["short_name"]])
+        run_linux_cmd(["/usr/bin/mynode_gen_tor_config.sh", torrc_name])
 
 # Check a downloaded source tarball against the app's pinned "<version> <sha256>" value
 # (download_source_sha256, see scripts/print_app_download_hashes.sh). Apps without a pin
@@ -1179,6 +1228,7 @@ def init_dynamic_app(app_info):
     log_message(" Loading " + app_name + "...")
     # Create user if necessary
     create_application_user(app_info)
+    take_over_built_in_install(app_info)
     update_application_folder_owner(app_info)
     # Install Service File (if exists)
     if (os.path.isfile(app_dir+"/"+app_name+".service")):

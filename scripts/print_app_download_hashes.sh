@@ -137,23 +137,35 @@ done
 for APP in $MARKETPLACE_APPS; do
     wanted "$APP" || continue
     JSON="$MARKETPLACE_DIR/$APP/$APP.json"
-    # The device uses at most 16 characters of the version (commit IDs are shortened)
-    IFS=$'\t' read -r VERSION URL CURRENT < <(python3 - "$JSON" <<'EOF'
+    # One line for latest_version and one for each version in version_overrides. The device uses at
+    # most 16 characters of the version (commit IDs are shortened).
+    python3 - "$JSON" > "$TMP_DIR/versions" <<'EOF'
 import json, sys
 app = json.load(open(sys.argv[1]))
-version = app["latest_version"][0:16]
-url = app["download_source_url"].replace("{VERSION}", version).replace("{SHORT_NAME}", app["short_name"])
-print("\t".join([version, url, app.get("download_source_sha256", "")]))
+seen = []
+for entry in [{}] + app.get("version_overrides", []):
+    a = dict(app, **entry)
+    version = a["latest_version"][0:16]
+    url = a["download_source_url"].replace("{VERSION}", version).replace("{SHORT_NAME}", a["short_name"])
+    line = "\t".join([version, url, a.get("download_source_sha256", "")])
+    if line not in seen:
+        seen.append(line)
+        print(line)
 EOF
-)
-    if [ -z "$VERSION" ] || [ -z "$URL" ] || [[ "$URL" == *'{'* ]]; then
+    if [ ! -s "$TMP_DIR/versions" ]; then
         echo "ERROR: could not determine version or URL for $APP" >&2
         exit 1
     fi
+    while IFS=$'\t' read -r VERSION URL CURRENT; do
+        if [ -z "$VERSION" ] || [ -z "$URL" ] || [[ "$URL" == *'{'* ]]; then
+            echo "ERROR: could not determine version or URL for $APP" >&2
+            exit 1
+        fi
 
-    curl -fsSL "$URL" -o "$TMP_DIR/download"
-    PINNED="$VERSION $(sha256_of "$TMP_DIR/download")"
-    report "$APP: \"download_source_sha256\": \"$PINNED\"," "$CURRENT" "$PINNED"
+        curl -fsSL "$URL" -o "$TMP_DIR/download" < /dev/null
+        PINNED="$VERSION $(sha256_of "$TMP_DIR/download")"
+        report "$APP: \"download_source_sha256\": \"$PINNED\"," "$CURRENT" "$PINNED"
+    done < "$TMP_DIR/versions"
 done
 
 while read -r VAR IMAGE TAG_SOURCE; do

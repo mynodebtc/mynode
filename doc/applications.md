@@ -241,6 +241,7 @@ An app made from the template runs as its own `linux_user`, outside the bitcoin 
 
 - `bitcoin_rpc_methods`: a Bitcoin RPC login limited to these methods, for example `["getblockchaininfo", "getblock"]`. The RPC user is the app's short name, and the RPC port is 8332. The list limits which methods the login can call, not their arguments: a wallet method works on every loaded wallet. A few apps built into MyNode have `["*"]`, a login that can call every method. MyNode does not accept that from any other app, and `app_sdk/create.py check` reports it.
 - `lnd_permissions`: an LND macaroon limited to these permissions. Use `uri:` permissions for the calls the app makes, for example `"uri:/lnrpc.Lightning/GetInfo"`, or `entity:action` permissions such as `"offchain:read"` for a tool that manages the whole node. `lncli listpermissions` on a device lists both kinds. LND's TLS certificate is `/mnt/hdd/mynode/lnd/tls.cert`.
+- `loop_macaroon`: `true` gives the app a copy of Loop's macaroon, for a tool that controls Loop. It can do everything Loop can.
 
 The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/app_credentials`, set in `/usr/share/mynode/mynode_config.sh`), and only `linux_user` can read them:
 
@@ -249,6 +250,7 @@ The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/ap
 | `bitcoin_rpc_password` | The app's RPC password, on one line. It stays the same while the app is installed. After an uninstall, the next start of Bitcoin replaces it. |
 | `bitcoin_rpc.env` | The same login as environment variables: `BTC_RPC_USER`, `BTC_RPC_PASSWORD`, `BTC_RPC_HOST`, `BTC_RPC_PORT` and `BTC_RPC_PROTOCOL`. A service can load it with `EnvironmentFile=-/var/lib/mynode/app_credentials/<short_name>/bitcoin_rpc.env`. Keep the dash: the file is not there before the credentials step of the first start, and systemd reads it again for each later step. |
 | `lnd.macaroon` | The app's macaroon, baked again every time the app starts. Baking a new one revokes the one before, and uninstalling the app revokes it. |
+| `loop.macaroon` | A copy of Loop's macaroon, made every time the app starts. It is not there if Loop has not run yet. |
 
 Bitcoin only reads logins when it starts, so each time it starts MyNode makes a login for every app that lists methods, installed or not. An app that is copied to a running device has no login until Bitcoin restarts: its service does not start, and its log says why. When an app's list changes, the login keeps the old list until Bitcoin restarts. An upgrade of MyNode restarts the device, so neither needs a step from the user. While developing, restart the device, not Bitcoin alone: a service that still logs in to Bitcoin with its cookie reads it only once, and Bitcoin makes a new cookie each time it starts.
 
@@ -285,6 +287,24 @@ MyNode keeps one file of systemd settings for the services of apps that do not u
 
 `ExecStartPre=+` lines run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
 
+## Versions for Older Devices
+
+An app installs `latest_version` on every device. If some devices need another version, list it in `version_overrides`. The first entry that matches the device is used:
+
+```json
+"latest_version": "v2.1.0",
+"download_source_sha256": "v2.1.0 <sha256>",
+"version_overrides": [
+    { "maximum_debian_version": 10, "latest_version": "v1.4.0", "download_source_sha256": "v1.4.0 <sha256>" },
+    { "archs": ["armv7l"], "latest_version": "v1.4.0", "download_source_sha256": "v1.4.0 <sha256>" }
+]
+```
+
+- An entry needs `maximum_debian_version`, `archs` (names as in `supported_archs`), or both. With both, the device must match both.
+- It can replace `latest_version`, `download_source_url`, `download_source_sha256`, `download_binary_url` and `install_env_vars`. Everything else stays the same.
+- Each version has its own hash. `scripts/print_app_download_hashes.sh` prints one per version.
+- A version the user picked on the Manage Apps page is used instead of either.
+
 ## Application Data
 
 All application data is managed via a JSON file stored in the main application folder. A variety of settings allow control of the application, its dependencies, and how it appears within MyNode. Below is a table of the available settings and a description. Defaults for settings that are left out are set in `rootfs/standard/var/pynode/application_info.py`.
@@ -304,8 +324,11 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>linux_user_in_bitcoin_group        | <sub>true | <sub>Whether linux_user is added to the bitcoin group. The template sets false, and the app lists what it uses in bitcoin_rpc_methods and lnd_permissions instead (see Bitcoin and Lightning Access). When an installed app changes this to false, its install and data folders are handed from the bitcoin user to linux_user the next time apps are loaded. |
 | <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, and only apps built into MyNode can have it. |
 | <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
+| <sub>loop_macaroon                      | <sub>false | <sub>Gives the app a copy of Loop's macaroon (see Bitcoin and Lightning Access). |
 | <sub>services                           | <sub>[short_name] | <sub>The app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
+| <sub>version_overrides                  | <sub>[] | <sub>Other versions for devices that can't run latest_version (see Versions for Older Devices). |
+| <sub>previous_install_folder            | <sub>null | <sub>For apps that used to be built into MyNode: the name their folder in /opt/mynode had, if it was not the short name. It is renamed when the app is loaded. |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |
 | <sub>installed_app_dependencies         | <sub>[] | <sub>A list of app short names that must be installed before this app can be installed. |
@@ -320,7 +343,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>http_port                          | <sub>8000 | <sub>Indicates the HTTP port to be used by the application. This should be set for all web apps. The port will be automatically opened. nginx serves this port; the app itself listens on localhost (see Ports). |
 | <sub>https_port                         | <sub>8001 | <sub>Indicates the HTTPS port to be used by the application. Typically, the HTTP port plus one. Served by nginx (see Ports). |
 | <sub>internal_port                      | <sub>http_port + 10000 | <sub>The port the app listens on at 127.0.0.1, behind nginx (see Ports). Defaults to the HTTP port plus 10000; set it when the app has no http_port, or to null if the app does not follow this. |
-| <sub>extra_ports                        | <sub>[] | <sub>A list of additional ports to open in the firewall. |
+| <sub>extra_ports                        | <sub>[] | <sub>A list of additional ports to open in the firewall and on the app's onion address. The onion address serves http_port and https_port as 80 and 443; list them here too if something uses them there by their own numbers. |
 | <sub>tor_service_name                  | <sub>myapp | <sub>The name of the app's Tor hidden service folder under /var/lib/tor, without the "mynode_" prefix. Only needed when it differs from the app's short name. |
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
 | <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |

@@ -5,12 +5,14 @@
 #                        app's short name. ["*"] is every method, for built-in apps only.
 #   lnd_permissions      An LND macaroon limited to these permissions, each one either
 #                        "uri:/lnrpc.Lightning/GetInfo" or "entity:action" (as lncli bakemacaroon)
+#   loop_macaroon        true for an app that controls Loop: a copy of Loop's macaroon
 #
 # They are kept in $APP_CREDENTIALS_DIR/<app>/, where the app's user can read them:
 #   bitcoin_rpc_password  Made when Bitcoin starts, since bitcoind only reads logins then
 #   bitcoin_rpc.env       The same login as BTC_RPC_USER, BTC_RPC_PASSWORD, BTC_RPC_HOST,
 #                         BTC_RPC_PORT and BTC_RPC_PROTOCOL, for EnvironmentFile= in a service
 #   lnd.macaroon          Baked every time the app starts, which revokes the one before
+#   loop.macaroon         Copied every time the app starts, if Loop has made one
 # LND's TLS certificate is /mnt/hdd/mynode/lnd/tls.cert, which every user can read.
 #
 # Usage, as root:
@@ -44,8 +46,9 @@ app_json() {
     fi
 }
 
-# Sets LINUX_USER, RPC_METHODS, RPC_ALL_METHODS and LND_PERMISSIONS for an app. Each value is
-# checked before it is used as a user name, written to Bitcoin's config or passed to lncli.
+# Sets LINUX_USER, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON for an app.
+# Each value is checked before it is used as a user name, written to Bitcoin's config or passed
+# to lncli.
 load_app() {
     local app="$1" json value
     RPC_ALL_METHODS=0
@@ -61,6 +64,7 @@ load_app() {
     LINUX_USER=$(jq -r '.linux_user // "bitcoin"' <<< "$json")
     mapfile -t RPC_METHODS < <(jq -r '(.bitcoin_rpc_methods // [])[]' <<< "$json")
     mapfile -t LND_PERMISSIONS < <(jq -r '(.lnd_permissions // [])[]' <<< "$json")
+    LOOP_MACAROON=$(jq -r '.loop_macaroon // false' <<< "$json")
 
     if [[ ! "$LINUX_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
         echo "Invalid linux_user for $app: $LINUX_USER" >&2
@@ -340,6 +344,23 @@ bake_lnd_macaroon() {
     mv -f "$tmp" "$file"
 }
 
+copy_loop_macaroon() {
+    local file network=mainnet
+    file="$(app_dir "$1")/loop.macaroon"
+    if [ -f $IS_TESTNET_ENABLED_FILE ]; then
+        network=testnet
+    fi
+    rm -f "$file" "$file.tmp"
+    # Read as Loop's user, since the folder is not root's
+    if runuser -u bitcoin -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
+        set_file_owner "$file.tmp"
+        mv -f "$file.tmp" "$file"
+    else
+        rm -f "$file.tmp"
+        echo "Loop has no macaroon yet, so $1 starts without it" >&2
+    fi
+}
+
 prepare() {
     local app="$1" dir
     load_app "$app" || return 1
@@ -373,6 +394,12 @@ prepare() {
     else
         rm -f "$dir/lnd.macaroon"
     fi
+
+    if [ "$LOOP_MACAROON" = "true" ]; then
+        copy_loop_macaroon "$app"
+    else
+        rm -f "$dir/loop.macaroon"
+    fi
 }
 
 remove() {
@@ -387,7 +414,7 @@ remove() {
     if [ ${#RPC_METHODS[@]} -gt 0 ] && [ -f "$dir/bitcoin_rpc_password" ] && [ ! -L "$dir/bitcoin_rpc_password" ]; then
         # Bitcoin keeps the login until it restarts, so the password goes back to root: the app
         # works straight away if it is installed again, and Bitcoin's next start replaces it
-        rm -f "$dir/lnd.macaroon" "$dir/bitcoin_rpc.env"
+        rm -f "$dir/lnd.macaroon" "$dir/loop.macaroon" "$dir/bitcoin_rpc.env"
         chown root:root "$dir/bitcoin_rpc_password"
         chmod 600 "$dir/bitcoin_rpc_password"
     else

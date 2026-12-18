@@ -162,11 +162,15 @@ def check_app(short_name, pins_are_errors=False):
             except (UnicodeDecodeError, IOError):
                 pass
 
-    # Downloads must be pinned to a hash
-    if app_downloads_source(app_data):
-        pinned = app_data.get("download_source_sha256", "")
-        if not pinned or pinned.split()[0] != app_data.get("latest_version"):
-            pin_problems.append("download_source_sha256 is missing or does not match latest_version")
+    errors += check_version_overrides(app_data)
+
+    # Downloads must be pinned to a hash, for each version
+    for version_data in get_version_variants(app_data):
+        if app_downloads_source(version_data):
+            pinned = version_data.get("download_source_sha256", "")
+            if not pinned or pinned.split()[0] != version_data.get("latest_version"):
+                label = "" if version_data is app_data else " ({})".format(version_data.get("latest_version"))
+                pin_problems.append("download_source_sha256 is missing or does not match latest_version" + label)
 
     # Docker images must be pinned to a digest for the tag latest_version pulls
     try:
@@ -210,6 +214,44 @@ def check_app(short_name, pins_are_errors=False):
 
     return errors, warnings
 
+# Match apply_version_override() in application_info.py
+VERSION_OVERRIDE_SETTINGS = ["latest_version", "download_source_url", "download_source_sha256",
+                             "download_binary_url", "install_env_vars"]
+VERSION_OVERRIDE_CONDITIONS = ["maximum_debian_version", "archs"]
+
+def get_version_variants(app_data):
+    # The app's settings for the default version, then for each version in version_overrides
+    variants = [app_data]
+    overrides = app_data.get("version_overrides", [])
+    if isinstance(overrides, list):
+        for override in overrides:
+            if isinstance(override, dict):
+                variant = dict(app_data)
+                variant.update({k: v for k, v in override.items() if k in VERSION_OVERRIDE_SETTINGS})
+                variants.append(variant)
+    return variants
+
+def check_version_overrides(app_data):
+    errors = []
+    overrides = app_data.get("version_overrides", [])
+    if not isinstance(overrides, list) or not all(isinstance(o, dict) for o in overrides):
+        return ["version_overrides must be a list of entries"]
+    for i, override in enumerate(overrides):
+        label = "version_overrides entry {}".format(i + 1)
+        if not any(c in override for c in VERSION_OVERRIDE_CONDITIONS):
+            errors.append("{} matches every device: add {}".format(label, " or ".join(VERSION_OVERRIDE_CONDITIONS)))
+        if not isinstance(override.get("maximum_debian_version", 0), int):
+            errors.append("{}: maximum_debian_version must be a number".format(label))
+        archs = override.get("archs", [])
+        if not isinstance(archs, list) or not all(isinstance(a, str) for a in archs):
+            errors.append("{}: archs must be a list of architectures".format(label))
+        if not override.get("latest_version"):
+            errors.append("{} has no latest_version".format(label))
+        for key in override:
+            if key not in VERSION_OVERRIDE_SETTINGS + VERSION_OVERRIDE_CONDITIONS:
+                errors.append("{}: {} can't be overridden".format(label, key))
+    return errors
+
 def check_app_access(short_name, app_dir, app_data):
     # The app's own Bitcoin RPC login and LND macaroon (see Bitcoin and Lightning Access in
     # doc/applications.md)
@@ -247,8 +289,8 @@ def check_app_access(short_name, app_dir, app_data):
     credentials_index, line = find("mynode_app_credentials.sh")
     if line != None and line != credentials_line:
         errors.append("The credentials step must be: {}".format(credentials_line))
-    if (methods or permissions) and line == None:
-        errors.append("The service must run {} to get the credentials bitcoin_rpc_methods and lnd_permissions ask for".format(credentials_line))
+    if (methods or permissions or app_data.get("loop_macaroon")) and line == None:
+        errors.append("The service must run {} to get the credentials bitcoin_rpc_methods, lnd_permissions and loop_macaroon ask for".format(credentials_line))
 
     # The wait scripts use the node's own credentials
     for script in ["wait_on_bitcoin.sh", "wait_on_lnd.sh"]:

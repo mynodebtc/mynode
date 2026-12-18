@@ -110,7 +110,8 @@ def get_firewall_services(apps):
             if not str(p).isdigit():
                 log_message("ERROR: Invalid port {} for application {}".format(p, app["short_name"]))
                 continue
-            ports.append("{}/tcp".format(p))
+            if "{}/tcp".format(p) not in ports:
+                ports.append("{}/tcp".format(p))
         if app["short_name"] in by_id:
             service = by_id[app["short_name"]]
             service["ports"] += [p for p in ports if p not in service["ports"]]

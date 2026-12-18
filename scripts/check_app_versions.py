@@ -402,8 +402,16 @@ def marketplace_rows():
         if not src:
             untracked.append("{} ({})".format(label, os.path.relpath(path, REPO_ROOT)))
             continue
+        notes = []
+        for override in app.get("version_overrides", []):
+            conditions = []
+            if "maximum_debian_version" in override:
+                conditions.append("Debian <= {}".format(override["maximum_debian_version"]))
+            if "archs" in override:
+                conditions.append("/".join(override["archs"]))
+            notes.append("{}: {}".format(" and ".join(conditions), override.get("latest_version", "?")))
         rows.append({"name": label, "version": version, "source": src,
-                     "commit": version if COMMIT_RE.match(version) else None, "notes": [], "dep": False})
+                     "commit": version if COMMIT_RE.match(version) else None, "notes": notes, "dep": False})
     return rows, skipped, untracked
 
 

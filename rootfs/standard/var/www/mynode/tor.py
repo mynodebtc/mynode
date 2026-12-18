@@ -43,7 +43,7 @@ def add_dynamic_app_v3_services(v3_services):
     for short_name in app_names:
         app = get_application(short_name)
         if app["is_installed"]:
-            onion_url = get_onion_url_for_service(short_name)
+            onion_url = get_onion_url_for_service(app["tor_service_name"])
             if "http_port" in app and app["http_port"] != None:
                 v3_services.append(create_v3_service(app["name"] + " (HTTP)", onion_url, "80", show_link, guide, force_https=False))
             if "https_port" in app and app["https_port"] != None:
