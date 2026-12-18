@@ -85,6 +85,7 @@
     {
         "name": "Electrum Server",
         "short_name": "electrs",
+        "linux_user": "electrs",
         "bitcoin_rpc_methods": [
             "estimatesmartfee",
             "getblock",

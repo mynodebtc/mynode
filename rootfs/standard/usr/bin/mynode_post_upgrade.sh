@@ -819,7 +819,6 @@ if [ ! -f $ELECTRS_INDEX_FORMAT_FILE ] && [ -f $ELECTRS_VERSION_FILE ]; then
     if [ -d /mnt/hdd/mynode/electrs/bitcoin ] || [ -d /mnt/hdd/mynode/electrs/testnet ]; then
         PREVIOUS_ELECTRS_VERSION=$(cat $ELECTRS_VERSION_FILE)
         echo "${PREVIOUS_ELECTRS_VERSION#v}" | cut -d. -f1,2 > $ELECTRS_INDEX_FORMAT_FILE
-        chown bitcoin:bitcoin $ELECTRS_INDEX_FORMAT_FILE || true
     fi
 fi
 echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE

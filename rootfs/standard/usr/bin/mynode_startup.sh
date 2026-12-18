@@ -722,10 +722,7 @@ chown -R redis:redis /etc/redis/
 #if [ "$USER" != "mongodb" ]; then
 #    chown -R mongodb:mongodb /mnt/hdd/mynode/mongodb
 #fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/electrs)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/electrs
-fi
+# The owners in /mnt/hdd/mynode/electrs are set by pre_electrs.sh
 chown bitcoin:bitcoin /mnt/hdd/
 chown bitcoin:bitcoin /mnt/hdd/mynode/
 mkdir -p $LND_BACKUP_FOLDER

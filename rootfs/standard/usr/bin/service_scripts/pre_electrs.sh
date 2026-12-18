@@ -7,7 +7,14 @@ set -x
 set -e
 
 # Setup electrs
+# The folder and the settings files in it are root's. electrs runs as its own user, reads its
+# config and owns only its index, which is in a folder named after the network.
+ELECTRS_USER=electrs
+find /mnt/hdd/mynode/electrs -maxdepth 1 ! -name bitcoin ! -name testnet -exec chown -h root:root {} +
+chmod 755 /mnt/hdd/mynode/electrs
 cp -f /usr/share/mynode/electrs.toml /mnt/hdd/mynode/electrs/electrs.toml
+chown root:$ELECTRS_USER /mnt/hdd/mynode/electrs/electrs.toml
+chmod 640 /mnt/hdd/mynode/electrs/electrs.toml
 
 # Update for testnet
 if [ -f /mnt/hdd/mynode/settings/.testnet_enabled ]; then
@@ -161,29 +168,33 @@ if [[ "$ELECTRS_INSTALLED_VERSION" == 0.12.* ]]; then
     fi
 fi
 
-# electrs logs in to Bitcoin with its own RPC login (see mynode_app_credentials.sh) once Bitcoin
-# has it, which is from the first Bitcoin start after the login was added. Until then it reads
-# Bitcoin's cookie, as before. The login is tried first, so electrs never starts with one Bitcoin
-# would refuse. The password stays out of command lines and the trace.
+# electrs logs in to Bitcoin with its own RPC login (see mynode_app_credentials.sh), which the
+# service checks before this script runs. The password stays out of command lines and the trace.
 ELECTRS_RPC_PASSWORD_FILE=$APP_CREDENTIALS_DIR/electrs/bitcoin_rpc_password
 set +x
-ELECTRS_RPC_LOGIN_STATUS=""
-if [ -s $ELECTRS_RPC_PASSWORD_FILE ]; then
-    ELECTRS_RPC_LOGIN_STATUS=$(head -n 1 $ELECTRS_RPC_PASSWORD_FILE | sed 's/.*/user = "electrs:&"/' | \
-        curl -K - -s -o /dev/null -w '%{http_code}' --max-time 30 \
-             --data-binary '{"jsonrpc":"1.0","id":"mynode","method":"getblockchaininfo","params":[]}' \
-             http://127.0.0.1:8332/) || true
+ELECTRS_RPC_PASSWORD=$(head -n 1 $ELECTRS_RPC_PASSWORD_FILE 2>/dev/null) || true
+if [[ ! "$ELECTRS_RPC_PASSWORD" =~ ^[A-Za-z0-9]+$ ]]; then
+    echo "electrs has no Bitcoin RPC login it can use, so it does not start"
+    exit 1
 fi
-if [ "$ELECTRS_RPC_LOGIN_STATUS" = "200" ]; then
-    printf 'auth = "electrs:%s"\n' "$(head -n 1 $ELECTRS_RPC_PASSWORD_FILE)" >> /mnt/hdd/mynode/electrs/electrs.toml
-    echo "electrs uses its own Bitcoin RPC login"
-else
-    echo "electrs has no Bitcoin RPC login of its own yet (status: ${ELECTRS_RPC_LOGIN_STATUS:-none}), so it uses Bitcoin's cookie"
-fi
+printf 'auth = "electrs:%s"\n' "$ELECTRS_RPC_PASSWORD" >> /mnt/hdd/mynode/electrs/electrs.toml
+unset ELECTRS_RPC_PASSWORD
 set -x
-chmod 600 /mnt/hdd/mynode/electrs/electrs.toml
+chown root:$ELECTRS_USER /mnt/hdd/mynode/electrs/electrs.toml
+chmod 640 /mnt/hdd/mynode/electrs/electrs.toml
 
-chown -R bitcoin:bitcoin /mnt/hdd/mynode/electrs
+# The index belongs to electrs, also one that was built before electrs had its own user
+ELECTRS_NETWORK=bitcoin
+if [ -f /mnt/hdd/mynode/settings/.testnet_enabled ]; then
+    ELECTRS_NETWORK=testnet
+fi
+mkdir -p /mnt/hdd/mynode/electrs/$ELECTRS_NETWORK
+for INDEX_DIR in /mnt/hdd/mynode/electrs/bitcoin /mnt/hdd/mynode/electrs/testnet; do
+    if [ -d $INDEX_DIR ]; then
+        # The trailing slash is for an index folder that is a link to another place
+        chown -R $ELECTRS_USER:$ELECTRS_USER $INDEX_DIR/
+    fi
+done
 
 sync
 sleep 3s

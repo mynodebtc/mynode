@@ -10,14 +10,13 @@ After=bitcoin.service
 Type=simple
 KillMode=process
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_bitcoin.sh
-# Its own Bitcoin RPC login. A failure here does not stop electrs: pre_electrs.sh then leaves it
-# on Bitcoin's cookie.
-ExecStartPre=-+/usr/bin/mynode_app_credentials.sh prepare electrs
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+# Its own Bitcoin RPC login. electrs does not start without it.
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare electrs
 ExecStartPre=+/usr/bin/service_scripts/pre_electrs.sh
 ExecStart=/usr/bin/electrs --conf=/mnt/hdd/mynode/electrs/electrs.toml
-User=bitcoin
-Group=bitcoin
+User=electrs
+Group=electrs
 # electrs v0.12+ builds its index with RocksDB compaction off and turns it on at the tip, when
 # compaction opens the ~1000 level-0 files at once. The default limit of 1024 made it exit with
 # "Too many open files" until the backlog cleared.
