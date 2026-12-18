@@ -18,6 +18,10 @@ import shutil
 import subprocess
 from argparse import ArgumentParser
 
+# The device's own code makes and checks the nginx config of apps that set "nginx"
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
+from application_nginx import get_app_nginx_config, get_app_nginx_errors
+
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(REPO_DIR, "app_sdk/sampleapp")
 APPS_DIR = os.path.join(REPO_DIR, "rootfs/standard/usr/share/mynode_apps")
@@ -149,6 +153,14 @@ def check_app(short_name, pins_are_errors=False):
     for f in required_files:
         if not os.path.isfile(os.path.join(app_dir, f)):
             errors.append("Missing required file: {}".format(f))
+
+    # Page code is loaded only for an app that sets custom_app_page
+    page_code = "www/python/{}.py".format(short_name)
+    has_page_code = os.path.isfile(os.path.join(app_dir, page_code))
+    if app_data.get("custom_app_page", False) == True and not has_page_code:
+        errors.append("custom_app_page is set but {} is missing".format(page_code))
+    elif has_page_code and app_data.get("custom_app_page", False) != True:
+        errors.append("{} is not used unless custom_app_page is true; remove it to use the standard app page".format(page_code))
 
     # Leftover template placeholders
     for root, dirs, files in os.walk(app_dir):
@@ -398,6 +410,16 @@ def check_app_ports(short_name, app_dir, app_data):
             nginx_conf = f.read()
     except IOError:
         nginx_conf = ""
+    # An app that sets nginx gets its config made by MyNode, from the same code the device runs
+    if app_data.get("nginx") != None:
+        if nginx_conf != "":
+            errors.append("{} and the nginx setting are both present; keep one".format(nginx_file))
+        nginx_app_data = dict(app_data)
+        nginx_app_data["internal_port"] = internal_port
+        for e in get_app_nginx_errors(nginx_app_data):
+            errors.append(e)
+        nginx_file = "the nginx setting"
+        nginx_conf = get_app_nginx_config(nginx_app_data) or ""
     nginx_ports = [int(p) for p in re.findall(r'^\s*listen\s+(?:\S+:)?(\d+)', nginx_conf, re.M)]
     for port in nginx_ports:
         if port not in public_ports:
@@ -517,8 +539,6 @@ def create():
     update_app_info(app_json_file, "name", full_app_name)
     update_app_info(app_json_file, "app_tile_name", full_app_name)
     update_app_info(app_json_file, "linux_user", short_name)    # Matches User= in the service file
-    replace_string_in_file(app_dir+"/www/python/sampleapp.py",      "sampleapp", short_name)
-    replace_string_in_file(app_dir+"/nginx/https_sampleapp.conf",   "sampleapp", short_name)
     replace_string_in_file(service_file,                            "sampleapp", short_name)
     replace_string_in_file(app_dir+"/sampleapp.json",               "sampleapp", short_name)
     replace_string_in_file(app_dir+"/scripts/install_sampleapp.sh", "sampleapp", short_name)
@@ -545,16 +565,15 @@ def create():
         update_app_info(app_json_file, "http_port", http_port)
         update_app_info(app_json_file, "https_port", https_port)
         # Replace 18000 first: it contains 8000
-        for path in [app_dir+"/nginx/https_sampleapp.conf", service_file]:
-            if os.path.isfile(path):
-                replace_string_in_file(path, "18000", "LOCAL_PORT_PLACEHOLDER")
-                replace_string_in_file(path, "8000", http_port)
-                replace_string_in_file(path, "8001", https_port)
-                replace_string_in_file(path, "LOCAL_PORT_PLACEHOLDER", local_port)
+        if os.path.isfile(service_file):
+            replace_string_in_file(service_file, "18000", "LOCAL_PORT_PLACEHOLDER")
+            replace_string_in_file(service_file, "8000", http_port)
+            replace_string_in_file(service_file, "8001", https_port)
+            replace_string_in_file(service_file, "LOCAL_PORT_PLACEHOLDER", local_port)
         print("The app must listen on 127.0.0.1:{} (a Docker app publishes it there).".format(local_port))
     else:
         # Remove web template items
-        os.remove(app_dir+"/nginx/https_sampleapp.conf")
+        remove_app_info(app_json_file, "nginx")
         update_app_info(app_json_file, "http_port", None)
         update_app_info(app_json_file, "https_port", None)
         update_app_info(app_json_file, "app_page_show_open_button", False)
@@ -603,9 +622,6 @@ def create():
 
     # Finally, rename files for app (makes them easier to search for when many apps are loaded)
     rename_files = [
-        "www/python/sampleapp.py",
-        "www/templates/sampleapp.html",
-        "nginx/https_sampleapp.conf",
         "scripts/pre_sampleapp.sh",
         "scripts/post_sampleapp.sh",
         "scripts/uninstall_sampleapp.sh",
@@ -694,7 +710,7 @@ chown -R root:root $DST
 rm -rf {tmp}
 mynode-manage-apps init
 mynode-manage-apps {install} $APP
-if [ -f $DST/nginx/https_$APP.conf ]; then nginx -t && systemctl reload nginx; fi
+if [ -f /etc/nginx/sites-enabled/https_$APP.conf ]; then nginx -t && systemctl reload nginx; fi
 systemctl restart www
 if systemctl is-active --quiet $APP; then systemctl restart $APP; fi
 echo "Pushed $APP"

@@ -59,6 +59,7 @@
     "show_on_status_page": true,
     "app_tile_button_text": "Info",
     "app_tile_button_href": "/app/sphinxrelay/info",
+    "custom_app_page": true,
     "app_tile_running_status_text": "Running",
     "app_page_show_open_button": false,
     "can_uninstall": true,

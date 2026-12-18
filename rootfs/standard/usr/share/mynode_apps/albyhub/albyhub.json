@@ -67,6 +67,7 @@
     "supports_testnet": false,
     "http_port": 3040,
     "https_port": 3041,
+    "nginx": {"websocket": true},
     "requires_bitcoin": true,
     "requires_docker_image_installation": true,
     "requires_electrs": false,

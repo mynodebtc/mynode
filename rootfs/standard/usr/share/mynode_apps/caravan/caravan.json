@@ -27,6 +27,7 @@
     "supports_testnet": true,
     "http_port": 3020,
     "https_port": 3021,
+    "nginx": {"root": "build"},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

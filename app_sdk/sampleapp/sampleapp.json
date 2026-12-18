@@ -33,6 +33,7 @@
     "supports_testnet": false,
     "http_port": 8000,
     "https_port": 8001,
+    "nginx": {},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

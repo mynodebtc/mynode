@@ -30,6 +30,7 @@
     "supports_testnet": false,
     "http_port": 5030,
     "https_port": 5031,
+    "nginx": {},
     "requires_bitcoin": true,
     "requires_docker_image_installation": true,
     "requires_electrs": true,

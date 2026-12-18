@@ -9,6 +9,7 @@ from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
 from application_access import get_application_access, is_app_user_in_docker_group
+from application_nginx import get_app_nginx_config, get_app_nginx_errors
 import copy
 import glob
 import re
@@ -286,6 +287,7 @@ def initialize_application_defaults(app):
     if not "http_port" in app: app["http_port"] = None
     if not "https_port" in app: app["https_port"] = None
     if not "extra_ports" in app: app["extra_ports"] = []
+    if not "nginx" in app: app["nginx"] = None      # Settings MyNode makes the app's nginx config from, instead of a file in the app folder
     # The port the app listens on at 127.0.0.1, behind nginx on http_port and https_port.
     # Set it to null in the app JSON for an app that does not follow this.
     if not "internal_port" in app: app["internal_port"] = get_default_internal_port(app["http_port"])
@@ -340,6 +342,7 @@ def initialize_application_defaults(app):
     if not "app_page_show_open_button" in app: app["app_page_show_open_button"] = True
     if not "app_page_additional_buttons" in app: app["app_page_additional_buttons"] = []
     if not "app_page_content" in app: app["app_page_content"] = []
+    if not "custom_app_page" in app: app["custom_app_page"] = False     # The app has its own page code in www/python instead of the standard app page
     if not "data_manageable" in app: app["data_manageable"] = False
     if not "login_username" in app: app["login_username"] = ""     # Shown with the generated app password, if the app has a username
 
@@ -1154,10 +1157,20 @@ def get_dynamic_app_names():
             app_names.append(app_folder_name)
     return app_names
 
+# Read from the app's JSON file, since this is asked before the app list is loaded
+def app_has_custom_page(app_name):
+    try:
+        with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
+            return json.load(f).get("custom_app_page", False) == True
+    except Exception:
+        return False
+
 def register_dynamic_app_flask_blueprints(flask_app):
     try:
         app_names = get_dynamic_app_names()
         for app_name in app_names:
+            if not app_has_custom_page(app_name):
+                continue
             if os.path.isfile("/var/www/mynode/app/{}/{}.py".format(app_name, app_name)):
                 log_message("Registering Flask Blueprint for {}".format(app_name))
                 try:
@@ -1244,8 +1257,45 @@ def get_app_definitions():
             log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
     return apps
 
+def install_app_nginx_config(app_info):
+    app_name = app_info["short_name"]
+    config = get_app_nginx_config(app_info)
+    if config == None:
+        log_message("  ERROR: nginx setting of {} cannot be used: {}".format(app_name, "; ".join(get_app_nginx_errors(app_info))))
+        return False
+    # Written outside sites-enabled first, so nginx never loads a partial file
+    tmp_file = "/etc/nginx/https_{}.conf.new".format(app_name)
+    try:
+        with open(tmp_file, "w") as f:
+            f.write(config)
+        os.chmod(tmp_file, 0o644)
+        os.replace(tmp_file, "/etc/nginx/sites-enabled/https_{}.conf".format(app_name))
+    except Exception as e:
+        log_message("  ERROR: nginx config of {} was not saved: {}".format(app_name, str(e)))
+        return False
+    return True
+
+# Copies the app's files with this extension, and removes the ones a previous version of the
+# app had and this one does not
+def install_app_web_files(src_dir, dst_dir, extension):
+    filenames = []
+    if os.path.isdir(src_dir):
+        filenames = [f for f in os.listdir(src_dir) if f.endswith(extension) and not f.startswith(".")]
+    if len(filenames) == 0:
+        run_linux_cmd(["rm", "-rf", dst_dir])
+        return
+    run_linux_cmd(["mkdir", "-p", dst_dir])
+    for filename in os.listdir(dst_dir):
+        if filename.endswith(extension) and filename not in filenames:
+            run_linux_cmd(["rm", "-f", dst_dir+"/"+filename])
+    for filename in filenames:
+        run_linux_cmd(["cp", "-f", src_dir+"/"+filename, dst_dir+"/"+filename])
+
 def init_dynamic_app(app_info):
     app_name = app_info["short_name"]
+    if not is_safe_name(app_name):
+        log_message(" Skipping app with unusable short_name")
+        return
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
     log_message(" Loading " + app_name + "...")
     # Create user if necessary
@@ -1278,24 +1328,20 @@ def init_dynamic_app(app_info):
         os.system("cp -f {} {}".format(app_dir+"/scripts/install_"+app_name+".sh",  "/usr/bin/service_scripts/install_"+app_name+".sh"))
     if (os.path.isfile(app_dir+"/scripts/uninstall_"+app_name+".sh")):
         os.system("cp -f {} {}".format(app_dir+"/scripts/uninstall_"+app_name+".sh", "/usr/bin/service_scripts/uninstall_"+app_name+".sh"))
-    # Install NGINX config
-    if (os.path.isfile(app_dir+"/nginx/https_"+app_name+".conf")):
+    # Install NGINX config: made from the app's nginx setting, or the file in the app folder
+    if app_info["nginx"] != None:
+        install_app_nginx_config(app_info)
+    elif (os.path.isfile(app_dir+"/nginx/https_"+app_name+".conf")):
         os.system("cp -f {} {}".format(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf"))
 
-    # Install python web files (one with <short_name>.py is required)
-    os.system("mkdir -p /var/www/mynode/app/{}/".format(app_name))
-    for filename in os.listdir(app_dir+"/www/python"):
-        if filename.endswith(".py"):
-            src = app_dir+"/www/python/"+filename
-            dst = "/var/www/mynode/app/"+app_name+"/"+filename
-            os.system("cp -f {} {}".format(src, dst))
-    os.system("mkdir -p /var/www/mynode/templates/app/{}/".format(app_name))
-    # Install template web files
-    for filename in os.listdir(app_dir+"/www/templates"):
-        if filename.endswith(".html"):
-            src = app_dir+"/www/templates/"+filename
-            dst = "/var/www/mynode/templates/app/"+app_name+"/"+filename
-            os.system("cp -f {} {}".format(src, dst))
+    # Install python web files and templates of an app with its own page code. Every other
+    # app gets the standard app page, and page code left by an earlier version is removed
+    # (an upgrade does not delete the old files from the app folder).
+    if app_info["custom_app_page"]:
+        install_app_web_files(app_dir+"/www/python", "/var/www/mynode/app/"+app_name, ".py")
+        install_app_web_files(app_dir+"/www/templates", "/var/www/mynode/templates/app/"+app_name, ".html")
+    else:
+        run_linux_cmd(["rm", "-rf", "/var/www/mynode/app/"+app_name, "/var/www/mynode/templates/app/"+app_name])
 
     # For "node" type apps
     #log_message("  TODO: Need node special files???")

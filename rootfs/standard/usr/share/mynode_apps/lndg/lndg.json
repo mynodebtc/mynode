@@ -33,6 +33,7 @@
     "install_env_vars": {"var1":"val2", "var2": "val2"},
     "http_port": "8889",
     "https_port": "8890",
+    "nginx": {},
     "requires_lightning": true,
     "hide_status_icon": false,
     "app_tile_running_status_text": "Running",

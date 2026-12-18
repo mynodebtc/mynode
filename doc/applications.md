@@ -91,13 +91,18 @@ This script is optional. If present, it will run prior to launching the applicat
 This script is optional. If present, it will run after launching the application.
 
 ### www/python/sampleapp.py
-This is the python file for handling web interface requests. The web interface is handled by flask and the file comes with a single handler for "/app/sampleapp/info". Additional URLs can be registered for more complex applications if they need to offer additional functionality.
+This file is optional, and the template does not include it. Every app gets the standard app page at "/app/sampleapp/info", built from the JSON file (`app_page_content`, `app_page_additional_buttons` and so on), with no code of its own. Add this file only when the app needs more than that page, such as its own routes, and set `"custom_app_page": true` in the JSON: without that setting the file is not loaded. It is a Flask blueprint named `mynode_sampleapp`, registered under "/app/sampleapp", and its "/info" route replaces the standard page. Canary and Sphinx Relay are examples.
 
 ### www/templates/
-This is the folder for HTML / Jinja templates to be used by your application. A sample template (sampleapp.html) is provided, but may not be required. Applications can use the standard app template which can be customized via the JSON file, but more advanced apps may require their own templates.
+This folder is optional, and holds the HTML / Jinja templates used by `www/python/sampleapp.py`. They are available to it as `/app/sampleapp/<file>.html`.
 
 ### nginx/https_sampleapp.conf
-This file is optional and will be present if your app has a web interface. It holds the nginx server blocks for the app's HTTP and HTTPS ports; see Ports below. It may need to be updated depending on your application requirements.
+This file is optional, and the template does not include it. A web app made from the template sets `"nginx": {}` in its JSON instead, and MyNode makes the nginx config for it: `http_port` and `https_port` both require the MyNode login and go to the app on `127.0.0.1:<internal_port>`. Two settings change it:
+
+- `"nginx": {"websocket": true}` passes WebSocket upgrades to the app.
+- `"nginx": {"root": "build"}` serves static files from that folder of the app's install folder instead of proxying.
+
+For anything else, such as an app without the MyNode login, more than one location, or extra proxy settings, remove the `nginx` setting and write this file by hand. It holds the nginx server blocks for the app's HTTP and HTTPS ports; see Ports and MyNode Login below. An app has one or the other, never both.
 
 ## Ports
 
@@ -140,7 +145,7 @@ Apps that manage the node, such as wallets, Lightning tools, terminals and dashb
 
 ### Requiring the login
 
-In both server blocks, HTTP and HTTPS, include `mynode_session_auth.conf` and add `auth_request /mynode_auth_check;` to every location that proxies to or serves the app:
+An app that sets `nginx` in its JSON already has this: the config MyNode makes for it is the one below. In a hand-written `nginx/https_sampleapp.conf`, include `mynode_session_auth.conf` in both server blocks, HTTP and HTTPS, and add `auth_request /mynode_auth_check;` to every location that proxies to or serves the app:
 
 ```nginx
 # HTTP
@@ -345,6 +350,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>http_port                          | <sub>8000 | <sub>Indicates the HTTP port to be used by the application. This should be set for all web apps. The port will be automatically opened. nginx serves this port; the app itself listens on localhost (see Ports). |
 | <sub>https_port                         | <sub>8001 | <sub>Indicates the HTTPS port to be used by the application. Typically, the HTTP port plus one. Served by nginx (see Ports). |
 | <sub>internal_port                      | <sub>http_port + 10000 | <sub>The port the app listens on at 127.0.0.1, behind nginx (see Ports). Defaults to the HTTP port plus 10000; set it when the app has no http_port, or to null if the app does not follow this. |
+| <sub>nginx                              | <sub>{} | <sub>Has MyNode make the app's nginx config: http_port and https_port require the MyNode login and go to the app on internal_port. Settings: "websocket" (true passes WebSocket upgrades) and "root" (a folder of the install folder to serve as static files instead). Leave it out to write nginx/https_sampleapp.conf by hand, or for an app with no web interface. |
 | <sub>extra_ports                        | <sub>[] | <sub>A list of additional ports to open in the firewall and on the app's onion address. The onion address serves http_port and https_port as 80 and 443; list them here too if something uses them there by their own numbers. |
 | <sub>tor_service_name                  | <sub>myapp | <sub>The name of the app's Tor hidden service folder under /var/lib/tor, without the "mynode_" prefix. Only needed when it differs from the app's short name. |
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
@@ -366,6 +372,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>app_tile_button_always_shown | <sub>false | <sub>Shows the app tile button on the home page even while the app is disabled, instead of an Enable button. For apps whose own page has an on/off control. |
 | <sub>app_page_show_open_button          | <sub>true | <sub>This toggles whether or not the Open button is displayed on the application page. It should be true for web-based applications. |
 | <sub>app_page_content                   | <sub>Sample Data | <sub>This defines the application page content if using the generic application page (ex. /app/[app]/info). It is a list of dictionaries with two items - heading and content. Content can be a list of string to be displayed as paragraphs. |
+| <sub>custom_app_page                    | <sub>false | <sub>The app has its own page code in www/python/sampleapp.py (and templates in www/templates), loaded into the MyNode web interface in place of the standard app page. Leave it false unless the app needs its own routes. |
 | <sub>app_page_additional_buttons       | <sub>[] | <sub>Extra buttons on the app page. A list of dictionaries with a title and an href. |
 | <sub>login_username                     | <sub>"" | <sub>The username shown on the app page next to the app password, for apps whose pre script sets a password with save_app_default_password (see mynode_functions.sh). |
 | <sub>can_uninstall                      | <sub>true | <sub>Indicates if the application can be uninstalled. |
