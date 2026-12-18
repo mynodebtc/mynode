@@ -23,7 +23,7 @@ SHARE_SOURCE_DIR = "/opt/mynode/share"  # repo's usr/share/mynode (ro mount)
 # else shows up in the marketplace as installable.
 DEFAULT_INSTALLED_APPS = [
     "bitcoin", "lnd", "loop", "pool", "lndconnect",
-    "electrs", "btcrpcexplorer", "mempool", "rtl", "thunderhub", "lndhub",
+    "electrs", "btcrpcexplorer", "mempool", "rtl", "thunderhub",
     "tor", "vpn", "netdata",
 ]
 
