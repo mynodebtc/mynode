@@ -1097,9 +1097,14 @@ if should_install_app "wardenterminal" ; then
     if [ -f $WARDENTERMINAL_VERSION_FILE ]; then
         CURRENT=$(cat $WARDENTERMINAL_VERSION_FILE)
     fi
+    # The venv is built again when its lock file changed too
+    WARDENTERMINAL_LOCK=/usr/share/mynode/venvs/wardenterminal.lock
+    WARDENTERMINAL_LOCK_HASH=$(sha256sum < $WARDENTERMINAL_LOCK | cut -d' ' -f1)
+    WARDENTERMINAL_LOCK_HASH_FILE=/opt/mynode/wardenterminal/env/.mynode_lock_sha256
     if ! has_app_python; then
         echo "WARNING: Warden Terminal needs a 64-bit device with the Python for apps"
-    elif [ "$CURRENT" != "$WARDENTERMINAL_VERSION" ] || ! venv_uses_app_python /opt/mynode/wardenterminal/env; then
+    elif [ "$CURRENT" != "$WARDENTERMINAL_VERSION" ] || ! venv_uses_app_python /opt/mynode/wardenterminal/env || \
+         [ "$(cat $WARDENTERMINAL_LOCK_HASH_FILE 2> /dev/null)" != "$WARDENTERMINAL_LOCK_HASH" ]; then
         cd /opt/mynode
         rm -rf wardenterminal
 
@@ -1112,7 +1117,8 @@ if should_install_app "wardenterminal" ; then
 
         # Make venv
         sudo -u bitcoin mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-        sudo -u bitcoin mynode-uv pip install --require-hashes --python env/bin/python -r /usr/share/mynode/venvs/wardenterminal.lock
+        sudo -u bitcoin mynode-uv pip install --require-hashes --python env/bin/python -r $WARDENTERMINAL_LOCK
+        echo $WARDENTERMINAL_LOCK_HASH | sudo -u bitcoin tee $WARDENTERMINAL_LOCK_HASH_FILE > /dev/null
 
         echo $WARDENTERMINAL_VERSION > $WARDENTERMINAL_VERSION_FILE
     fi
