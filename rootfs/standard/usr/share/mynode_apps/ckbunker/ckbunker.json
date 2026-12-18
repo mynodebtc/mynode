@@ -1,0 +1,68 @@
+{
+    "name": "CKBunker",
+    "short_name": "ckbunker",
+    "author": {
+        "name": "Coldcard",
+        "link": "https://coldcard.com/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/Coldcard/ckbunker"
+    },
+    "category": "bitcoin_app",
+    "short_description": "Coldcard Signing Tool",
+    "description": [
+        "CKBunker is a python program that you run on a computer attached to a Coldcard. It will setup and operate the Coldcard in “HSM Mode” where it signs without a human pressing the OK key. To keep your funds safe, the Coldcard implements a complex set of spending rules which cannot be changed once HSM mode is started.",
+        "Using the tord (Tor daemon) you already have, the CK Bunker can make itself available as a hidden service for remote access over Tor. A pretty website for setup and operation allows access to all HSM-related Coldcard features, including:",
+        " - transaction signing, by uploading a PSBT; can broadcast signed txn using Blockstream.info (onion)",
+        " - define policy rules, spending limits, velocity controls, logging policy",
+        " - user setup (TOTP QR scan to enroll on Coldcard, or random passwords (Coldcard) or known password",
+        "The bunker encrypts its own settings and stores the private key for that inside Coldcard’s storage locker (which is kept inside the secure element of the Coldcard). The private key for the onion service, for example, is protected by that key."
+    ],
+    "linux_user": "ckbunker",
+    "linux_user_in_bitcoin_group": false,
+    "linux_user_groups": [
+        "plugdev",
+        "debian-tor"
+    ],
+    "latest_version": "v0.9.mynode1",
+    "supported_archs": [
+        "aarch64",
+        "x86_64"
+    ],
+    "download_type": "source",
+    "download_source_url": "https://github.com/Coldcard/ckbunker/archive/ae87d17bdaa049e9ca85e706f1facf46a1552448.tar.gz",
+    "download_source_sha256": "v0.9.mynode1 aeafbda6f9b6abb8f08fe48dbc0b0b83c110714413dfe51ff83b47e80578cc72",
+    "supports_testnet": true,
+    "http_port": 9823,
+    "https_port": 9824,
+    "requires_bitcoin": true,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/ckbunker/info",
+    "app_page_show_open_button": true,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "CKBunker runs a Coldcard in HSM mode so it can sign transactions within the spending rules you set. You can open the app with the Open button on the left.",
+                "CKBunker asks for a master login password. It is shown in the App Default Credentials section on this page.",
+                "Once a Coldcard has been set up, CKBunker keeps its own copy of the password it had at that time, stored encrypted with a key held on the Coldcard. MyNode cannot read or change that copy, so a password changed later in the CKBunker Bunker Setup tab is not shown here.",
+                "If your Coldcard was set up in CKBunker before MyNode v0.3.48, its password is probably still the old default, bolt. Change it in the CKBunker Bunker Setup tab."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": true,
+    "homepage_section": "apps",
+    "homepage_order": 33,
+    "app_type": "custom",
+    "sdk_version": 2
+}

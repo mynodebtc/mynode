@@ -2306,7 +2306,7 @@ def get_firewall_rules():
 #==================================
 def get_sso_token(short_name):
     if short_name == "btcrpcexplorer":
-        token = get_file_contents("/opt/mynode/btc-rpc-explorer/token")
+        token = get_file_contents("/opt/mynode/btcrpcexplorer/token")
     elif short_name == "thunerhub":
         token = get_file_contents("/opt/mynode/thunderhub/.cookie")
     else:

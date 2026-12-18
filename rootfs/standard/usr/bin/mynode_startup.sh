@@ -381,8 +381,6 @@ mkdir -p /mnt/hdd/mynode/containerd
 mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
 mkdir -p /mnt/hdd/mynode/lnbits
-mkdir -p /mnt/hdd/mynode/specter
-mkdir -p /mnt/hdd/mynode/ckbunker
 mkdir -p /mnt/hdd/mynode/joinmarket
 mkdir -p /mnt/hdd/mynode/mempool
 mkdir -p /mnt/hdd/mynode/tor_backup
@@ -509,30 +507,6 @@ fi
 
 # BTCPay Server Setup
 # Now in mynode_docker_images.sh (any new setup should go into pre_btcpayserver.sh)
-
-# Setup Specter
-if [ -d /home/bitcoin/.specter ] && [ ! -L /home/bitcoin/.specter ] ; then
-    # Migrate to HDD
-    cp -r -f /home/bitcoin/.specter/* /mnt/hdd/mynode/specter/
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/specter
-    rm -rf /home/bitcoin/.specter
-    sync
-fi
-if [ ! -L /home/bitcoin/.specter ]; then
-    # Setup symlink to HDD
-    sudo -u bitcoin ln -s /mnt/hdd/mynode/specter /home/bitcoin/.specter
-fi
-
-
-# Setup CKBunker
-CKBUNKER_CONFIG_UPDATE_NUM=1
-if [ ! -f /mnt/hdd/mynode/ckbunker/update_settings_$CKBUNKER_CONFIG_UPDATE_NUM ]; then
-    cp -f /usr/share/mynode/ckbunker_settings.yaml /mnt/hdd/mynode/ckbunker/settings.yaml
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/ckbunker/settings.yaml
-    rm -f /mnt/hdd/mynode/ckbunker/.app_password
-
-    touch /mnt/hdd/mynode/ckbunker/update_settings_$CKBUNKER_CONFIG_UPDATE_NUM
-fi
 
 # Setup JoinMarket
 if [ ! -L /home/joinmarket/.joinmarket ]; then
@@ -719,7 +693,7 @@ if id -u rtl > /dev/null 2>&1; then
 fi
 # These apps keep their logins here, so only their own user opens them. The folders stay when an
 # app is uninstalled or disabled.
-for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub; do
+for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub specter ckbunker; do
     if [ -d /mnt/hdd/mynode/$APP_FOLDER ] && [ ! -L /mnt/hdd/mynode/$APP_FOLDER ]; then
         chmod 700 /mnt/hdd/mynode/$APP_FOLDER
     fi
@@ -727,14 +701,6 @@ done
 # Sphinx Relay keeps its connection string with its program files
 if [ -d /opt/mynode/sphinxrelay ]; then
     chmod 700 /opt/mynode/sphinxrelay
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/specter)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/specter
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/ckbunker)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/ckbunker
 fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/joinmarket)
 if [ "$USER" != "joinmarket" ]; then
@@ -915,6 +881,9 @@ rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true
 rm -f /var/www/mynode/sphinxrelay.py /var/www/mynode/templates/sphinxrelay.html /etc/nginx/sites-enabled/http_sphinxrelay.conf || true
 rm -f /usr/share/mynode/sphinxrelay_app.json /usr/share/mynode/sphinxrelay_config.json || true
 rm -f /etc/rsyslog.d/rtl.conf /usr/share/mynode/RTL-Config.json /usr/share/mynode/thunderhub.env /usr/share/mynode/thub_config.yaml || true
+rm -f /etc/rsyslog.d/btc_rpc_explorer.conf /usr/share/mynode/btcrpcexplorer_env || true
+rm -f /usr/share/mynode/specter.conf /usr/share/mynode/venvs/specter.in /usr/share/mynode/venvs/specter.lock /usr/share/mynode/patches/specter-v2.3.0.patch || true
+rm -f /usr/share/mynode/ckbunker_settings.yaml /usr/share/mynode/venvs/ckbunker.in /usr/share/mynode/venvs/ckbunker.lock || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

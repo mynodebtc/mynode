@@ -41,9 +41,7 @@ fi
 docker rm -f "$APP" 2>/dev/null || true
 
 # Custom re-install steps
-if [ "$APP" = "bos" ]; then
-    npm uninstall -g balanceofsatoshis
-elif [ "$APP" = "netdata" ]; then
+if [ "$APP" = "netdata" ]; then
     systemctl stop netdata
     # Remove leftover containers, which can point at a deleted Docker network
     if [ -f /opt/mynode/netdata/netdata-compose.yml ]; then
@@ -94,10 +92,6 @@ elif [ "$APP" = "dojo" ]; then
     cd ~
     rm -rf /opt/download/dojo
     rm -rf /mnt/hdd/mynode/dojo
-elif [ "$APP" = "lndmanage" ]; then
-    rm -f /usr/local/bin/lndmanage
-    rm -rf /usr/local/lib/mynode/venv/lndmanage
-    /usr/local/bin/python3 -m pip uninstall -y lndmanage
 elif [ "$APP" = "mempool" ]; then
     cd /mnt/hdd/mynode/mempool
     # Remove leftover containers, which can point at a deleted Docker network

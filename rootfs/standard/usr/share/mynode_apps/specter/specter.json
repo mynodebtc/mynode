@@ -1,0 +1,55 @@
+{
+    "name": "Specter",
+    "short_name": "specter",
+    "author": {
+        "name": "Specter",
+        "link": "https://specter.solutions/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/cryptoadvance/specter-desktop"
+    },
+    "category": "bitcoin_app",
+    "short_description": "Multisig Tool",
+    "description": [
+        "The goal of this project is to make a convenient and user-friendly GUI around Bitcoin Core with a focus on multisignature setup with hardware wallets and airgapped devices."
+    ],
+    "linux_user": "specter",
+    "linux_user_in_bitcoin_group": false,
+    "linux_user_groups": ["plugdev"],
+    "bitcoin_rpc_methods": ["*"],
+    "latest_version": "2.3.0",
+    "supported_archs": ["aarch64", "x86_64"],
+    "download_skip": true,
+    "supports_testnet": true,
+    "http_port": null,
+    "https_port": 25441,
+    "internal_port": 25442,
+    "requires_bitcoin": true,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/specter/info",
+    "app_page_show_open_button": true,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "Specter is a wallet coordinator for multisig and hardware wallets that uses your Bitcoin node. You can open the app with the Open button on the left.",
+                "Specter asks for a password. It is shown in the App Default Credentials section on this page. If you had already set your own Specter password, it is kept and shown here as user configured. You can set a new Specter password on the Settings page."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": true,
+    "homepage_section": "apps",
+    "homepage_order": 32,
+    "app_type": "custom",
+    "sdk_version": 2
+}

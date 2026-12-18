@@ -75,7 +75,6 @@ def page_tor():
     v3_services.append(create_v3_service("LNbits", lnbits_onion_url, "80 / 443", True, "", app="lnbits"))
     v3_services.append(create_v3_service("Lightning Terminal", general_onion_url, "8443", True, "", app="lit"))
     v3_services.append(create_v3_service("Netdata", general_onion_url, "19999 / 20000", True, "", app="netdata"))
-    v3_services.append(create_v3_service("Specter Desktop", general_onion_url, "25441", True, "", force_https=True, app="specter"))
     v3_services.append(create_v3_service("Glances", general_onion_url, "61208 / 61209", True, ""))
     v3_services.append(create_v3_service("BTCPay Server", btcpay_onion_url, "80 / 443", True, "", app="btcpayserver"))
     v3_services.append(create_v3_service("Bitcoin API (REST)", btc_onion_url, "8332", False, ""))

@@ -500,18 +500,9 @@ if ! skip_base_upgrades ; then
 
 fi
 
-# Install LNDManage
-if should_install_app "lndmanage" ; then
-    # Remove the copy installed in the web UI's Python before lndmanage had its own venv
-    /usr/local/bin/python3 -m pip uninstall -y lndmanage || true
-    if has_app_python && build_root_venv lndmanage "import lndmanage"; then
-        ln -sfn /usr/local/lib/mynode/venv/lndmanage/bin/lndmanage /usr/local/bin/lndmanage
-        echo $LNDMANAGE_VERSION > $LNDMANAGE_VERSION_FILE
-    else
-        echo "WARNING: lndmanage not installed (needs a 64-bit device with the Python for apps)"
-        # A venv from an earlier upgrade keeps working
-        [ -e /usr/local/lib/mynode/venv/lndmanage ] || rm -f /usr/local/bin/lndmanage
-    fi
+# lndmanage is rebuilt when its lock file or the Python for apps changed and its version did not
+if should_install_app "lndmanage" && [ -e /usr/local/lib/mynode/venv/lndmanage ] && has_app_python; then
+    build_root_venv lndmanage "import lndmanage" || true
 fi
 
 # Upgrade BTC
@@ -925,61 +916,6 @@ else
     systemctl disable --now ob-watcher > /dev/null 2>&1 || true
 fi
 
-# Upgrade BTC RPC Explorer
-if should_install_app "btcrpcexplorer" ; then
-    BTCRPCEXPLORER_UPGRADE_URL=https://github.com/janoside/btc-rpc-explorer/archive/$BTCRPCEXPLORER_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $BTCRPCEXPLORER_VERSION_FILE ]; then
-        CURRENT=$(cat $BTCRPCEXPLORER_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$BTCRPCEXPLORER_VERSION" ]; then
-        cd /opt/mynode
-        rm -rf btc-rpc-explorer
-        sudo -u bitcoin wget $BTCRPCEXPLORER_UPGRADE_URL -O btc-rpc-explorer.tar.gz
-        check_app_download btc-rpc-explorer.tar.gz btcrpcexplorer $BTCRPCEXPLORER_VERSION "$BTCRPCEXPLORER_SHA256"
-        sudo -u bitcoin tar -xvf btc-rpc-explorer.tar.gz
-        sudo -u bitcoin rm btc-rpc-explorer.tar.gz
-        sudo -u bitcoin mv btc-rpc-* btc-rpc-explorer
-        cd btc-rpc-explorer
-        if sudo -u bitcoin npm install --omit=dev; then
-            echo $BTCRPCEXPLORER_VERSION > $BTCRPCEXPLORER_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: BTC RPC Explorer install failed"
-        fi
-    fi
-fi
-
-
-# Upgrade Specter Desktop
-if should_install_app "specter" ; then
-    CURRENT=""
-    if [ -f $SPECTER_VERSION_FILE ]; then
-        CURRENT=$(cat $SPECTER_VERSION_FILE)
-    fi
-    if ! has_app_python; then
-        echo "WARNING: Specter needs a 64-bit device with the Python for apps"
-    elif [ "$CURRENT" != "$SPECTER_VERSION" ] || ! venv_uses_app_python /opt/mynode/specter/env; then
-        cd /opt/mynode
-        rm -rf specter
-        mkdir -p specter
-        chown -R bitcoin:bitcoin specter
-        cd specter
-
-        # Make venv
-        sudo -u bitcoin mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-        sudo -u bitcoin mynode-uv pip install --require-hashes --python env/bin/python -r /usr/share/mynode/venvs/specter.lock
-
-        # Apply the MyNode patch
-        SPECTER_SITE_PACKAGES=$(env/bin/python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
-        if [ -d "$SPECTER_SITE_PACKAGES" ] && \
-           (cd "$SPECTER_SITE_PACKAGES" && sudo -u bitcoin git apply --check $SPECTER_PATCH && sudo -u bitcoin git apply $SPECTER_PATCH); then
-            echo $SPECTER_VERSION > $SPECTER_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: Specter patch failed"
-        fi
-    fi
-fi
-
 
 # Install LND Connect
 LNDCONNECTARCH="lndconnect-linux-armv7"
@@ -1026,120 +962,6 @@ rm -f /mnt/hdd/mynode/lnd/lnbits.macaroon /mnt/hdd/mynode/lnd/sphinxrelay.macaro
 systemctl disable --now webssh2 || true
 
 
-# Upgrade CKbunker
-if should_install_app "ckbunker" ; then
-    CURRENT=""
-    if [ -f $CKBUNKER_VERSION_FILE ]; then
-        CURRENT=$(cat $CKBUNKER_VERSION_FILE)
-    fi
-    if ! has_app_python; then
-        echo "WARNING: CKBunker needs a 64-bit device with the Python for apps"
-    elif [ "$CURRENT" != "$CKBUNKER_VERSION" ] || ! venv_uses_app_python /opt/mynode/ckbunker/env; then
-        cd /opt/mynode
-        rm -rf ckbunker
-
-        sudo -u bitcoin wget $CKBUNKER_UPGRADE_URL -O ckbunker.tar.gz
-        check_app_download ckbunker.tar.gz ckbunker $CKBUNKER_VERSION "$CKBUNKER_SHA256"
-        sudo -u bitcoin tar -xvf ckbunker.tar.gz
-        sudo -u bitcoin rm ckbunker.tar.gz
-        sudo -u bitcoin mv ckbunker-* ckbunker
-        cd ckbunker
-
-        # Make venv (compat mode puts the project folder on the path, since setup.py lists no modules)
-        sudo -u bitcoin mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-        sudo -u bitcoin mynode-uv pip install --require-hashes --python env/bin/python -r /usr/share/mynode/venvs/ckbunker.lock
-        sudo -u bitcoin mynode-uv pip install --no-deps --python env/bin/python -C editable_mode=compat -e .
-
-        echo $CKBUNKER_VERSION > $CKBUNKER_VERSION_FILE
-    fi
-fi
-
-
-# Upgrade pyblock
-if should_install_app "pyblock" ; then
-    PYBLOCK_UPGRADE_URL=https://github.com/curly60e/pyblock/archive/refs/tags/$PYBLOCK_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $PYBLOCK_VERSION_FILE ]; then
-        CURRENT=$(cat $PYBLOCK_VERSION_FILE)
-    fi
-    if ! has_app_python; then
-        echo "WARNING: pyBLOCK needs a 64-bit device with the Python for apps"
-    elif [ "$CURRENT" != "$PYBLOCK_VERSION" ] || ! venv_uses_app_python /opt/mynode/pyblock/env; then
-        cd /opt/mynode
-        rm -rf pyblock
-
-        sudo -u bitcoin wget $PYBLOCK_UPGRADE_URL -O pyblock.tar.gz
-        check_app_download pyblock.tar.gz pyblock $PYBLOCK_VERSION "$PYBLOCK_SHA256"
-        sudo -u bitcoin tar -xvf pyblock.tar.gz
-        sudo -u bitcoin rm pyblock.tar.gz
-        sudo -u bitcoin mv pyblock-* pyblock
-        cd pyblock
-
-        # Make venv
-        sudo -u bitcoin mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-        sudo -u bitcoin mynode-uv pip install --require-hashes --config-file /usr/share/mynode/venvs/pyblock.uv.toml \
-            --python env/bin/python -r /usr/share/mynode/venvs/pyblock.lock
-
-        # Copy default settings files
-        sudo -u bitcoin mkdir -p config
-        cp -f /usr/share/pyblock/* config/
-        chown -R bitcoin:bitcoin config
-
-        echo $PYBLOCK_VERSION > $PYBLOCK_VERSION_FILE
-    fi
-fi
-
-
-# Upgrade WARden
-if should_install_app "wardenterminal" ; then
-    WARDENTERMINAL_UPGRADE_URL=https://github.com/pxsocs/warden_terminal/archive/$WARDENTERMINAL_VERSION.tar.gz
-    CURRENT=""
-    if [ -f $WARDENTERMINAL_VERSION_FILE ]; then
-        CURRENT=$(cat $WARDENTERMINAL_VERSION_FILE)
-    fi
-    # The venv is built again when its lock file changed too
-    WARDENTERMINAL_LOCK=/usr/share/mynode/venvs/wardenterminal.lock
-    WARDENTERMINAL_LOCK_HASH=$(sha256sum < $WARDENTERMINAL_LOCK | cut -d' ' -f1)
-    WARDENTERMINAL_LOCK_HASH_FILE=/opt/mynode/wardenterminal/env/.mynode_lock_sha256
-    if ! has_app_python; then
-        echo "WARNING: Warden Terminal needs a 64-bit device with the Python for apps"
-    elif [ "$CURRENT" != "$WARDENTERMINAL_VERSION" ] || ! venv_uses_app_python /opt/mynode/wardenterminal/env || \
-         [ "$(cat $WARDENTERMINAL_LOCK_HASH_FILE 2> /dev/null)" != "$WARDENTERMINAL_LOCK_HASH" ]; then
-        cd /opt/mynode
-        rm -rf wardenterminal
-
-        sudo -u bitcoin wget $WARDENTERMINAL_UPGRADE_URL -O wardenterminal.tar.gz
-        check_app_download wardenterminal.tar.gz wardenterminal $WARDENTERMINAL_VERSION "$WARDENTERMINAL_SHA256"
-        sudo -u bitcoin tar -xvf wardenterminal.tar.gz
-        sudo -u bitcoin rm wardenterminal.tar.gz
-        sudo -u bitcoin mv warden_terminal-* wardenterminal
-        cd wardenterminal
-
-        # Make venv
-        sudo -u bitcoin mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-        sudo -u bitcoin mynode-uv pip install --require-hashes --python env/bin/python -r $WARDENTERMINAL_LOCK
-        echo $WARDENTERMINAL_LOCK_HASH | sudo -u bitcoin tee $WARDENTERMINAL_LOCK_HASH_FILE > /dev/null
-
-        echo $WARDENTERMINAL_VERSION > $WARDENTERMINAL_VERSION_FILE
-    fi
-fi
-
-
-# Upgrade Balance of Satoshis
-if should_install_app "bos" ; then
-    CURRENT=""
-    if [ -f $BOS_VERSION_FILE ]; then
-        CURRENT=$(cat $BOS_VERSION_FILE)
-    fi
-    if [ "$CURRENT" != "$BOS_VERSION" ]; then
-        if npm install -g balanceofsatoshis@$BOS_VERSION; then
-            echo $BOS_VERSION > $BOS_VERSION_FILE
-        else
-            upgrade_component_failed "ERROR: Balance of Satoshis install failed"
-        fi
-    fi
-fi
-
 # Install Log2Ram
 if [ $IS_RASPI = 1 ] || [ $IS_X86 = 1 ]; then
     if [ ! -f /usr/local/bin/log2ram ]; then
@@ -1172,6 +994,20 @@ LNDG_VENV_CFG=/opt/mynode/lndg/.venv/pyvenv.cfg
 if [ -f $LNDG_VENV_CFG ] && ! grep -q "^home = /usr/local/lib/mynode/python/" $LNDG_VENV_CFG && \
    [ $IS_64_BIT = 1 ] && mynode-uv python find $APP_PYTHON_MINOR_VERSION; then
     rm -f /home/bitcoin/.mynode/lndg_version /mnt/hdd/mynode/settings/lndg_version
+fi
+
+# Reinstall these apps when their venv is missing or not on the Python for apps
+for VENV_APP in specter ckbunker pyblock wardenterminal; do
+    if should_install_app $VENV_APP && has_app_python && ! venv_uses_app_python /opt/mynode/$VENV_APP/env; then
+        rm -f /home/bitcoin/.mynode/${VENV_APP}_version /mnt/hdd/mynode/settings/${VENV_APP}_version
+    fi
+done
+
+# Warden Terminal is installed again when its lock file changed too
+WARDENTERMINAL_LOCK_HASH=$(sha256sum < /usr/share/mynode/venvs/wardenterminal.lock | cut -d' ' -f1)
+if should_install_app wardenterminal && has_app_python && \
+   [ "$(cat /opt/mynode/wardenterminal/env/.mynode_lock_sha256 2> /dev/null)" != "$WARDENTERMINAL_LOCK_HASH" ]; then
+    rm -f /home/bitcoin/.mynode/wardenterminal_version /mnt/hdd/mynode/settings/wardenterminal_version
 fi
 
 # Upgrade Dynamic Applications

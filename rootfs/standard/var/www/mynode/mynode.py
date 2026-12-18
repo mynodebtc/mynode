@@ -10,10 +10,6 @@ from bitcoin import mynode_bitcoin
 from whirlpool import mynode_whirlpool
 from dojo import mynode_dojo
 from joinmarket import mynode_joinmarket
-from pyblock import mynode_pyblock
-from bos import mynode_bos
-from wardenterminal import mynode_wardenterminal
-from lndmanage import mynode_lndmanage
 from generic_app import mynode_generic_app
 from manage_apps import mynode_manage_apps
 from marketplace import mynode_marketplace
@@ -187,10 +183,6 @@ app.register_blueprint(mynode_api)
 app.register_blueprint(mynode_whirlpool)
 app.register_blueprint(mynode_dojo)
 app.register_blueprint(mynode_joinmarket)
-app.register_blueprint(mynode_pyblock)
-app.register_blueprint(mynode_bos)
-app.register_blueprint(mynode_wardenterminal)
-app.register_blueprint(mynode_lndmanage)
 app.register_blueprint(mynode_manage_apps)
 app.register_blueprint(mynode_marketplace)
 app.register_blueprint(mynode_generic_app)

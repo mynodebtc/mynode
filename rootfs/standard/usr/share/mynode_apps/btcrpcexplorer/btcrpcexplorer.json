@@ -1,0 +1,89 @@
+{
+    "name": "BTC RPC Explorer",
+    "short_name": "btcrpcexplorer",
+    "app_tile_name": "Explorer",
+    "author": {
+        "name": "janoside",
+        "link": ""
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/janoside/btc-rpc-explorer"
+    },
+    "category": "bitcoin_app",
+    "short_description": "BTC RPC Explorer",
+    "description": [
+        "This is a self-hosted explorer for the Bitcoin blockchain, driven by RPC calls to your own Bitcoin node. It is easy to run and can be connected to other tools (like Electrum servers) to achieve a full-featured explorer.",
+        "Whatever reasons you may have for running a full node (trustlessness, technical curiosity, supporting the network, etc) it's valuable to appreciate the fullness of your node. With this explorer, you can explore not just the blockchain database, but also explore all of the functional capabilities of your own node."
+    ],
+    "linux_user": "btcrpcexplorer",
+    "linux_user_in_bitcoin_group": false,
+    "bitcoin_rpc_methods": [
+        "estimatesmartfee",
+        "getblock",
+        "getblockchaininfo",
+        "getblockcount",
+        "getblockhash",
+        "getblockheader",
+        "getblockstats",
+        "getblocktemplate",
+        "getchaintxstats",
+        "getdeploymentinfo",
+        "getindexinfo",
+        "getmempoolancestors",
+        "getmempooldescendants",
+        "getmempoolentry",
+        "getmempoolinfo",
+        "getmininginfo",
+        "getnettotals",
+        "getnetworkhashps",
+        "getnetworkinfo",
+        "getpeerinfo",
+        "getrawmempool",
+        "getrawtransaction",
+        "gettxout",
+        "gettxoutsetinfo",
+        "help",
+        "uptime",
+        "validateaddress"
+    ],
+    "previous_install_folder": "btc-rpc-explorer",
+    "latest_version": "v3.5.1",
+    "supported_archs": null,
+    "download_type": "source",
+    "download_source_url": "https://github.com/janoside/btc-rpc-explorer/archive/{VERSION}.tar.gz",
+    "download_source_sha256": "v3.5.1 731aa12573d541f00a27117784c86307c4c3833d27d2cf33565f71a34b3aa38f",
+    "supports_testnet": true,
+    "http_port": null,
+    "https_port": null,
+    "extra_ports": [
+        3002,
+        3003
+    ],
+    "requires_bitcoin": true,
+    "requires_docker_image_installation": false,
+    "requires_electrs": true,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Open",
+    "app_page_show_open_button": false,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "BTC RPC Explorer is a block explorer that runs on your own Bitcoin node. Open it with the Open button on its home page tile.",
+                "The explorer asks for a login token, which the Open button adds for you. The token can be turned off on the Settings page."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": false,
+    "homepage_section": "apps",
+    "homepage_order": 21,
+    "app_type": "custom",
+    "sdk_version": 2
+}

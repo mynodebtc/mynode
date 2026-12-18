@@ -908,24 +908,7 @@ echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE
 # No longer a default app
 
 # Install BTC RPC Explorer
-BTCRPCEXPLORER_UPGRADE_URL=https://github.com/janoside/btc-rpc-explorer/archive/$BTCRPCEXPLORER_VERSION.tar.gz
-CURRENT=""
-if [ -f $BTCRPCEXPLORER_VERSION_FILE ]; then
-    CURRENT=$(cat $BTCRPCEXPLORER_VERSION_FILE)
-fi
-if [ "$CURRENT" != "$BTCRPCEXPLORER_VERSION" ]; then
-    cd /opt/mynode
-    rm -rf btc-rpc-explorer
-    sudo -u bitcoin wget $BTCRPCEXPLORER_UPGRADE_URL -O btc-rpc-explorer.tar.gz
-    check_app_download btc-rpc-explorer.tar.gz btcrpcexplorer $BTCRPCEXPLORER_VERSION "$BTCRPCEXPLORER_SHA256"
-    sudo -u bitcoin tar -xvf btc-rpc-explorer.tar.gz
-    sudo -u bitcoin rm btc-rpc-explorer.tar.gz
-    sudo -u bitcoin mv btc-rpc-* btc-rpc-explorer
-    cd btc-rpc-explorer
-    sudo -u bitcoin npm install --omit=dev
-
-    echo $BTCRPCEXPLORER_VERSION > $BTCRPCEXPLORER_VERSION_FILE
-fi
+# Now a dynamic application, installed with the others below
 
 
 # Install LND Connect
@@ -1013,7 +996,7 @@ fi
 
 # Install the dynamic applications new devices come with (must be done after file installation)
 mynode-manage-apps init --no-drive
-for APP in rtl thunderhub; do
+for APP in rtl thunderhub btcrpcexplorer; do
     mynode-manage-apps install $APP
     APP_VERSION=$(cat /home/bitcoin/.mynode/${APP}_version || true)
     if [ "$APP_VERSION" = "" ] || [ "$APP_VERSION" = "error" ]; then
@@ -1022,7 +1005,7 @@ for APP in rtl thunderhub; do
     fi
 done
 # The data folders belong on the data drive, which the device does not have yet
-rmdir /mnt/hdd/mynode/rtl /mnt/hdd/mynode/thunderhub /mnt/hdd/mynode || true
+rmdir /mnt/hdd/mynode/rtl /mnt/hdd/mynode/thunderhub /mnt/hdd/mynode/btcrpcexplorer /mnt/hdd/mynode || true
 
 
 # Enable fan control

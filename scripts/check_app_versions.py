@@ -39,13 +39,9 @@ BUILTIN_SOURCES = {
     "LNBITS":       {"github": "lnbits/lnbits"},
     "BTCPAYSERVER": {"github": "btcpayserver/btcpayserver"},
     "NBXPLORER":    {"github": "dgarage/NBXplorer"},
-    "SPECTER":      {"github": "cryptoadvance/specter-desktop"},
-    "LNDMANAGE":    {"github": "bitromortac/lndmanage"},
-    "CKBUNKER":     {"github": "Coldcard/ckbunker"},
     "NETDATA":      {"github": "netdata/netdata"},
     "JOINMARKET":   {"github": "JoinMarket-Org/joinmarket-clientserver"},
     "DOJO":         {"github": "Dojo-Open-Source-Project/samourai-dojo"},
-    "BOS":          {"npm": "balanceofsatoshis"},
 }
 
 # Short names for <APP>_VERSION variables that have no get_app_version line
@@ -58,10 +54,17 @@ DEPENDENCIES = {"PYTHON", "PYTHON_PIP", "PYTHON_SETUPTOOLS", "PYTHON_WHEEL", "AP
 # Marketplace apps whose source is not a GitHub download_source_url or a github.com URL in their scripts
 MARKETPLACE_SOURCES = {
     "albyhub":   {"github": "getalby/hub"},
+    "bos":       {"npm": "balanceofsatoshis"},
     "canary":    {"github": "schjonhaug/canary"},
     "jam":       {"github": "joinmarket-webui/jam"},
+    "lndmanage": {"github": "bitromortac/lndmanage"},
+    "specter":   {"github": "cryptoadvance/specter-desktop"},
     "tailscale": {"github": "tailscale/tailscale"},
 }
+
+# Marketplace apps installed from PyPI: the package that app_data/requirements.in must pin to
+# latest_version
+MARKETPLACE_PYPI_PACKAGES = {"specter": "cryptoadvance.specter"}
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 GITHUB_URL_RE = re.compile(r"github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/")
@@ -222,7 +225,7 @@ def read_builtin_pins():
         m = re.match(r'^([A-Z0-9_]+)_VERSION=\$\(get_app_version "\$\w+" "([\w-]+)"\)', line)
         if m and m.group(1) in apps:
             apps[m.group(1)]["short_name"] = m.group(2)
-        # MyNode builds pinned to an upstream commit, like CKBUNKER_UPGRADE_URL
+        # MyNode builds pinned to an upstream commit in <APP>_UPGRADE_URL
         m = re.match(r'^([A-Z0-9_]+)_UPGRADE_URL=\S*github\.com/\S+/archive/([0-9a-f]{40})\.', line)
         if m and m.group(1) in apps:
             apps[m.group(1)]["commit"] = m.group(2)
@@ -283,6 +286,20 @@ def check_venv_pin(app):
     except OSError:
         return "missing " + m.group(1)
     if not re.search(r"==\s*v?{}\b".format(re.escape(app["version"].lstrip("v"))), text):
+        return "does not match " + os.path.basename(path)
+    return None
+
+
+def check_marketplace_venv_pin(short_name, version):
+    """A marketplace app that is a line in usr/share/mynode/venvs/<app>.in must have that version."""
+    path = os.path.join(ROOTFS, "usr/share/mynode/venvs", short_name + ".in")
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        return None
+    m = re.search(r"(?m)^{}==\s*v?([\w.]+)".format(re.escape(short_name)), text)
+    if m and m.group(1) != version.lstrip("v"):
         return "does not match " + os.path.basename(path)
     return None
 
@@ -391,6 +408,12 @@ def marketplace_rows():
                          app.get("download_source_url", ""))
             if m and "FILL_IN" not in m.group(1):
                 src = {"github": m.group(1), "prefix": m.group(2)}
+        # MyNode builds pinned to an upstream commit, like CKBunker
+        commit = None
+        m = re.match(r"https://github\.com/([\w.-]+/[\w.-]+)/archive/([0-9a-f]{40})\.", app.get("download_source_url", ""))
+        if m and not src:
+            src = {"github": m.group(1)}
+            commit = m.group(2)
         if not src:
             # e.g. "go install github.com/<owner>/<repo>@$VERSION" in the install script
             for script in sorted(glob.glob(os.path.join(os.path.dirname(path), "scripts", "*.sh"))):
@@ -403,6 +426,18 @@ def marketplace_rows():
             untracked.append("{} ({})".format(label, os.path.relpath(path, REPO_ROOT)))
             continue
         notes = []
+        mismatch = check_marketplace_venv_pin(short_name, version)
+        if mismatch:
+            notes.append("PIN MISMATCH: " + mismatch)
+        package = MARKETPLACE_PYPI_PACKAGES.get(short_name)
+        if package:
+            try:
+                with open(os.path.join(os.path.dirname(path), "app_data", "requirements.in")) as f:
+                    pinned = re.search(r"^{}==v?{}\s*$".format(re.escape(package), re.escape(version.lstrip("v"))), f.read(), re.M)
+            except OSError:
+                pinned = None
+            if not pinned:
+                notes.append("PIN MISMATCH: does not match app_data/requirements.in")
         for override in app.get("version_overrides", []):
             conditions = []
             if "maximum_debian_version" in override:
@@ -410,8 +445,10 @@ def marketplace_rows():
             if "archs" in override:
                 conditions.append("/".join(override["archs"]))
             notes.append("{}: {}".format(" and ".join(conditions), override.get("latest_version", "?")))
+        if commit:
+            notes.append("MyNode build {} of upstream commit {}".format(version, commit[:10]))
         rows.append({"name": label, "version": version, "source": src,
-                     "commit": version if COMMIT_RE.match(version) else None, "notes": notes, "dep": False})
+                     "commit": commit or (version if COMMIT_RE.match(version) else None), "notes": notes, "dep": False})
     return rows, skipped, untracked
 
 

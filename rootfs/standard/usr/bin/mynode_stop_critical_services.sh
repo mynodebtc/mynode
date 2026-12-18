@@ -14,7 +14,7 @@ mynode-manage-apps stop
 date
 systemctl stop glances netdata
 date
-systemctl stop btcpayserver btcrpcexplorer specter lnbits
+systemctl stop btcpayserver lnbits
 date
 systemctl stop mempool  
 date

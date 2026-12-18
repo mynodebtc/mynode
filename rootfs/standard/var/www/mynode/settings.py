@@ -199,7 +199,6 @@ def page_status():
     # electrs_status_log = get_journalctl_log("electrs")
     # netdata_status_log = get_journalctl_log("netdata")
     # lnbits_status_log = get_journalctl_log("lnbits")
-    # ckbunker_status_log = get_journalctl_log("ckbunker")
     # docker_status_log = get_journalctl_log("docker")
     # docker_image_build_status_log = get_journalctl_log("docker_images")
 
@@ -270,9 +269,6 @@ def page_status():
         #"lnbits_status_log": lnbits_status_log,
         "lnbits_status": get_service_status_basic_text("lnbits"),
         "lnbits_status_color": get_service_status_color("lnbits"),
-        #"ckbunker_status_log": ckbunker_status_log,
-        "ckbunker_status": get_service_status_basic_text("ckbunker"),
-        "ckbunker_status_color": get_service_status_color("ckbunker"),
         #"docker_status_log": docker_status_log,
         "docker_status": get_service_status_basic_text("docker"),
         "docker_status_color": get_service_status_color("docker"),
@@ -303,9 +299,6 @@ def page_status():
         "mempool_enabled": is_service_enabled("mempool"),
         "mempool_status": get_service_status_basic_text("mempool"),
         "mempool_status_color": get_service_status_color("mempool"),
-        #"specter_status_log": get_journalctl_log("specter"),
-        "specter_status": get_service_status_basic_text("specter"),
-        "specter_status_color": get_service_status_color("specter"),
         #"nginx_status_log": get_journalctl_log("nginx"),
         "nginx_status": get_service_status_basic_text("nginx"),
         "nginx_status_color": get_service_status_color("nginx"),

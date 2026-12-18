@@ -1,0 +1,60 @@
+{
+    "name": "Warden Terminal",
+    "short_name": "wardenterminal",
+    "author": {
+        "name": "Alpha Zeta",
+        "link": ""
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/pxsocs/warden_terminal"
+    },
+    "category": "bitcoin_app",
+    "short_description": "Bitcoin Dashboard",
+    "description": [
+        "A light weight text based Bitcoin Dashboard for Linux based systems."
+    ],
+    "linux_user": "bitcoin",
+    "latest_version": "869bb48453e9444691c27d2c8908abf2694094ea",
+    "supported_archs": [
+        "aarch64",
+        "x86_64"
+    ],
+    "download_type": "source",
+    "download_source_url": "https://github.com/pxsocs/warden_terminal/archive/{VERSION}.tar.gz",
+    "download_source_sha256": "869bb48453e94446 009050f5f34b1a1f4d95acb3cd439deb9ea67075c4636a4cf6602fc0644894d3",
+    "supports_testnet": false,
+    "http_port": null,
+    "https_port": null,
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": false,
+    "hide_status_icon": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/wardenterminal/info",
+    "app_page_show_open_button": false,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "Warden Terminal is a Bitcoin dashboard for viewing information.",
+                "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
+                "Once you have terminal access, run the following command: sudo mynode-warden-terminal",
+                "Enter your MyNode password when prompted.",
+                "Enjoy Warden Terminal!"
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": false,
+    "is_premium": false,
+    "homepage_section": "apps",
+    "homepage_order": 41,
+    "app_type": "custom",
+    "sdk_version": 2
+}

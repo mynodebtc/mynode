@@ -466,6 +466,13 @@ def user_is_in_group(username, group):
         return False
     return False
 
+def linux_group_exists(group):
+    try:
+        grp.getgrnam(group)
+        return True
+    except KeyError:
+        return False
+
 def add_user_to_group(username, group):
     if not user_is_in_group(username, group):
         run_linux_cmd(["adduser", username, group], print_command=True)

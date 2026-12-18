@@ -1,0 +1,66 @@
+{
+    "name": "Balance of Satoshis",
+    "short_name": "bos",
+    "author": {
+        "name": "Alex Bosworth",
+        "link": ""
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/alexbosworth/balanceofsatoshis"
+    },
+    "category": "lightning_app",
+    "short_description": "Lightning Utility",
+    "description": [
+        "Commands for working with LND balances."
+    ],
+    "linux_user": "root",
+    "latest_version": "25.5.0",
+    "version_overrides": [
+        {
+            "maximum_debian_version": 10,
+            "latest_version": "13.31.5"
+        },
+        {
+            "archs": [
+                "armv7l"
+            ],
+            "latest_version": "13.31.5"
+        }
+    ],
+    "supported_archs": null,
+    "download_skip": true,
+    "supports_testnet": false,
+    "http_port": null,
+    "https_port": null,
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": true,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": false,
+    "hide_status_icon": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/bos/info",
+    "app_page_show_open_button": false,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "Balance of Satoshis (bos) is a tool for viewing and interacting with lnd.",
+                "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
+                "Once you have terminal access, run commands starting with 'bos'. For example: bos peers, bos balance, bos utxos, bos report or bos help.",
+                "Enjoy Balance of Satoshis!"
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": false,
+    "is_premium": false,
+    "homepage_section": "apps",
+    "homepage_order": 43,
+    "app_type": "custom",
+    "sdk_version": 2
+}

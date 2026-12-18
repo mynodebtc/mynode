@@ -237,74 +237,6 @@
         "short_description": "Wallet Pairing Tool"
     },
     {
-        "name": "LNDManage",
-        "short_name": "lndmanage",
-        "supported_archs": ["aarch64", "x86_64"],
-        "author": {"name": "bitromortac", "link":""},
-        "website": {"name": "GitHub", "link": "https://github.com/bitromortac/lndmanage"},
-        "description": "lndmanage is a command line tool for advanced channel management of an LND node.",
-        "category": "lightning_app",
-        "short_description": "Lightning Utility",
-        "requires_lightning": true,
-        "hide_status_icon": true,
-        "app_tile_button_href": "/lndmanage",
-        "app_tile_button_text": "Info",
-        "can_uninstall": true,
-        "can_enable_disable": false,
-        "show_on_homepage": true,
-        "homepage_order": 44
-    },
-    {
-        "name": "BTC RPC Explorer",
-        "short_name": "btcrpcexplorer",
-        "bitcoin_rpc_methods": [
-            "estimatesmartfee",
-            "getblock",
-            "getblockchaininfo",
-            "getblockcount",
-            "getblockhash",
-            "getblockheader",
-            "getblockstats",
-            "getblocktemplate",
-            "getchaintxstats",
-            "getdeploymentinfo",
-            "getindexinfo",
-            "getmempoolancestors",
-            "getmempooldescendants",
-            "getmempoolentry",
-            "getmempoolinfo",
-            "getmininginfo",
-            "getnettotals",
-            "getnetworkhashps",
-            "getnetworkinfo",
-            "getpeerinfo",
-            "getrawmempool",
-            "getrawtransaction",
-            "gettxout",
-            "gettxoutsetinfo",
-            "help",
-            "uptime",
-            "validateaddress"
-        ],
-        "app_tile_button_text": "Open",
-        "author": {"name": "janoside", "link":""},
-        "website": {"name": "GitHub", "link": "https://github.com/janoside/btc-rpc-explorer"},
-        "description": [
-            "This is a self-hosted explorer for the Bitcoin blockchain, driven by RPC calls to your own Bitcoin node. It is easy to run and can be connected to other tools (like Electrum servers) to achieve a full-featured explorer.",
-            "Whatever reasons you may have for running a full node (trustlessness, technical curiosity, supporting the network, etc) it's valuable to appreciate the fullness of your node. With this explorer, you can explore not just the blockchain database, but also explore all of the functional capabilities of your own node."
-        ],
-        "category": "bitcoin_app",
-        "app_tile_name": "Explorer",
-        "short_description": "BTC RPC Explorer",
-        "can_uninstall": true,
-        "requires_bitcoin": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "supports_testnet": true,
-        "requires_electrs": true,
-        "homepage_order": 21
-    },
-    {
         "name": "Dojo",
         "short_name": "dojo",
         "author": {"name": "Samourai", "link":"https://samouraiwallet.com/"},
@@ -424,75 +356,6 @@
         "is_premium": true
     },
     {
-        "name": "Specter",
-        "short_name": "specter",
-        "bitcoin_rpc_methods": ["*"],
-        "supported_archs": ["aarch64", "x86_64"],
-        "short_description": "Multisig Tool",
-        "author": {"name": "Specter", "link": "https://specter.solutions/"},
-        "website": {"name": "GitHub", "link": "https://github.com/cryptoadvance/specter-desktop"},
-        "description": "The goal of this project is to make a convenient and user-friendly GUI around Bitcoin Core with a focus on multisignature setup with hardware wallets and airgapped devices.",
-        "category": "bitcoin_app",
-        "requires_bitcoin": true,
-        "can_uninstall": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 32,
-        "supports_testnet": true,
-        "is_premium": true,
-        "https_port": 25441,
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/specter/info",
-        "app_page_content": [
-            {
-                "heading": "Instructions",
-                "content": [
-                    "Specter is a wallet coordinator for multisig and hardware wallets that uses your Bitcoin node. You can open the app with the Open button on the left.",
-                    "Specter asks for a password. It is shown in the App Default Credentials section on this page. If you had already set your own Specter password, it is kept and shown here as user configured. You can set a new Specter password on the Settings page."
-                ]
-            }
-        ]
-    },
-    {
-        "name": "CKBunker",
-        "short_name": "ckbunker",
-        "supported_archs": ["aarch64", "x86_64"],
-        "short_description": "Coldcard Signing Tool",
-        "author": {"name": "Coldcard", "link": "https://coldcard.com/"},
-        "website": {"name": "GitHub", "link": "https://github.com/Coldcard/ckbunker"},
-        "description": [
-            "CKBunker is a python program that you run on a computer attached to a Coldcard. It will setup and operate the Coldcard in “HSM Mode” where it signs without a human pressing the OK key. To keep your funds safe, the Coldcard implements a complex set of spending rules which cannot be changed once HSM mode is started.",
-            "Using the tord (Tor daemon) you already have, the CK Bunker can make itself available as a hidden service for remote access over Tor. A pretty website for setup and operation allows access to all HSM-related Coldcard features, including:",
-            " - transaction signing, by uploading a PSBT; can broadcast signed txn using Blockstream.info (onion)",
-            " - define policy rules, spending limits, velocity controls, logging policy",
-            " - user setup (TOTP QR scan to enroll on Coldcard, or random passwords (Coldcard) or known password",
-            "The bunker encrypts its own settings and stores the private key for that inside Coldcard’s storage locker (which is kept inside the secure element of the Coldcard). The private key for the onion service, for example, is protected by that key."
-        ],
-        "category": "bitcoin_app",
-        "requires_bitcoin": true,
-        "can_uninstall": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 33,
-        "supports_testnet": true,
-        "is_premium": true,
-        "http_port": 9823,
-        "https_port": 9824,
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/ckbunker/info",
-        "app_page_content": [
-            {
-                "heading": "Instructions",
-                "content": [
-                    "CKBunker runs a Coldcard in HSM mode so it can sign transactions within the spending rules you set. You can open the app with the Open button on the left.",
-                    "CKBunker asks for a master login password. It is shown in the App Default Credentials section on this page.",
-                    "Once a Coldcard has been set up, CKBunker keeps its own copy of the password it had at that time, stored encrypted with a key held on the Coldcard. MyNode cannot read or change that copy, so a password changed later in the CKBunker Bunker Setup tab is not shown here.",
-                    "If your Coldcard was set up in CKBunker before MyNode v0.3.48, its password is probably still the old default, bolt. Change it in the CKBunker Bunker Setup tab."
-                ]
-            }
-        ]
-    },
-    {
         "name": "LNbits",
         "short_name": "lnbits",
         "lnd_permissions": [
@@ -523,58 +386,6 @@
         "requires_lightning": true,
         "requires_docker_image_installation": true,
         "is_premium": true
-    },
-    {
-        "name": "Warden Terminal",
-        "short_name": "wardenterminal",
-        "supported_archs": ["aarch64", "x86_64"],
-        "short_description": "Bitcoin Dashboard",
-        "author": {"name": "Alpha Zeta", "link": ""},
-        "website": {"name": "GitHub", "link": "https://github.com/pxsocs/warden_terminal"},
-        "description": "A light weight text based Bitcoin Dashboard for Linux based systems.",
-        "category": "bitcoin_app",
-        "hide_status_icon": true,
-        "app_tile_button_href": "/wardenterminal",
-        "app_tile_button_text": "Info",
-        "can_uninstall": true,
-        "can_enable_disable": false,
-        "show_on_homepage": true,
-        "show_on_application_page": true,
-        "homepage_order": 41
-    },
-    {
-        "name": "PyBlock",
-        "short_name": "pyblock",
-        "supported_archs": ["aarch64", "x86_64"],
-        "short_description": "Dashboard",
-        "author": {"name": "curly60e", "link": ""},
-        "website": {"name": "GitHub", "link": "https://github.com/curly60e/pyblock"},
-        "description": "PyBlock is a Bitcoin Dashboard with a Cypherpunk aesthetic.",
-        "category": "bitcoin_app",
-        "hide_status_icon": true,
-        "app_tile_button_href": "/pyblock",
-        "app_tile_button_text": "Info",
-        "can_uninstall": true,
-        "can_enable_disable": false,
-        "show_on_homepage": true,
-        "homepage_order": 42
-    },
-    {
-        "name": "Balance of Satoshis",
-        "short_name": "bos",
-        "short_description": "Lightning Utility",
-        "author": {"name": "Alex Bosworth", "link": ""},
-        "website": {"name": "GitHub", "link": "https://github.com/alexbosworth/balanceofsatoshis"},
-        "description": "Commands for working with LND balances.",
-        "category": "lightning_app",
-        "requires_lightning": true,
-        "hide_status_icon": true,
-        "app_tile_button_href": "/bos",
-        "app_tile_button_text": "Info",
-        "can_uninstall": true,
-        "can_enable_disable": false,
-        "show_on_homepage": true,
-        "homepage_order": 43
     },
     {
         "name": "Netdata",

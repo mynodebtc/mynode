@@ -1,0 +1,29 @@
+# BTC RPC Explorer service
+# /etc/systemd/system/btcrpcexplorer.service
+
+[Unit]
+Description=BTC RPC Explorer
+Wants=bitcoin.service
+After=bitcoin.service
+
+[Service]
+ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=/usr/bin/wait_on_electrs.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare btcrpcexplorer
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_btcrpcexplorer.sh
+WorkingDirectory=/opt/mynode/btcrpcexplorer
+ExecStart=/usr/bin/npm start
+
+User=btcrpcexplorer
+Group=btcrpcexplorer
+Type=simple
+TimeoutSec=120
+Restart=always
+RestartSec=60
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=btcrpcexplorer
+
+[Install]
+WantedBy=multi-user.target

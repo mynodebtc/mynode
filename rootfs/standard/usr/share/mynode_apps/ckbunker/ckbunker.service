@@ -1,0 +1,30 @@
+# CKBunker service
+# /etc/systemd/system/ckbunker.service
+
+[Unit]
+Description=CKBunker
+Wants=bitcoin.service
+After=bitcoin.service
+
+[Service]
+ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_ckbunker.sh
+WorkingDirectory=/opt/mynode/ckbunker
+# nginx serves 9823 (HTTP) and 9824 (HTTPS) behind the MyNode login
+ExecStart=/bin/bash -c  'source env/bin/activate && ckbunker run -c /mnt/hdd/mynode/ckbunker/settings.yaml'
+
+User=ckbunker
+Group=ckbunker
+# CKBunker's settings and its Coldcard data are for its own user (and root)
+UMask=0077
+Type=simple
+TimeoutSec=120
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ckbunker
+
+[Install]
+WantedBy=multi-user.target

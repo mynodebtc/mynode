@@ -26,9 +26,7 @@ sync
 docker rm -f "$APP" 2>/dev/null || true
 
 # Custom uninstall steps
-if [ "$APP" = "bos" ]; then
-    npm uninstall -g balanceofsatoshis
-elif [ "$APP" = "btcpayserver" ]; then
+if [ "$APP" = "btcpayserver" ]; then
     # Stop and clean images
     /usr/local/bin/btcpay-down.sh
     #/usr/local/bin/btcpay-clean.sh # This removes WAY too much!
@@ -47,8 +45,6 @@ elif [ "$APP" = "btcpayserver" ]; then
 
     # Finally remove main folder
     rm -rf /mnt/hdd/mynode/btcpayserver
-elif [ "$APP" = "btcrpcexplorer" ]; then
-    rm -rf /opt/mynode/btc-rpc-explorer
 elif [ "$APP" = "dojo" ]; then
     rm -f /mnt/hdd/mynode/settings/dojo_url
     rm -f /mnt/hdd/mynode/settings/mynode_dojo_install
@@ -68,10 +64,6 @@ elif [ "$APP" = "joininbox" ]; then
     rm -rf /home/joinmarket/*
     rm -rf /home/joinmarket/joininbox-*
     rm -rf /home/joinmarket/.cache
-elif [ "$APP" = "lndmanage" ]; then
-    rm -f /usr/local/bin/lndmanage
-    rm -rf /usr/local/lib/mynode/venv/lndmanage
-    /usr/local/bin/python3 -m pip uninstall -y lndmanage
 elif [ "$APP" = "mempool" ]; then
     cd /mnt/hdd/mynode/mempool
     docker-compose rm

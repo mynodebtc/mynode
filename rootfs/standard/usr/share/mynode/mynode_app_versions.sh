@@ -315,30 +315,12 @@ NBXPLORER_VERSION="2.6.21"
 NBXPLORER_DIGEST="2.6.21 sha256:117b061886f7b1f0a9ebdb0792c0195c77abda855b76dd51b0481bb4cae3fdc3"
 NBXPLORER_VERSION_FILE=/home/bitcoin/.mynode/nbxplorer_version
 
-BTCRPCEXPLORER_VERSION="v3.5.1"
-BTCRPCEXPLORER_SHA256="v3.5.1 731aa12573d541f00a27117784c86307c4c3833d27d2cf33565f71a34b3aa38f"
-BTCRPCEXPLORER_VERSION=$(get_app_version "$BTCRPCEXPLORER_VERSION" "btcrpcexplorer")
-BTCRPCEXPLORER_VERSION_FILE=/home/bitcoin/.mynode/btcrpcexplorer_version
-BTCRPCEXPLORER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/btcrpcexplorer_version_latest
-
 LNBITS_VERSION="v1.7.0"
 LNBITS_DIGEST="v1.7.0 sha256:9fc5157f31339968537beedc9517d22a91b5f2e171fcb42f1ca76f5305502df1"
 LNBITS_VERSION=$(get_app_version "$LNBITS_VERSION" "lnbits")
 LNBITS_VERSION_FILE=/home/bitcoin/.mynode/lnbits_version
 LNBITS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lnbits_version_latest
 
-SPECTER_VERSION="2.3.0"   # Must match usr/share/mynode/venvs/specter.in
-SPECTER_VERSION=$(get_app_version "$SPECTER_VERSION" "specter")
-SPECTER_VERSION_FILE=/home/bitcoin/.mynode/specter_version
-SPECTER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/specter_version_latest
-# Makes Specter ask Bitcoin Core 32+ for v0 PSBTs (applied inside the venv's site-packages)
-SPECTER_PATCH=/usr/share/mynode/patches/specter-v2.3.0.patch
-
-# Note: Newer versions won't be on pypi
-LNDMANAGE_VERSION="0.16.0"   # 64-bit; must match usr/share/mynode/venvs/lndmanage.in
-LNDMANAGE_VERSION=$(get_app_version "$LNDMANAGE_VERSION" "lndmanage")
-LNDMANAGE_VERSION_FILE=/home/bitcoin/.mynode/lndmanage_version
-LNDMANAGE_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndmanage_version_latest
 
 LNDCONNECT_VERSION="v0.2.0"
 LNDCONNECT_ARMV7_SHA256="v0.2.0 5fe4eb6ab64f18cd962f379a3537b2cc876d9094358424fd46d23ce3929405e4"
@@ -347,32 +329,6 @@ LNDCONNECT_VERSION=$(get_app_version "$LNDCONNECT_VERSION" "lndconnect")
 LNDCONNECT_VERSION_FILE=/home/bitcoin/.mynode/lndconnect_version
 LNDCONNECT_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndconnect_version_latest
 
-CKBUNKER_VERSION="v0.9.mynode1"
-CKBUNKER_SHA256="v0.9.mynode1 aeafbda6f9b6abb8f08fe48dbc0b0b83c110714413dfe51ff83b47e80578cc72"
-CKBUNKER_VERSION=$(get_app_version "$CKBUNKER_VERSION" "ckbunker")
-CKBUNKER_VERSION_FILE=/home/bitcoin/.mynode/ckbunker_version
-CKBUNKER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/ckbunker_version_latest
-CKBUNKER_UPGRADE_URL=https://github.com/Coldcard/ckbunker/archive/ae87d17bdaa049e9ca85e706f1facf46a1552448.tar.gz
-
-BOS_VERSION="25.5.0"
-if [ "$IS_32_BIT" = "1" ] || [ "$DEBIAN_VERSION" -lt "11" ]; then
-    BOS_VERSION="13.31.5"   # Newer versions require NodeJS 22+ (these devices stay on NodeJS 18)
-fi
-BOS_VERSION=$(get_app_version "$BOS_VERSION" "bos")
-BOS_VERSION_FILE=/home/bitcoin/.mynode/bos_version
-BOS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/bos_version_latest
-
-PYBLOCK_VERSION="v1.1.9"
-PYBLOCK_SHA256="v1.1.9 f4dcfc632f248109b5dd0cee03ca37e46ad273ec75a08aff16cde21d9e68df93"
-PYBLOCK_VERSION=$(get_app_version "$PYBLOCK_VERSION" "pyblock")
-PYBLOCK_VERSION_FILE=/home/bitcoin/.mynode/pyblock_version
-PYBLOCK_LATEST_VERSION_FILE=/home/bitcoin/.mynode/pyblock_version_latest
-
-WARDENTERMINAL_VERSION="869bb48453e9444691c27d2c8908abf2694094ea"
-WARDENTERMINAL_SHA256="869bb48453e9444691c27d2c8908abf2694094ea 009050f5f34b1a1f4d95acb3cd439deb9ea67075c4636a4cf6602fc0644894d3"
-WARDENTERMINAL_VERSION=$(get_app_version "$WARDENTERMINAL_VERSION" "wardenterminal")
-WARDENTERMINAL_VERSION_FILE=/home/bitcoin/.mynode/wardenterminal_version
-WARDENTERMINAL_LATEST_VERSION_FILE=/home/bitcoin/.mynode/wardenterminal_version_latest
 
 LOG2RAM_VERSION="v1.2.2"
 LOG2RAM_SHA256="v1.2.2 60423549533fc6eb1bc02743cbeda300eb0666b30e782d5701834c8e04324299"

@@ -50,18 +50,18 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/bitcoin.png" alt="" height="48"><br><sub>Bitcoin Core</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/electrs.png" alt="" height="48"><br><sub>Electrum Server</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/btcrpcexplorer/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/specter/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/caravan/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lilywallet/lilywallet.png" alt="" height="48"><br><sub>Lily Wallet</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/joininbox.png" alt="" height="48"><br><sub>JoinMarket</sub></td>
     <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/jam.png"><img src="rootfs/standard/usr/share/mynode_apps/jam/jam.png" alt="" height="48"></picture><br><sub>Jam</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/ckbunker.png" alt="" height="48"><br><sub>CKBunker</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/ckbunker/ckbunker.png" alt="" height="48"><br><sub>CKBunker</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/canary/canary.png" alt="" height="48"><br><sub>Canary</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/wardenterminal.png" alt="" height="48"><br><sub>Warden Terminal</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/pyblock.png" alt="" height="48"><br><sub>PyBlock</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/wardenterminal/wardenterminal.png" alt="" height="48"><br><sub>Warden Terminal</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/pyblock/pyblock.png" alt="" height="48"><br><sub>PyBlock</sub></td>
   </tr>
   <tr><th colspan="7" align="left">Lightning</th></tr>
   <tr>
@@ -75,9 +75,9 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
   </tr>
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/albyhub/albyhub.png" alt="" height="48"><br><sub>Alby Hub</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/bos.png" alt="" height="48"><br><sub>Balance of Satoshis</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/bos/bos.png" alt="" height="48"><br><sub>Balance of Satoshis</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/pool.png" alt="" height="48"><br><sub>Pool</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lndmanage.png" alt="" height="48"><br><sub>LNDManage</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lndmanage/lndmanage.png" alt="" height="48"><br><sub>LNDManage</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lntop/lntop.png" alt="" height="48"><br><sub>lntop</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/chantools.png" alt="" height="48"><br><sub>Channel Tools</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lndconnect.png" alt="" height="48"><br><sub>LNDConnect</sub></td>

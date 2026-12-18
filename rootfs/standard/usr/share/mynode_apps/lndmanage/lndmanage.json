@@ -1,0 +1,57 @@
+{
+    "name": "LNDManage",
+    "short_name": "lndmanage",
+    "author": {
+        "name": "bitromortac",
+        "link": ""
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/bitromortac/lndmanage"
+    },
+    "category": "lightning_app",
+    "short_description": "Lightning Utility",
+    "description": [
+        "lndmanage is a command line tool for advanced channel management of an LND node."
+    ],
+    "linux_user": "root",
+    "latest_version": "0.16.0",
+    "supported_archs": [
+        "aarch64",
+        "x86_64"
+    ],
+    "download_skip": true,
+    "supports_testnet": false,
+    "http_port": null,
+    "https_port": null,
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": true,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": false,
+    "hide_status_icon": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/lndmanage/info",
+    "app_page_show_open_button": false,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "lndmanage is an advanced channel management tool for lnd.",
+                "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
+                "Once you have terminal access, run commands starting with 'lndmanage'. For example: lndmanage status, lndmanage listchannels, lndmanage rebalance ... or lndmanage circle ...",
+                "Enjoy lndmanage!"
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": false,
+    "is_premium": false,
+    "homepage_section": "apps",
+    "homepage_order": 44,
+    "app_type": "custom",
+    "sdk_version": 2
+}

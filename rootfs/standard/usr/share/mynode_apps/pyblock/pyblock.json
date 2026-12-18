@@ -1,0 +1,61 @@
+{
+    "name": "PyBlock",
+    "short_name": "pyblock",
+    "author": {
+        "name": "curly60e",
+        "link": ""
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/curly60e/pyblock"
+    },
+    "category": "bitcoin_app",
+    "short_description": "Dashboard",
+    "description": [
+        "PyBlock is a Bitcoin Dashboard with a Cypherpunk aesthetic."
+    ],
+    "linux_user": "bitcoin",
+    "latest_version": "v1.1.9",
+    "supported_archs": [
+        "aarch64",
+        "x86_64"
+    ],
+    "download_type": "source",
+    "download_source_url": "https://github.com/curly60e/pyblock/archive/refs/tags/{VERSION}.tar.gz",
+    "download_source_sha256": "v1.1.9 f4dcfc632f248109b5dd0cee03ca37e46ad273ec75a08aff16cde21d9e68df93",
+    "supports_testnet": false,
+    "http_port": null,
+    "https_port": null,
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": false,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": false,
+    "hide_status_icon": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/pyblock/info",
+    "app_page_show_open_button": false,
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "PyBlock is a tool for viewing and interacting with your node.",
+                "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
+                "Once you have terminal access, run the following command: sudo mynode-pyblock",
+                "Enter your MyNode password when prompted.",
+                "The first time running PyBlock, you may be prompted for various node information. For more information on filling it out, see the PyBlock GitHub page.",
+                "Enjoy PyBlock!"
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": false,
+    "is_premium": false,
+    "homepage_section": "apps",
+    "homepage_order": 42,
+    "app_type": "custom",
+    "sdk_version": 2
+}

@@ -2,7 +2,8 @@
 
 # Credentials MyNode makes for an app, for the access its app JSON asks for:
 #   bitcoin_rpc_methods  A Bitcoin RPC login limited to these methods. The RPC user is the
-#                        app's short name. ["*"] is every method, for built-in apps only.
+#                        app's short name. ["*"] is every method, for built-in apps and the
+#                        apps in ALL_RPC_METHODS_APPS only.
 #   lnd_permissions      An LND macaroon limited to these permissions, each one either
 #                        "uri:/lnrpc.Lightning/GetInfo" or "entity:action" (as lncli bakemacaroon)
 #   loop_macaroon        true for an app that controls Loop: a copy of Loop's macaroon
@@ -28,6 +29,8 @@ BUILTIN_APPS_FILE=/usr/share/mynode/application_info.json
 BITCOIN_CONF=/mnt/hdd/mynode/bitcoin/bitcoin.conf
 # The Bitcoin RPC logins of apps (mynode_gen_bitcoin_config.sh has this path too)
 BITCOIN_APP_RPC_CONF=/var/lib/mynode/bitcoin_app_rpc.conf
+# Apps outside the built-in list that may ask for every Bitcoin RPC method
+ALL_RPC_METHODS_APPS="specter"
 
 # Prints the JSON of a built-in app. Built-in apps share one list.
 builtin_app_json() {
@@ -44,6 +47,11 @@ app_json() {
     else
         echo "$json"
     fi
+}
+
+# Whether an app may ask for every Bitcoin RPC method
+may_ask_for_every_method() {
+    [ -n "$(builtin_app_json "$1")" ] || [[ " $ALL_RPC_METHODS_APPS " == *" $1 "* ]]
 }
 
 # Sets LINUX_USER, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON for an app.
@@ -71,7 +79,7 @@ load_app() {
         return 1
     fi
     if [ "${#RPC_METHODS[@]}" = "1" ] && [ "${RPC_METHODS[0]}" = "*" ]; then
-        if [ -z "$(builtin_app_json "$app")" ]; then
+        if ! may_ask_for_every_method "$app"; then
             echo "$app cannot ask for every Bitcoin RPC method: only built-in apps can" >&2
             return 1
         fi
@@ -223,7 +231,7 @@ bitcoin_rpc_lines() {
 }
 
 # Checks the file of app logins before it is used: every login has its list of methods, and
-# only the built-in apps that ask for every method have none
+# only the apps that ask for every method, and may, have none
 bitcoin_rpc_file_ok() {
     local file="$1" all_methods_apps name lists
     [ -f "$file" ] && [ ! -L "$file" ] || return 1
@@ -231,6 +239,11 @@ bitcoin_rpc_file_ok() {
     [ "$(grep -cvE '^(#.*|rpcwhitelistdefault=0|rpcauth=[a-z0-9_]+:[0-9a-f]{32}\$[0-9a-f]{64}|rpcwhitelist=[a-z0-9_]+:[a-z0-9]+(,[a-z0-9]+)*)$' "$file")" = "0" ] || return 1
     [ -z "$(sed -n 's/^rpc\(auth\|whitelist\)=\([a-z0-9_]*\):.*/\1 \2/p' "$file" | sort | uniq -d)" ] || return 1
     all_methods_apps=$(jq -r '.[] | select(.bitcoin_rpc_methods == ["*"]) | .short_name' "$BUILTIN_APPS_FILE") || return 1
+    for name in $ALL_RPC_METHODS_APPS; do
+        if [ "$(jq -c '.bitcoin_rpc_methods' "$APPS_DIR/$name/$name.json" 2> /dev/null)" = '["*"]' ]; then
+            all_methods_apps+=$'\n'"$name"
+        fi
+    done
     while read -r name; do
         lists=$(grep -c "^rpcwhitelist=$name:" "$file")
         if grep -qxF "$name" <<< "$all_methods_apps"; then
@@ -271,7 +284,7 @@ bitcoin_rpc_config() {
     if install -d -m 755 -o root -g root "$(dirname "$BITCOIN_APP_RPC_CONF")" && install -m 600 -o root -g root /dev/null "$tmp"; then
         {
             echo "# Bitcoin RPC logins for apps, each limited to the methods in bitcoin_rpc_methods of its app JSON."
-            echo "# A login without a list of methods belongs to a built-in app that asks for every method."
+            echo "# A login without a list of methods belongs to one of the few apps that may ask for every method."
             echo "# MyNode writes this file every time Bitcoin starts. Changes made here are lost."
             # Logins that are not listed here, like MyNode's own, keep every method
             echo "rpcwhitelistdefault=0"

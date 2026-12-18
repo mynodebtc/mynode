@@ -260,6 +260,7 @@ def initialize_application_defaults(app):
     if not "linux_user" in app: app["linux_user"] = "bitcoin"
     if not "services" in app: app["services"] = [app["short_name"]]
     if not "linux_user_in_bitcoin_group" in app: app["linux_user_in_bitcoin_group"] = True
+    if not "linux_user_groups" in app: app["linux_user_groups"] = []
     # Access the app gets its own credentials for (see mynode_app_credentials.sh)
     if not "bitcoin_rpc_methods" in app: app["bitcoin_rpc_methods"] = []
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
@@ -847,6 +848,9 @@ def clear_custom_app_version(short_name):
 ######################################################################################
 ## Single Application Actions
 ######################################################################################
+# plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
+APP_USER_GROUPS = ["plugdev", "debian-tor"]
+
 def create_application_user(app_data):
     #log_message("  Running create_application_user...")
     username = app_data["linux_user"]
@@ -863,6 +867,19 @@ def create_application_user(app_data):
     # If docker app, add them to docker
     if app_data["requires_docker_image_installation"]:
         add_user_to_group(username, "docker")
+
+    # Other groups an app's own user can ask for with linux_user_groups
+    if username not in ["bitcoin", "root", "admin"]:
+        for group in APP_USER_GROUPS:
+            if group not in app_data["linux_user_groups"]:
+                remove_user_from_group(username, group)
+            elif linux_group_exists(group):
+                add_user_to_group(username, group)
+            else:
+                log_message("  Group {} does not exist, {} was not added to it".format(group, username))
+        for group in app_data["linux_user_groups"]:
+            if group not in APP_USER_GROUPS:
+                log_message("  ERROR: linux_user_groups of {} has unknown group {}".format(app_data["short_name"], group))
 
 def update_application_folder_owner(app_data):
     # Folders of an app that moved from the bitcoin user to its own user, or back, keep their old

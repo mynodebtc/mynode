@@ -94,16 +94,16 @@ EOF
         # file is changed, and start it again even if the change fails
         systemctl stop specter
         trap 'rc=$?; systemctl is-enabled --quiet specter && systemctl start --no-block specter || true; exit $rc' EXIT
-        if [ ! -f /mnt/hdd/mynode/specter/config.json ]; then
-            cp -f /usr/share/mynode/specter.conf /mnt/hdd/mynode/specter/config.json
-        fi
+        # Run as Specter's own user
         export SPECTER_PASSWORD="$PASSWORD"
-        /usr/bin/mynode-python - <<'EOF'
+        runuser -u specter -- /usr/bin/mynode-python - <<'EOF'
 import binascii, hashlib, json, os
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"
 CONFIG_FILE = SPECTER_DIR + "/config.json"
 USERS_FILE = SPECTER_DIR + "/users.json"
+# MyNode's settings, for a Specter that has none yet
+CONFIG_TEMPLATE = "/usr/share/mynode_apps/specter/app_data/specter.conf"
 
 # Same format as hash_password() in Specter's user.py (and pre_specter.sh)
 def hash_password(password):
@@ -116,7 +116,7 @@ def write_json(path, data):
         json.dump(data, f, indent=4)
     os.chmod(path, 0o600)
 
-config = json.load(open(CONFIG_FILE))
+config = json.load(open(CONFIG_FILE if os.path.isfile(CONFIG_FILE) else CONFIG_TEMPLATE))
 users = json.load(open(USERS_FILE)) if os.path.isfile(USERS_FILE) else []
 admin = next((u for u in users if u.get("id") == "admin"), None)
 if admin is None:
@@ -139,8 +139,7 @@ write_json(USERS_FILE, users)
 write_json(CONFIG_FILE, config)
 EOF
         unset SPECTER_PASSWORD
-        chown bitcoin:bitcoin /mnt/hdd/mynode/specter/config.json /mnt/hdd/mynode/specter/users.json
-        save_app_password_user_set specter
+        runuser -u specter -- /bin/bash -c 'source /usr/share/mynode/mynode_functions.sh; save_app_password_user_set specter'
         ;;
     *)
         echo "ERROR: Unsupported app: $APP"
