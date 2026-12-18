@@ -292,6 +292,49 @@ MyNode keeps one file of systemd settings for the services of apps that do not u
 
 `ExecStartPre=+` lines run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
 
+## Docker Launcher
+
+An app that runs one container can describe it in the `docker` setting and leave the `docker run` line to MyNode. The service file then starts and stops it with:
+
+```
+User=myapp
+ExecStart=+/usr/bin/mynode-app-docker run myapp
+ExecStop=+/usr/bin/mynode-app-docker stop myapp
+```
+
+The `+` runs those two lines as root. The container itself runs as the app's `linux_user`, which must be the app's own user. `mynode-app-docker print myapp` prints the arguments it would pass to Docker and starts nothing.
+
+```
+"docker": {
+    "image": "myapp",
+    "container_port": 8080,
+    "data_path": "/data",
+    "credentials_path": "/credentials",
+    "platform_files": { "lnd_tls_cert": "/lnd/tls.cert" },
+    "host_access": true,
+    "env": { "LND_ADDRESS": "host.docker.internal:10009" }
+}
+```
+
+| <sub>Setting | <sub>Default | <sub>Description |
+| --- | --- | --- |
+| <sub>`image` | <sub>the app's short name | <sub>The local image to start. It is never downloaded at start: the install script pulls or builds it. |
+| <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
+| <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
+| <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
+| <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `lnd_tls_cert`. |
+| <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
+| <sub>`env` | <sub>{} | <sub>Environment variables for the container. |
+| <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |
+| <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system. |
+| <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. |
+| <sub>`pids_limit` | <sub>512 | <sub>The most processes and threads the container may have. |
+| <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
+
+Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder and the listed `platform_files` are the only paths of the device it gets. An app that needs more keeps its own `docker run` line.
+
+`app_sdk/create.py check <app>` checks the setting and the two service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
+
 ## Versions for Older Devices
 
 An app installs `latest_version` on every device. If some devices need another version, list it in `version_overrides`. The first entry that matches the device is used:
@@ -355,6 +398,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>tor_service_name                  | <sub>myapp | <sub>The name of the app's Tor hidden service folder under /var/lib/tor, without the "mynode_" prefix. Only needed when it differs from the app's short name. |
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
 | <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |
+| <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container, for an app that leaves the docker run line to `mynode-app-docker` (see Docker Launcher). Not set for an app whose service file starts Docker itself. |
 | <sub>requires_electrs                   | <sub>false | <sub>This indicates a dependency on Electrum Server. If true, Electrum Server must be enabled and running before the app can be enabled and started. |
 | <sub>requires_lightning                 | <sub>true | <sub>This indicates a dependency on Lightning. If true, Lightning must be setup and running before the app can be enabled and started. |
 | <sub>show_on_marketplace_page           | <sub>true | <sub>This toggles whether or not the app is displayed on the Marketplace page. Defaults to show_on_application_page. |

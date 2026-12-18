@@ -268,6 +268,8 @@ def initialize_application_defaults(app):
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
+    # How to start the app's container, for apps started by mynode-app-docker
+    if not "docker" in app: app["docker"] = None
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"

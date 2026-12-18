@@ -14,6 +14,7 @@ import re
 import sys
 import json
 import shlex
+import types
 import shutil
 import subprocess
 from argparse import ArgumentParser
@@ -29,6 +30,7 @@ HASHES_SCRIPT = "scripts/print_app_download_hashes.sh"
 APP_INFO_FILE = "rootfs/standard/var/pynode/application_info.py"
 APP_DOC_FILE = "doc/applications.md"
 BUILTIN_APPS_FILE = "rootfs/standard/usr/share/mynode/application_info.json"
+DOCKER_LAUNCHER_FILE = "rootfs/standard/usr/bin/mynode-app-docker"
 
 # A Docker port mapping: "[ip:]host_port:container_port[/protocol]"
 PORT_MAPPING = r'((?:\d{1,3}(?:\.\d{1,3}){3}:)?\d+:\d+(?:/[a-z]+)?)'
@@ -215,6 +217,9 @@ def check_app(short_name, pins_are_errors=False):
     errors += access_errors
     warnings += access_warnings
 
+    errors += check_app_docker(short_name, app_dir, app_data)
+    warnings += check_compose_files(short_name, app_dir)
+
     # A service that starts Docker itself needs the flag, or it is treated as an app without Docker
     # (Service Restrictions in doc/applications.md)
     try:
@@ -325,6 +330,110 @@ def check_app_access(short_name, app_dir, app_data):
             errors.append("ExecStartPre=/usr/bin/wait_on_lnd.sh must come before the credentials step")
 
     return errors, warnings
+
+def load_docker_launcher():
+    # The launcher checks the docker setting on the device; use its rules here. It has no .py
+    # name, so it is run into a module by hand (which also leaves no __pycache__ in the rootfs).
+    path = os.path.join(REPO_DIR, DOCKER_LAUNCHER_FILE)
+    module = types.ModuleType("mynode_app_docker")
+    with open(path) as f:
+        exec(compile(f.read(), path, "exec"), module.__dict__)
+    return module
+
+def check_app_docker(short_name, app_dir, app_data):
+    # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
+    if app_data.get("docker") == None:
+        return []
+    errors = load_docker_launcher().check_docker_block(app_data)
+    block = app_data["docker"] if isinstance(app_data["docker"], dict) else {}
+
+    if not app_data.get("requires_docker_image_installation"):
+        errors.append("docker is set, but requires_docker_image_installation is false")
+    gets_credentials = app_data.get("bitcoin_rpc_methods") or app_data.get("lnd_permissions") or app_data.get("loop_macaroon")
+    if block.get("credentials_path") != None and not gets_credentials:
+        errors.append("docker credentials_path is set, but the app asks for no credentials (bitcoin_rpc_methods, lnd_permissions, loop_macaroon)")
+
+    try:
+        with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
+            service_src = re.sub(r"\\\n", " ", f.read())
+    except IOError:
+        return errors
+    # The launcher needs root, whatever user the rest of the service runs as
+    for setting, step in [("ExecStart", "run"), ("ExecStop", "stop")]:
+        line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)
+        if not re.search(r"^{}\s*$".format(re.escape(line)), service_src, re.M):
+            errors.append("The service must have the line: {}".format(line))
+    if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M):
+        errors.append("The service starts Docker itself; with docker set, only mynode-app-docker does")
+    return errors
+
+COMPOSE_FILE_REGEX = re.compile(r"^(docker-)?compose[A-Za-z0-9._-]*\.ya?ml$")
+DOCKER_SOCKETS = ["/var/run/docker.sock", "/run/docker.sock"]
+
+def get_compose_bind_source(volume):
+    # The host path a compose volume entry mounts, or None for a named volume
+    if isinstance(volume, dict):
+        return str(volume.get("source", "")) if volume.get("type") == "bind" else None
+    source = str(volume).split(":")[0]
+    return source if source.startswith(("/", ".", "~", "$")) else None
+
+def check_compose_files(short_name, app_dir):
+    # Notes on the app's compose files. These are warnings: they do not fail the check.
+    paths = []
+    for root, dirs, files in os.walk(app_dir):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        paths += [os.path.join(root, name) for name in files if COMPOSE_FILE_REGEX.match(name)]
+    if not paths:
+        return []
+    try:
+        import yaml
+    except ImportError:
+        return ["Compose files were not checked: PyYAML is not installed (pip install pyyaml)"]
+
+    warnings = []
+    data_folder = "/mnt/hdd/mynode/{}".format(short_name)
+    for path in sorted(paths):
+        label = os.path.relpath(path, app_dir)
+        try:
+            with open(path) as f:
+                compose = yaml.safe_load(f)
+        except (IOError, yaml.YAMLError) as e:
+            warnings.append("{} could not be read: {}".format(label, str(e).split("\n")[0]))
+            continue
+        services = compose.get("services") if isinstance(compose, dict) else None
+        if not isinstance(services, dict):
+            continue
+        for name, service in sorted(services.items()):
+            if not isinstance(service, dict):
+                continue
+            where = "{} service {}".format(label, name)
+            user = str(service.get("user", "")).strip()
+            if user == "":
+                warnings.append("{} has no user:, so it runs as the image's user (often root)".format(where))
+            elif user.split(":")[0] in ["0", "root"]:
+                warnings.append("{} runs as root".format(where))
+            if "ALL" not in [str(c).upper() for c in (service.get("cap_drop") or [])]:
+                warnings.append("{} does not drop its capabilities (cap_drop: [ALL])".format(where))
+            if service.get("privileged"):
+                warnings.append("{} is privileged".format(where))
+            if service.get("network_mode") == "host":
+                warnings.append("{} uses the host network".format(where))
+            for volume in service.get("volumes") or []:
+                source = get_compose_bind_source(volume)
+                if source == None:
+                    continue
+                if source in DOCKER_SOCKETS:
+                    warnings.append("{} mounts the Docker socket".format(where))
+                elif source != data_folder and not source.startswith(data_folder + "/"):
+                    warnings.append("{} mounts {}, which is outside the app's data folder {}".format(where, source, data_folder))
+            for port in service.get("ports") or []:
+                # check_app_ports() already covers the "host:container" forms
+                if isinstance(port, dict):
+                    if "published" in port and port.get("host_ip") != "127.0.0.1":
+                        warnings.append("{} publishes port {} on all interfaces".format(where, port["published"]))
+                elif not re.fullmatch(PORT_MAPPING, str(port)):
+                    warnings.append("{} publishes {}, which is not a 127.0.0.1:port:port mapping".format(where, port))
+    return warnings
 
 def to_port(value):
     try:

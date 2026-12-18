@@ -1,0 +1,296 @@
+#!/usr/bin/python3 -I
+# Starts and stops the container of an app that describes it with "docker" in its JSON file
+# (see Docker Launcher in doc/applications.md). The launcher runs as root and the container
+# runs as the app's own user.
+#
+#   mynode-app-docker run <app>      start the container in the foreground
+#   mynode-app-docker stop <app>     stop it
+#   mynode-app-docker print <app>    print the docker arguments, one per line, and start nothing
+#
+# app_sdk/create.py loads this file to check an app with the same rules.
+
+import os
+import re
+import sys
+import json
+import pwd
+import stat
+import subprocess
+from argparse import ArgumentParser
+
+APPS_DIR = "/usr/share/mynode_apps"
+STORAGE_DIR = "/mnt/hdd/mynode"
+CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
+DOCKER = "/usr/bin/docker"
+STOP_TIMEOUT = 10
+
+APP_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+USER_NAME_REGEX = re.compile(r"^[a-z_][a-z0-9_-]*$")
+IMAGE_REGEX = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9._-]*)?$")
+CONTAINER_PATH_REGEX = re.compile(r"^(/[A-Za-z0-9._-]+)+$")
+ENV_NAME_REGEX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+MEMORY_REGEX = re.compile(r"^[1-9][0-9]*[kmg]$")
+
+# Files of MyNode itself a container may be given, read-only, under "platform_files"
+PLATFORM_FILES = {
+    "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert",
+}
+
+# Every setting of the block and its value when left out
+DOCKER_DEFAULTS = {
+    "image": None,              # the app's short name
+    "container_port": None,
+    "data_path": None,
+    "credentials_path": None,
+    "platform_files": {},
+    "env": {},
+    "command": [],
+    "host_access": False,
+    "tmpfs": ["/tmp"],
+    "memory": "1g",
+    "pids_limit": 512,
+    "writable_root": False,
+}
+
+# Users an app's container never runs as
+SHARED_USERS = ["root", "bitcoin", "admin"]
+
+
+def is_port(value):
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 65536
+
+def is_container_path(value):
+    if not isinstance(value, str) or not CONTAINER_PATH_REGEX.match(value):
+        return False
+    return not any(part in [".", ".."] for part in value.split("/"))
+
+def get_internal_port(app):
+    # Same default as application_info.py: the HTTP port plus 10000, unless set (or set to null)
+    if "internal_port" in app:
+        return app["internal_port"]
+    try:
+        return int(app.get("http_port")) + 10000
+    except (TypeError, ValueError):
+        return None
+
+def get_docker_settings(app):
+    settings = dict(DOCKER_DEFAULTS)
+    settings.update(app.get("docker") or {})
+    if settings["image"] == None:
+        settings["image"] = app.get("short_name")
+    return settings
+
+# What is wrong with the app's docker block, as a list of messages. Empty when it can be started.
+def check_docker_block(app):
+    errors = []
+    block = app.get("docker")
+    if not isinstance(block, dict):
+        return ['"docker" must be an object']
+    unknown = sorted(set(block) - set(DOCKER_DEFAULTS))
+    if unknown:
+        return ["Unknown setting in docker: {}".format(", ".join(unknown))]
+    settings = get_docker_settings(app)
+
+    short_name = app.get("short_name")
+    if not isinstance(short_name, str) or not APP_NAME_REGEX.match(short_name):
+        errors.append("short_name must be lowercase letters, digits, - or _")
+    user = app.get("linux_user", "bitcoin")
+    if not isinstance(user, str) or not USER_NAME_REGEX.match(user) or user in SHARED_USERS:
+        errors.append("An app with docker needs its own linux_user (not {})".format(", ".join(SHARED_USERS)))
+
+    if not isinstance(settings["image"], str) or not IMAGE_REGEX.match(settings["image"]):
+        errors.append("docker image must be a local image name, such as myapp or myapp:latest")
+    if settings["container_port"] != None:
+        if not is_port(settings["container_port"]):
+            errors.append("docker container_port must be a port number")
+        elif not is_port(get_internal_port(app)):
+            errors.append("docker container_port needs internal_port (or http_port) to publish it on")
+
+    mounts = []
+    for key in ["data_path", "credentials_path"]:
+        if settings[key] != None:
+            if is_container_path(settings[key]):
+                mounts.append(settings[key])
+            else:
+                errors.append("docker {} must be a path in the container, such as /data".format(key))
+    if not isinstance(settings["platform_files"], dict):
+        errors.append("docker platform_files must be an object of name: path in the container")
+    else:
+        for name, path in sorted(settings["platform_files"].items()):
+            if name not in PLATFORM_FILES:
+                errors.append("docker platform_files has unknown file {} (known: {})".format(name, ", ".join(sorted(PLATFORM_FILES))))
+            elif not is_container_path(path):
+                errors.append("docker platform_files {} must be a path in the container".format(name))
+            else:
+                mounts.append(path)
+    if not isinstance(settings["tmpfs"], list) or not all(is_container_path(p) for p in settings["tmpfs"]):
+        errors.append("docker tmpfs must be a list of paths in the container, such as /tmp")
+    else:
+        mounts += settings["tmpfs"]
+    for path in sorted(set(p for p in mounts if mounts.count(p) > 1)):
+        errors.append("docker uses the container path {} more than once".format(path))
+
+    env = settings["env"]
+    if not isinstance(env, dict) or not all(isinstance(k, str) and ENV_NAME_REGEX.match(k) for k in env):
+        errors.append("docker env must be an object of NAME: value")
+    elif not all(isinstance(v, (str, int, float)) for v in env.values()):
+        errors.append("docker env values must be strings, numbers, true or false")
+    if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
+        errors.append("docker command must be a list of strings")
+    for key in ["host_access", "writable_root"]:
+        if not isinstance(settings[key], bool):
+            errors.append("docker {} must be true or false".format(key))
+    if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
+        errors.append("docker memory must be a number followed by k, m or g, such as 512m")
+    if not isinstance(settings["pids_limit"], int) or isinstance(settings["pids_limit"], bool) or settings["pids_limit"] < 1:
+        errors.append("docker pids_limit must be a number above 0")
+    return errors
+
+def env_value(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+def get_storage_folder(app, storage_dir=STORAGE_DIR):
+    return "{}/{}".format(storage_dir, app["short_name"])
+
+def get_credentials_folder(app, credentials_dir=CREDENTIALS_DIR):
+    return "{}/{}".format(credentials_dir, app["short_name"])
+
+def get_network_name(app):
+    return "mynode_{}".format(app["short_name"])
+
+# The docker arguments that start the app's container. The block must have passed
+# check_docker_block(). user_ids is "uid:gid" of the app's user.
+def get_run_args(app, user_ids):
+    settings = get_docker_settings(app)
+    name = app["short_name"]
+    args = ["run", "--rm", "--pull=never",
+            "--name", name,
+            "--user", user_ids,
+            "--cap-drop=ALL",
+            "--security-opt", "no-new-privileges"]
+    if not settings["writable_root"]:
+        args.append("--read-only")
+    for path in settings["tmpfs"]:
+        args += ["--tmpfs", path]
+    args += ["--pids-limit", str(settings["pids_limit"]),
+             "--memory", settings["memory"],
+             "--network", get_network_name(app)]
+    if settings["container_port"] != None:
+        args += ["--publish", "127.0.0.1:{}:{}".format(get_internal_port(app), settings["container_port"])]
+    if settings["host_access"]:
+        args.append("--add-host=host.docker.internal:host-gateway")
+    if settings["data_path"] != None:
+        args += ["--mount", "type=bind,src={},dst={}".format(get_storage_folder(app), settings["data_path"])]
+    if settings["credentials_path"] != None:
+        args += ["--mount", "type=bind,src={},dst={},readonly".format(get_credentials_folder(app), settings["credentials_path"])]
+    for file_name, path in sorted(settings["platform_files"].items()):
+        args += ["--mount", "type=bind,src={},dst={},readonly".format(PLATFORM_FILES[file_name], path)]
+    for env_name, value in sorted(settings["env"].items()):
+        args += ["--env", "{}={}".format(env_name, env_value(value))]
+    args.append(settings["image"])
+    args += settings["command"]
+    return args
+
+
+def fail(message):
+    sys.stderr.write("mynode-app-docker: {}\n".format(message))
+    sys.exit(1)
+
+def load_app(name, apps_dir=APPS_DIR):
+    if not APP_NAME_REGEX.match(name):
+        fail("unusable app name")
+    try:
+        with open("{}/{}/{}.json".format(apps_dir, name, name)) as f:
+            app = json.load(f)
+    except (IOError, ValueError) as e:
+        fail("cannot read the app file of {} ({})".format(name, e))
+    if not isinstance(app, dict) or app.get("short_name") != name:
+        fail("the app file of {} does not name it as short_name".format(name))
+    if app.get("docker") == None:
+        fail("{} has no docker setting".format(name))
+    errors = check_docker_block(app)
+    if errors:
+        fail("{}: {}".format(name, "; ".join(errors)))
+    return app
+
+def get_user_ids(user):
+    try:
+        entry = pwd.getpwnam(user)
+    except KeyError:
+        return None
+    if entry.pw_uid == 0:
+        return None
+    return "{}:{}".format(entry.pw_uid, entry.pw_gid)
+
+# The folders and files the container is given must be what they are meant to be: a real folder
+# for the data, root's folder for the credentials, a real file for each platform file
+def check_host_paths(app):
+    settings = get_docker_settings(app)
+    def mode_of(path):
+        try:
+            return os.lstat(path)
+        except OSError:
+            return None
+    if settings["data_path"] != None:
+        info = mode_of(get_storage_folder(app))
+        if info == None or not stat.S_ISDIR(info.st_mode):
+            fail("{} is not a folder".format(get_storage_folder(app)))
+    if settings["credentials_path"] != None:
+        info = mode_of(get_credentials_folder(app))
+        if info == None or not stat.S_ISDIR(info.st_mode) or info.st_uid != 0:
+            fail("{} is not there or not root's: the app needs its credentials step first".format(get_credentials_folder(app)))
+    for file_name in sorted(settings["platform_files"]):
+        info = mode_of(PLATFORM_FILES[file_name])
+        if info == None or not stat.S_ISREG(info.st_mode):
+            fail("{} is not a file".format(PLATFORM_FILES[file_name]))
+
+def docker_quiet(args):
+    with open(os.devnull, "w") as devnull:
+        return subprocess.call([DOCKER] + args, stdout=devnull, stderr=devnull)
+
+def run(app):
+    user_ids = get_user_ids(app["linux_user"])
+    if user_ids == None:
+        fail("the user {} does not exist".format(app["linux_user"]))
+    check_host_paths(app)
+    args = get_run_args(app, user_ids)
+    # A container left over from an unclean stop holds the name
+    docker_quiet(["rm", "-f", app["short_name"]])
+    network = get_network_name(app)
+    if docker_quiet(["network", "inspect", network]) != 0:
+        if docker_quiet(["network", "create", network]) != 0:
+            fail("cannot create the network {}".format(network))
+    sys.stdout.flush()
+    os.execvp(DOCKER, [DOCKER] + args)
+
+def stop(app):
+    os.execvp(DOCKER, [DOCKER, "stop", "-t", str(STOP_TIMEOUT), app["short_name"]])
+
+def print_args(app):
+    # A device that does not have the user yet (or a development PC) shows the name instead
+    user_ids = get_user_ids(app["linux_user"]) or "{0}:{0}".format(app["linux_user"])
+    print("docker")
+    for arg in get_run_args(app, user_ids):
+        print(arg)
+
+def main():
+    parser = ArgumentParser(description="Start and stop the Docker container of a MyNode app")
+    parser.add_argument("command", choices=["run", "stop", "print"])
+    parser.add_argument("app", help="The app's short name")
+    parser.add_argument("--apps-dir", default=None, help="Read the app from this folder (print only)")
+    args = parser.parse_args()
+
+    if args.apps_dir != None and args.command != "print":
+        fail("--apps-dir is for print only")
+    app = load_app(args.app, args.apps_dir or APPS_DIR)
+    if args.command == "run":
+        run(app)
+    elif args.command == "stop":
+        stop(app)
+    else:
+        print_args(app)
+
+if __name__ == "__main__":
+    main()
