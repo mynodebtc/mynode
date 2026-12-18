@@ -271,6 +271,37 @@ def dev_sync():
     return _ok(synced=synced)
 
 
+@mynode_dev.route("/dev/wallet")
+def dev_wallet():
+    """Put a wallet on the drive that Bitcoin has not loaded, like one an app left behind.
+      name=specter/savings            a wallet Specter no longer has
+      name=specter/savings&in_use=1   a wallet Specter still has (its file in Specter's data folder)
+      name=specter/savings&loaded=1   a wallet Bitcoin has loaded"""
+    name = request.args.get("name", "specter/savings")
+    if not bitcoin_info.is_safe_wallet_path(name):
+        return jsonify({"result": "error", "message": "name must be a wallet name, or folder/name"}), 400
+    loaded = [w for w in get_knob("wallets", {}).get("loaded", []) if w != name]
+    if request.args.get("loaded", "0") == "1":
+        loaded.append(name)
+    else:
+        folder = os.path.join(bitcoin_info.get_bitcoin_wallet_folder(), name)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "wallet.dat"), "w") as f:
+            f.write("(mock wallet file of {})\n".format(name))
+    set_knob("wallets", {"loaded": loaded})
+    specter_file = "/mnt/hdd/mynode/specter/wallets/main/{}.json"
+    if "_hotstorage/" in name:
+        specter_file = "/mnt/hdd/mynode/specter/devices/{}.json"
+    specter_file = specter_file.format(os.path.basename(name))
+    if request.args.get("in_use", "0") == "1":
+        os.makedirs(os.path.dirname(specter_file), exist_ok=True)
+        open(specter_file, "a").close()
+    elif os.path.isfile(specter_file):
+        os.remove(specter_file)
+    bitcoin_info.update_bitcoin_other_info()
+    return _ok(wallet=name)
+
+
 REINDEX_BLOCKS_FOLDER = "/mnt/hdd/mynode/bitcoin/blocks"
 REINDEX_DEBUG_LOG = "/mnt/hdd/mynode/bitcoin/debug.log"
 
@@ -535,6 +566,7 @@ def dev_reset():
     set_knob("misc", {"starting": False})
     set_knob("kernel", {})
     set_knob("memory", {})
+    set_knob("wallets", {})
     real("lightning_info").lnd_ready = True
     real("device_info").cached_data["get_throttled_data"] = ""
     application_info.clear_application_cache()

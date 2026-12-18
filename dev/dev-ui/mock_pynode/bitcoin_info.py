@@ -6,6 +6,7 @@ update_bitcoin_main_info()/update_bitcoin_other_info() code runs unchanged -
 including its data formatting, caching and wallet handling. The sync state is
 driven by the /tmp/mock_state/bitcoin.json knob (dev panel)."""
 import hashlib
+import os
 import time
 import urllib.parse
 
@@ -95,11 +96,27 @@ class FakeAuthServiceProxy(object):
         return fixture("bitcoin.json")["mempool_info"]
 
     def listwallets(self):
-        return list(fixture("bitcoin.json")["wallets"].keys())
+        # The fixture's wallets, plus any that /dev/wallet?loaded=1 added
+        return list(fixture("bitcoin.json")["wallets"].keys()) + get_knob("wallets", {}).get("loaded", [])
+
+    def listwalletdir(self):
+        # Loaded wallets come from the fixture; any other wallet folder on the fixture
+        # drive (/dev/wallet makes one) is a wallet that is not loaded
+        names = self.listwallets()
+        folder = _real.get_bitcoin_wallet_folder()
+        for root, dirs, files in os.walk(folder):
+            name = os.path.relpath(root, folder)
+            if "wallet.dat" in files and name not in names:
+                names.append(name)
+        return {"wallets": [{"name": n} for n in names]}
 
     def getwalletinfo(self):
         wallets = fixture("bitcoin.json")["wallets"]
-        return wallets.get(self._wallet, next(iter(wallets.values())))
+        if self._wallet in wallets:
+            return wallets[self._wallet]
+        info = dict(next(iter(wallets.values())))
+        info.update({"walletname": self._wallet, "balance": 0.0, "unconfirmed_balance": 0.0})
+        return info
 
 
 class _FakeFeeResponse(object):
@@ -128,7 +145,30 @@ def run_bitcoincli_command(cmd):
         return str(e)
 
 
+_real_run_bitcoincli_command_args = _real.run_bitcoincli_command_args
+
+
+def run_bitcoincli_command_args(args):
+    # backupwallet writes a stand-in file for a loaded wallet; the fake bitcoin-cli answers the rest
+    if "backupwallet" in args:
+        wallet = next((a.split("=", 1)[1] for a in args if a.startswith("-rpcwallet=")), None)
+        if wallet not in FakeAuthServiceProxy("").listwallets():
+            return "error code: -18\nRequested wallet does not exist or is not loaded"
+        with open(args[-1], "w") as f:
+            f.write("(mock wallet backup of {})\n".format(wallet))
+        return ""
+    return _real_run_bitcoincli_command_args(args)
+
+
+def copy_file_as_bitcoin(source, destination):
+    # The container has no bitcoin user, so the web UI's own user makes the copy
+    import subprocess
+    subprocess.call(["cp", "-P", source, destination])
+
+
 _real.AuthServiceProxy = FakeAuthServiceProxy
+_real.run_bitcoincli_command_args = run_bitcoincli_command_args
+_real.copy_file_as_bitcoin = copy_file_as_bitcoin
 _real.requests = _FakeRequests()
 _real.get_bitcoin_version = get_bitcoin_version
 _real.run_bitcoincli_command = run_bitcoincli_command

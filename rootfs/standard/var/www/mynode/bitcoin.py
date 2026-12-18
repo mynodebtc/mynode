@@ -10,7 +10,6 @@ import socket
 import json
 import time
 import traceback
-import shutil
 import shlex
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 
@@ -32,6 +31,7 @@ def bitcoin_status_page():
         peerdata  = get_bitcoin_peers()
         networkdata = get_bitcoin_network_info()
         walletdata = get_bitcoin_wallets()
+        unloaded_walletdata = get_bitcoin_unloaded_wallets()
         version = get_bitcoin_version()
 
         # Whitepaper
@@ -91,6 +91,7 @@ def bitcoin_status_page():
         "mempool_size": mempool["display_bytes"],
         "is_testnet_enabled": is_testnet_enabled(),
         "wallets": walletdata,
+        "unloaded_wallets": unloaded_walletdata,
         "bitcoin_whitepaper_exists": bitcoin_whitepaper_exists,
         "version": version,
         "bip37_enabled": is_bip37_enabled(),
@@ -112,25 +113,19 @@ def bitcoin_download_wallet():
         flash("Error finding wallet to download!", category="error")
         return redirect("/bitcoin")
 
-    if not is_safe_wallet_name(wallet_name):
+    if not is_safe_wallet_path(wallet_name):
         flash("Invalid wallet name", category="error")
         return redirect("/bitcoin")
 
-    os.system("mkdir -p /run/mynode/download_wallets")
-    os.system("chown bitcoin:bitcoin /run/mynode/download_wallets")
-    os.system("chmod 700 /run/mynode/download_wallets")
-    run_bitcoincli_command_args(["-rpcwallet={}".format(wallet_name),
-                                 "backupwallet",
-                                 "/run/mynode/download_wallets/{}".format(wallet_name)])
-
-    if not os.path.isfile("/run/mynode/download_wallets/"+wallet_name):
+    filename = export_bitcoin_wallet(wallet_name)
+    if filename == None:
         flash("Error exporting wallet data for download", category="error")
         return redirect("/bitcoin")
 
     t = Timer(3.0, cleanup_download_wallets)
     t.start()
 
-    return download_file(directory="/run/mynode/download_wallets/", filename=wallet_name)
+    return download_file(directory="/run/mynode/download_wallets/", filename=filename)
 
 @mynode_bitcoin.route("/bitcoin/delete_wallet", methods=["POST"])
 def bitcoin_delete_wallet():
@@ -144,15 +139,10 @@ def bitcoin_delete_wallet():
         flash("Error finding wallet to delete!", category="error")
         return redirect("/bitcoin")
 
-    if not is_safe_wallet_name(wallet_name):
-        flash("Invalid wallet name", category="error")
+    error = delete_bitcoin_wallet(wallet_name)
+    if error != None:
+        flash(error, category="error")
         return redirect("/bitcoin")
-
-    run_bitcoincli_command_args(["unloadwallet", wallet_name])
-    shutil.rmtree("/mnt/hdd/mynode/bitcoin/{}".format(wallet_name), ignore_errors=True)
-
-    # Update wallet info
-    update_bitcoin_other_info()
 
     flash("Wallet Deleted", category="message")
     return redirect("/bitcoin")

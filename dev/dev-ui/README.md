@@ -55,6 +55,7 @@ curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/sync?synced=0&progress
 curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/app?name=specter&installed=1'
 curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/service?name=electrs&status=failed'
 curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/memory?state=swapping'
+curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/wallet?name=specter/savings'
 curl -H 'Sec-Fetch-Site: same-origin' 'localhost:8888/dev/reset'
 ```
 

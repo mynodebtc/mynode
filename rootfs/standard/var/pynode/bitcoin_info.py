@@ -6,6 +6,9 @@ import requests
 from bitcoinrpc.authproxy import AuthServiceProxy, JSONRPCException
 import urllib
 import subprocess
+import shutil
+import glob
+import stat
 import copy
 import time
 import os
@@ -20,6 +23,7 @@ bitcoin_recent_blocks_last_cache_height = 566000
 bitcoin_peers = []
 bitcoin_network_info = None
 bitcoin_wallets = None
+bitcoin_unloaded_wallets = None
 bitcoin_mempool = None
 bitcoin_recommended_fees = None
 bitcoin_version = None
@@ -329,6 +333,7 @@ def update_bitcoin_other_info():
     global bitcoin_mempool
     global bitcoin_recommended_fees
     global bitcoin_wallets
+    global bitcoin_unloaded_wallets
 
     while bitcoin_blockchain_info == None:
         # Wait until we have gotten the important info...
@@ -406,11 +411,31 @@ def update_bitcoin_other_info():
                     balances = wallet_rpc_connection.getbalances()["mine"]
                     wallet_info["balance"] = balances["trusted"]
                     wallet_info["unconfirmed_balance"] = balances["untrusted_pending"]
-                wallet_info["can_delete"] = True
-                if wallet_name in ["wallet.dat", "joinmarket_wallet.dat"]:
-                    wallet_info["can_delete"] = False
+                wallet_info["can_download"] = is_safe_wallet_path(w)
+                wallet_info["can_delete"] = can_delete_bitcoin_wallet(w)
+                wallet_info["application"], wallet_info["application_in_use"] = get_bitcoin_wallet_application(w)
                 wallet_data.append(wallet_info)
             bitcoin_wallets = wallet_data
+
+            # Wallets on the drive that are not loaded
+            try:
+                unloaded_data = []
+                for w in rpc_connection.listwalletdir()["wallets"]:
+                    # Skip the copy of JoinMarket's old wallet that pre_bitcoin.sh sets aside
+                    if w["name"].startswith("joinmarket_wallet.dat.legacy-bdb"):
+                        continue
+                    if w["name"] not in wallets:
+                        application, application_in_use = get_bitcoin_wallet_application(w["name"])
+                        unloaded_data.append({"walletname": w["name"],
+                                              "can_download": is_safe_wallet_path(w["name"]),
+                                              "can_delete": can_delete_bitcoin_wallet(w["name"]),
+                                              "application": application,
+                                              "application_in_use": application_in_use})
+                bitcoin_unloaded_wallets = unloaded_data
+            except Exception as e:
+                log_message("update_bitcoin_other_info - UNLOADED WALLETS UNAVAILABLE - {}".format(str(e)))
+                bitcoin_unloaded_wallets = None
+
             create_default_wallets()
 
             # Get recommended fee info (from mempool on port 4080)
@@ -638,6 +663,160 @@ def get_bitcoin_recommended_fees():
 def get_bitcoin_wallets():
     global bitcoin_wallets
     return copy.deepcopy(bitcoin_wallets)
+
+def get_bitcoin_unloaded_wallets():
+    global bitcoin_unloaded_wallets
+    return copy.deepcopy(bitcoin_unloaded_wallets)
+
+def get_bitcoin_wallet_folder():
+    folder = "/mnt/hdd/mynode/bitcoin"
+    if os.path.isfile("/mnt/hdd/mynode/settings/.testnet_enabled"):
+        folder = "/mnt/hdd/mynode/bitcoin/testnet3"
+    # Bitcoin keeps wallets in a "wallets" folder when the data folder has one
+    if os.path.isdir(folder + "/wallets"):
+        return folder + "/wallets"
+    return folder
+
+# Specter names its wallets specter<id>/<name> and its hot wallet devices specter<id>_hotstorage/<name>
+SPECTER_WALLET_REGEX = re.compile(r"^(specter[A-Za-z0-9_.]*)/([A-Za-z0-9_][A-Za-z0-9_.]*)$")
+
+# Returns the application a wallet belongs to (or None) and whether that application still has it
+def get_bitcoin_wallet_application(wallet_name):
+    if wallet_name == "joinmarket_wallet.dat":
+        return "JoinMarket", True
+    match = SPECTER_WALLET_REGEX.match(wallet_name)
+    if match != None:
+        # Specter keeps one file for each wallet and each device, named after it
+        files = "/mnt/hdd/mynode/specter/wallets*/*/{}.json"
+        if match.group(1).endswith("_hotstorage"):
+            files = "/mnt/hdd/mynode/specter/devices*/{}.json"
+        return "Specter", len(glob.glob(files.format(match.group(2)))) > 0
+    return None, False
+
+def can_delete_bitcoin_wallet(wallet_name):
+    if wallet_name in ["wallet.dat", "joinmarket_wallet.dat"]:
+        return False
+    application, application_in_use = get_bitcoin_wallet_application(wallet_name)
+    if application_in_use:
+        return False
+    return is_safe_wallet_path(wallet_name)
+
+# The bitcoin user owns the wallets and the download folder
+def copy_file_as_bitcoin(source, destination):
+    subprocess.call(["runuser", "-u", "bitcoin", "--", "cp", "-P", source, destination],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+# A wallet's journal starts with these bytes while it holds changes the wallet file needs
+WALLET_JOURNAL_IN_USE = b"\xd9\xd5\x05\xf9\x20\xa1\x63\xd7"
+
+# Returns what changes when a wallet file is written, or None if it is not a file at rest
+def get_wallet_file_state(wallet_file):
+    info = os.lstat(wallet_file)
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    journal = wallet_file + "-journal"
+    if os.path.lexists(journal):
+        fd = os.open(journal, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            if os.read(fd, 8) == WALLET_JOURNAL_IN_USE:
+                return None
+        finally:
+            os.close(fd)
+    return (info.st_ino, info.st_size, info.st_mtime_ns)
+
+# Copies the file of a wallet that Bitcoin does not have loaded.
+# Returns True only if the wallet was left alone while the copy was made
+def copy_unloaded_bitcoin_wallet(wallet_name, export_path):
+    try:
+        rpc_connection = AuthServiceProxy("http://%s:%s@127.0.0.1:8332"%(get_bitcoin_rpc_username(), get_bitcoin_rpc_password()), timeout=60)
+        on_drive = [w["name"] for w in rpc_connection.listwalletdir()["wallets"]]
+        if wallet_name in on_drive and wallet_name not in rpc_connection.listwallets():
+            wallet_folder = get_bitcoin_wallet_folder()
+            wallet_path = os.path.join(wallet_folder, wallet_name)
+            if os.path.realpath(wallet_path) == os.path.join(os.path.realpath(wallet_folder), wallet_name):
+                # A wallet is a folder that holds wallet.dat, or a single file
+                wallet_file = wallet_path
+                if os.path.isdir(wallet_path):
+                    wallet_file = os.path.join(wallet_path, "wallet.dat")
+
+                before = get_wallet_file_state(wallet_file)
+                if before != None:
+                    copy_file_as_bitcoin(wallet_file, export_path)
+                    copied = os.lstat(export_path)
+                    if stat.S_ISREG(copied.st_mode) and copied.st_size == before[1] and \
+                       get_wallet_file_state(wallet_file) == before and \
+                       wallet_name not in rpc_connection.listwallets():
+                        return True
+    except Exception as e:
+        log_message("copy_unloaded_bitcoin_wallet - {}".format(str(e)))
+
+    if os.path.lexists(export_path):
+        os.remove(export_path)
+    return False
+
+# Makes a copy of a wallet for download. Bitcoin writes the copy of a wallet it has loaded.
+# Returns the copy's file name in /run/mynode/download_wallets, or None
+def export_bitcoin_wallet(wallet_name):
+    if not is_safe_wallet_path(wallet_name):
+        return None
+
+    # A wallet in a folder (specter/mywallet) is saved as one file, specter_mywallet.dat
+    filename = wallet_name
+    if "/" in wallet_name:
+        filename = wallet_name.replace("/", "_") + ".dat"
+
+    os.system("mkdir -p /run/mynode/download_wallets")
+    os.system("chown bitcoin:bitcoin /run/mynode/download_wallets")
+    os.system("chmod 700 /run/mynode/download_wallets")
+    export_path = "/run/mynode/download_wallets/" + filename
+    if os.path.lexists(export_path):
+        os.remove(export_path)
+    # The second try is for a wallet that an application loaded while its file was being copied
+    for attempt in range(2):
+        run_bitcoincli_command_args(["-rpcwallet={}".format(wallet_name),
+                                     "backupwallet",
+                                     export_path])
+        if os.path.isfile(export_path):
+            return filename
+        if copy_unloaded_bitcoin_wallet(wallet_name, export_path):
+            return filename
+    return None
+
+# Returns an error message, or None once the wallet is gone
+def delete_bitcoin_wallet(wallet_name):
+    application, application_in_use = get_bitcoin_wallet_application(wallet_name)
+    if application_in_use:
+        return "This wallet is managed by {} and cannot be deleted here".format(application)
+    if not can_delete_bitcoin_wallet(wallet_name):
+        return "Invalid wallet name"
+
+    # Only delete what Bitcoin lists as a wallet
+    try:
+        rpc_connection = AuthServiceProxy("http://%s:%s@127.0.0.1:8332"%(get_bitcoin_rpc_username(), get_bitcoin_rpc_password()), timeout=60)
+        wallets_on_drive = [w["name"] for w in rpc_connection.listwalletdir()["wallets"]]
+    except Exception as e:
+        log_message("delete_bitcoin_wallet - could not list wallets - {}".format(str(e)))
+        return "Error finding wallet to delete!"
+    if wallet_name not in wallets_on_drive:
+        return "Error finding wallet to delete!"
+
+    wallet_folder = get_bitcoin_wallet_folder()
+    wallet_path = os.path.join(wallet_folder, wallet_name)
+    if os.path.realpath(wallet_path) != os.path.join(os.path.realpath(wallet_folder), wallet_name):
+        return "Invalid wallet name"
+    if not os.path.exists(wallet_path):
+        return "Error finding wallet to delete!"
+
+    run_bitcoincli_command_args(["unloadwallet", wallet_name])
+    if os.path.isdir(wallet_path):
+        shutil.rmtree(wallet_path, ignore_errors=True)
+    elif os.path.isfile(wallet_path):
+        os.remove(wallet_path)
+    if os.path.exists(wallet_path):
+        return "Error deleting wallet"
+
+    update_bitcoin_other_info()
+    return None
 
 def create_default_wallets():
     default_wallets = ["joinmarket_wallet.dat"]

@@ -193,6 +193,8 @@ def get_dictionary_file_cache(file_path):
 # since bitcoind uses names like wallet.dat.
 SAFE_NAME_REGEX = re.compile(r"^[A-Za-z0-9_]+$")
 SAFE_WALLET_NAME_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*$")
+# A wallet path is a wallet name, or a wallet inside one folder (specter/mywallet)
+SAFE_WALLET_PATH_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*(/[A-Za-z0-9_][A-Za-z0-9_.]*)?$")
 SAFE_VERSION_REGEX = re.compile(r"^[A-Za-z0-9_.-]+$")
 SAFE_TOWER_REGEX = re.compile(r"^[A-Za-z0-9_.:@-]+$")
 
@@ -207,6 +209,13 @@ def is_safe_wallet_name(name):
     if ".." in name:
         return False
     return SAFE_WALLET_NAME_REGEX.match(name) != None
+
+def is_safe_wallet_path(name):
+    if name == None:
+        return False
+    if ".." in name:
+        return False
+    return SAFE_WALLET_PATH_REGEX.match(name) != None
 
 def is_safe_download_url(url):
     if url == None or url == "":
