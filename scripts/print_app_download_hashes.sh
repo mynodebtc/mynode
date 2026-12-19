@@ -41,6 +41,7 @@ canary BACKEND_IMAGE_DIGEST schjonhaug/canary-backend {VERSION}
 canary FRONTEND_IMAGE_DIGEST schjonhaug/canary-frontend {VERSION}
 jam IMAGE_DIGEST ghcr.io/joinmarket-webui/jam-ui-only {VERSION}-clientserver-v0.9.11
 lndboss IMAGE_DIGEST niteshbalusu/lndboss {VERSION}
+nostrrsrelay RUST_IMAGE_DIGEST rust 1.99.1-bookworm
 "
 
 # Toolchains and binaries installed as root by mynode_post_upgrade.sh and setup_device.sh, one pin

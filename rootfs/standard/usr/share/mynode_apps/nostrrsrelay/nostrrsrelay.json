@@ -26,7 +26,9 @@
         "aarch64": "download_url",
         "x86_64": "download_url"
     },
-    "install_env_vars": {},
+    "install_env_vars": {
+        "RUST_IMAGE_DIGEST": "1.99.1-bookworm sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c"
+    },
     "supports_app_page": true,
     "supports_testnet": false,
     "http_port": null,

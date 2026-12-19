@@ -19,6 +19,12 @@ if [ ! -f /mnt/hdd/mynode/nostrrsrelay/config.toml ]; then
     cp -f /usr/share/mynode_apps/nostrrsrelay/app_data/config.toml /mnt/hdd/mynode/nostrrsrelay/config.toml
 fi
 
+# The Dockerfile builds with the newest Rust, which this version does not compile with.
+# RUST_IMAGE_DIGEST ("<tag> <digest>") is set from install_env_vars in nostrrsrelay.json
+RUST_IMAGE="docker.io/library/rust:${RUST_IMAGE_DIGEST%% *}@${RUST_IMAGE_DIGEST##* }"
+sed -i "s#^FROM docker.io/library/rust:1-bookworm as builder\$#FROM $RUST_IMAGE as builder#" Dockerfile
+grep -q "^FROM $RUST_IMAGE as builder\$" Dockerfile
+
 # Remove old containers
 remove_docker_images_by_name 'nostrrsrelay'
 
