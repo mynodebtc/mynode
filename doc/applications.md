@@ -25,7 +25,7 @@ The check looks for missing files, leftover `FILL_IN` placeholders, and an unpin
 Every download must be pinned to a hash, and the pin must be updated whenever `latest_version` changes. Installs fail if a download does not match its pin.
 
 - **Source downloads:** the app is listed in `MARKETPLACE_APPS` in `scripts/print_app_download_hashes.sh`. Run `scripts/print_app_download_hashes.sh <short name>` and paste the printed value into `download_source_sha256` in the app's JSON file.
-- **Docker images:** add the image to `MARKETPLACE_DOCKER_IMAGES` in the same script, run it, and paste the printed value into `IMAGE_DIGEST` in the app's install script. A pin can instead go in `install_env_vars` in the app's JSON, so a version bump only changes the JSON; keep the literal tag in the value, not `{VERSION}`.
+- **Docker images:** add the image to `MARKETPLACE_DOCKER_IMAGES` in the same script, run it, and paste the printed value into `IMAGE_DIGEST` in the app's install script. A pin can instead go in `install_env_vars` in the app's JSON, so a version bump only changes the JSON; keep the literal tag in the value, not `{VERSION}`. An app that sets `docker` (see Docker Launcher) names the image in `docker.pull` and keeps the pin in `install_env_vars`; its install script does not pull anything.
 
 ## Testing on a Device
 
@@ -284,13 +284,13 @@ List the exact calls from the app's source for the version in `latest_version`. 
 
 ## Service Restrictions
 
-MyNode keeps one file of systemd settings for the services of apps that do not use Docker, `/usr/share/mynode/mynode_service_restrictions.conf`. When apps are loaded (`mynode-manage-apps init`, which runs at startup and on every upgrade), each service that qualifies gets a link to that file, `/etc/systemd/system/<service>.service.d/mynode_restrictions.conf`, and the link is removed from every service that does not. A service qualifies when its app does not set `requires_docker_image_installation`, it runs as a user other than root, and its service file does not start Docker itself. The settings today:
+MyNode keeps one file of systemd settings for the services of apps that do not use Docker, `/usr/share/mynode/mynode_service_restrictions.conf`. When apps are loaded (`mynode-manage-apps init`, which runs at startup and on every upgrade), each service that qualifies gets a link to that file, `/etc/systemd/system/<service>.service.d/mynode_restrictions.conf`, and the link is removed from every service that does not. A service qualifies when it runs as a user other than root and its app either does not set `requires_docker_image_installation` or leaves its container to MyNode with `docker` (see Docker Launcher), so the service file does not start Docker itself. The settings today:
 
 - `InaccessiblePaths=-/run/docker.sock`: the service has no Docker access.
 - `NoNewPrivileges=yes`: setuid and setgid programs such as `sudo` run without their extra rights.
 - `SystemCallFilter=~@debug`: no `ptrace` or other debugging calls.
 
-`ExecStartPre=+` lines run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
+Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
 
 ## Docker Launcher
 
@@ -306,7 +306,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 
 ```
 "docker": {
-    "image": "myapp",
+    "pull": "myorg/myapp:{VERSION}",
     "container_port": 8080,
     "data_path": "/data",
     "credentials_path": "/credentials",
@@ -318,7 +318,9 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 
 | <sub>Setting | <sub>Default | <sub>Description |
 | --- | --- | --- |
-| <sub>`image` | <sub>the app's short name | <sub>The local image to start. It is never downloaded at start: the install script pulls or builds it. |
+| <sub>`image` | <sub>the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
+| <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads) and named `image`. A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
+| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source, when the app is installed. Use either `pull` or `build`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
@@ -326,12 +328,14 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
 | <sub>`env` | <sub>{} | <sub>Environment variables for the container. |
 | <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |
-| <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system. |
-| <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. |
+| <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system, owned by the app's user. |
+| <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. Docker leaves it out, with a warning, on a device whose kernel has the memory cgroup turned off, which is the Raspberry Pi default. |
 | <sub>`pids_limit` | <sub>512 | <sub>The most processes and threads the container may have. |
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
 
 Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder and the listed `platform_files` are the only paths of the device it gets. An app that needs more keeps its own `docker run` line.
+
+The app's user is not in the `docker` group, so its scripts (install, uninstall, pre and post) cannot run Docker: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
 
 `app_sdk/create.py check <app>` checks the setting and the two service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
 
@@ -368,7 +372,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>category                           | <sub>lightning_app | <sub>This defines the section the app appears within the Marketplace. Options are bitcoin_app, lightning_app, communication, networking, device_management, and uncategorized. |
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
-| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed, and added to the docker group for Docker apps. Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed. It is added to the docker group for a Docker app whose service file starts Docker itself, and not for one that sets `docker`. Must match User= in the service file. Defaults to bitcoin if not set. |
 | <sub>linux_user_in_bitcoin_group        | <sub>true | <sub>Whether linux_user is added to the bitcoin group. The template sets false, and the app lists what it uses in bitcoin_rpc_methods and lnd_permissions instead (see Bitcoin and Lightning Access). When an installed app changes this to false, its install and data folders are handed from the bitcoin user to linux_user the next time apps are loaded. |
 | <sub>linux_user_groups                  | <sub>[] | <sub>Other groups for the app's own user: "plugdev" to reach USB hardware wallets, "debian-tor" to use Tor's control port. Any other group is ignored. A group left out is taken away again. |
 | <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, which MyNode accepts from LND and Specter only. |

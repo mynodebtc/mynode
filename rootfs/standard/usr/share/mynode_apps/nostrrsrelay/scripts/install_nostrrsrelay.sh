@@ -25,12 +25,6 @@ RUST_IMAGE="docker.io/library/rust:${RUST_IMAGE_DIGEST%% *}@${RUST_IMAGE_DIGEST#
 sed -i "s#^FROM docker.io/library/rust:1-bookworm as builder\$#FROM $RUST_IMAGE as builder#" Dockerfile
 grep -q "^FROM $RUST_IMAGE as builder\$" Dockerfile
 
-# Remove old containers
-remove_docker_images_by_name 'nostrrsrelay'
-
-# Build docker container
-# The HOME=. is a hack to use the current folder since nostrrsrelay user doesn't have a home holder which causes failure
-# A build cache that points at missing layers fails every build: clear it and retry
-HOME=. docker build -t nostrrsrelay . || { HOME=. docker builder prune -af; HOME=. docker build -t nostrrsrelay .; }
+# MyNode builds the Docker image from this folder next ("docker" in nostrrsrelay.json)
 
 echo "================== DONE INSTALLING APP ================="

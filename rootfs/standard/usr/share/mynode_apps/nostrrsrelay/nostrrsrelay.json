@@ -17,6 +17,13 @@
     ],
     "latest_version": "0.10.0",
     "linux_user": "nostrrsrelay",
+    "linux_user_in_bitcoin_group": false,
+    "docker": {
+        "build": true,
+        "container_port": 8080,
+        "data_path": "/data",
+        "command": ["./nostr-rs-relay", "--db", "/data/data", "--config", "/data/config.toml"]
+    },
     "supported_archs": null,
     "download_skip": false,
     "download_type": "source",

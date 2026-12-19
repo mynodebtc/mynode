@@ -6,6 +6,9 @@
 #   mynode-app-docker run <app>      start the container in the foreground
 #   mynode-app-docker stop <app>     stop it
 #   mynode-app-docker print <app>    print the docker arguments, one per line, and start nothing
+#   mynode-app-docker install <app> --version <version> [--digest "<tag> <digest>"] [--custom]
+#                                    get the app's image ("pull" or "build"), when it is installed
+#   mynode-app-docker uninstall <app>  remove the app's container, images and network
 #
 # app_sdk/create.py loads this file to check an app with the same rules.
 
@@ -19,10 +22,13 @@ import subprocess
 from argparse import ArgumentParser
 
 APPS_DIR = "/usr/share/mynode_apps"
+INSTALL_DIR = "/opt/mynode"
 STORAGE_DIR = "/mnt/hdd/mynode"
 CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
 DOCKER = "/usr/bin/docker"
 STOP_TIMEOUT = 10
+# Docker and the tools around it get this environment, whatever the caller's is
+FIXED_ENV = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root"}
 
 APP_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 USER_NAME_REGEX = re.compile(r"^[a-z_][a-z0-9_-]*$")
@@ -30,6 +36,10 @@ IMAGE_REGEX = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9._-]*)?
 CONTAINER_PATH_REGEX = re.compile(r"^(/[A-Za-z0-9._-]+)+$")
 ENV_NAME_REGEX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 MEMORY_REGEX = re.compile(r"^[1-9][0-9]*[kmg]$")
+# "pull": a repository and the tag to get, where {VERSION} is the app's version
+PULL_REGEX = re.compile(r"^([a-z0-9][a-z0-9._/-]*):([A-Za-z0-9_{][A-Za-z0-9._{}-]*)$")
+TAG_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
+DIGEST_REGEX = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 # Files of MyNode itself a container may be given, read-only, under "platform_files"
 PLATFORM_FILES = {
@@ -39,6 +49,8 @@ PLATFORM_FILES = {
 # Every setting of the block and its value when left out
 DOCKER_DEFAULTS = {
     "image": None,              # the app's short name
+    "pull": None,
+    "build": False,
     "container_port": None,
     "data_path": None,
     "credentials_path": None,
@@ -100,6 +112,13 @@ def check_docker_block(app):
 
     if not isinstance(settings["image"], str) or not IMAGE_REGEX.match(settings["image"]):
         errors.append("docker image must be a local image name, such as myapp or myapp:latest")
+    if settings["pull"] != None:
+        if not isinstance(settings["pull"], str) or get_pull_source(settings, "1") == None:
+            errors.append("docker pull must be repository:tag, such as myorg/myapp:{VERSION}")
+        elif settings["build"] == True:
+            errors.append("docker pull and build cannot both be set")
+    if not isinstance(settings["build"], bool):
+        errors.append("docker build must be true or false")
     if settings["container_port"] != None:
         if not is_port(settings["container_port"]):
             errors.append("docker container_port must be a port number")
@@ -151,6 +170,19 @@ def env_value(value):
         return "true" if value else "false"
     return str(value)
 
+# The repository and tag "pull" names for a version of the app. None when it is unusable.
+def get_pull_source(settings, version):
+    match = PULL_REGEX.match(settings["pull"]) if isinstance(settings["pull"], str) else None
+    if match == None:
+        return None
+    tag = match.group(2).replace("{VERSION}", version)
+    if not TAG_REGEX.match(tag):
+        return None
+    return match.group(1), tag
+
+def get_install_folder(app, install_dir=INSTALL_DIR):
+    return "{}/{}".format(install_dir, app["short_name"])
+
 def get_storage_folder(app, storage_dir=STORAGE_DIR):
     return "{}/{}".format(storage_dir, app["short_name"])
 
@@ -172,8 +204,10 @@ def get_run_args(app, user_ids):
             "--security-opt", "no-new-privileges"]
     if not settings["writable_root"]:
         args.append("--read-only")
+    # The app's own, since a temporary file system otherwise takes the owner the path has in the image
+    tmpfs_owner = "uid={},gid={},mode=0700".format(*user_ids.split(":"))
     for path in settings["tmpfs"]:
-        args += ["--tmpfs", path]
+        args += ["--tmpfs", "{}:{}".format(path, tmpfs_owner)]
     args += ["--pids-limit", str(settings["pids_limit"]),
              "--memory", settings["memory"],
              "--network", get_network_name(app)]
@@ -248,7 +282,11 @@ def check_host_paths(app):
 
 def docker_quiet(args):
     with open(os.devnull, "w") as devnull:
-        return subprocess.call([DOCKER] + args, stdout=devnull, stderr=devnull)
+        return subprocess.call([DOCKER] + args, stdout=devnull, stderr=devnull, env=FIXED_ENV)
+
+def docker_shown(args):
+    sys.stdout.flush()
+    return subprocess.call([DOCKER] + args, env=FIXED_ENV)
 
 def run(app):
     user_ids = get_user_ids(app["linux_user"])
@@ -263,10 +301,100 @@ def run(app):
         if docker_quiet(["network", "create", network]) != 0:
             fail("cannot create the network {}".format(network))
     sys.stdout.flush()
-    os.execvp(DOCKER, [DOCKER] + args)
+    os.execve(DOCKER, [DOCKER] + args, FIXED_ENV)
 
 def stop(app):
-    os.execvp(DOCKER, [DOCKER, "stop", "-t", str(STOP_TIMEOUT), app["short_name"]])
+    os.execve(DOCKER, [DOCKER, "stop", "-t", str(STOP_TIMEOUT), app["short_name"]], FIXED_ENV)
+
+# Removes the images of the app: the one it starts and every version of the one it pulls
+def remove_images(app):
+    settings = get_docker_settings(app)
+    names = [settings["image"].split(":")[0]]
+    if settings["pull"] != None:
+        names.append(get_pull_source(settings, "1")[0])
+    try:
+        output = subprocess.check_output([DOCKER, "images", "--format", "{{.ID}} {{.Repository}}"], env=FIXED_ENV)
+    except (OSError, subprocess.CalledProcessError):
+        fail("cannot list the Docker images")
+    image_ids = []
+    for line in output.decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] in names and parts[0] not in image_ids:
+            image_ids.append(parts[0])
+    for image_id in image_ids:
+        docker_quiet(["rmi", "-f", image_id])
+
+# Builds the image from the app's install folder. The folder is the app's own, so it is read
+# as the app's user and handed to Docker as an archive.
+def build_image(app, user):
+    image = get_docker_settings(app)["image"]
+    folder = get_install_folder(app)
+    info = None
+    try:
+        info = os.lstat(folder)
+    except OSError:
+        pass
+    if info == None or not stat.S_ISDIR(info.st_mode):
+        fail("{} is not a folder".format(folder))
+    def build():
+        sys.stdout.flush()
+        archive = subprocess.Popen(["runuser", "-u", user, "--", "tar", "-C", folder, "-cf", "-", "."],
+                                   stdout=subprocess.PIPE, env=FIXED_ENV)
+        result = subprocess.call([DOCKER, "build", "-t", image, "-"], stdin=archive.stdout, env=FIXED_ENV)
+        archive.stdout.close()
+        return archive.wait() == 0, result == 0
+    archived, built = build()
+    if archived and not built:
+        # A build cache that points at missing layers fails every build: clear it and retry
+        docker_quiet(["builder", "prune", "-af"])
+        archived, built = build()
+    if not archived or not built:
+        # An image made from part of the folder is not kept
+        docker_quiet(["rmi", "-f", image])
+        fail("cannot build the image {}".format(image))
+
+# pinned is "<tag> <digest>" for the version MyNode ships. Another version has no digest, and
+# is pulled by its tag only when the user chose it (custom).
+def install(app, version, pinned, custom):
+    settings = get_docker_settings(app)
+    if settings["pull"] == None and not settings["build"]:
+        fail("{} has no pull or build setting to get its image with".format(app["short_name"]))
+    if version == None or not TAG_REGEX.match(version):
+        fail("install needs --version")
+    if get_user_ids(app["linux_user"]) == None:
+        fail("the user {} does not exist".format(app["linux_user"]))
+    reference = None
+    if settings["pull"] != None:
+        source = get_pull_source(settings, version)
+        if source == None:
+            fail("no usable image tag for version {}".format(version))
+        repository, tag = source
+        if pinned:
+            parts = pinned.split()
+            if len(parts) != 2 or not DIGEST_REGEX.match(parts[1]):
+                fail("unusable image digest")
+            if parts[0] == tag:
+                reference = "{}@{}".format(repository, parts[1])
+        if reference == None:
+            if not custom:
+                fail("no image digest for {}:{}".format(repository, tag))
+            print("Custom {} version, pulling {}:{} by tag".format(app["short_name"], repository, tag))
+            reference = "{}:{}".format(repository, tag)
+    # The old container and images go once the request is known to be usable
+    docker_quiet(["rm", "-f", app["short_name"]])
+    remove_images(app)
+    if settings["pull"] != None:
+        if docker_shown(["pull", reference]) != 0:
+            fail("cannot pull {}".format(reference))
+        if docker_shown(["tag", reference, settings["image"]]) != 0:
+            fail("cannot name the image {}".format(settings["image"]))
+    if settings["build"]:
+        build_image(app, app["linux_user"])
+
+def uninstall(app):
+    docker_quiet(["rm", "-f", app["short_name"]])
+    remove_images(app)
+    docker_quiet(["network", "rm", get_network_name(app)])
 
 def print_args(app):
     # A device that does not have the user yet (or a development PC) shows the name instead
@@ -277,9 +405,12 @@ def print_args(app):
 
 def main():
     parser = ArgumentParser(description="Start and stop the Docker container of a MyNode app")
-    parser.add_argument("command", choices=["run", "stop", "print"])
+    parser.add_argument("command", choices=["run", "stop", "print", "install", "uninstall"])
     parser.add_argument("app", help="The app's short name")
     parser.add_argument("--apps-dir", default=None, help="Read the app from this folder (print only)")
+    parser.add_argument("--version", default=None, help="The version to install")
+    parser.add_argument("--digest", default=None, help='The pinned image of the version MyNode ships, as "<tag> <digest>"')
+    parser.add_argument("--custom", action="store_true", help="The user chose this version: one without a digest is pulled by tag")
     args = parser.parse_args()
 
     if args.apps_dir != None and args.command != "print":
@@ -289,6 +420,10 @@ def main():
         run(app)
     elif args.command == "stop":
         stop(app)
+    elif args.command == "install":
+        install(app, args.version, args.digest, args.custom)
+    elif args.command == "uninstall":
+        uninstall(app)
     else:
         print_args(app)
 

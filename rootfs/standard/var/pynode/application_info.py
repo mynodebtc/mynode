@@ -877,6 +877,8 @@ def create_application_user(app_data):
     # If docker app, add them to docker
     if is_app_user_in_docker_group(app_data):
         add_user_to_group(username, "docker")
+    elif username not in ["bitcoin", "root", "admin"]:
+        remove_user_from_group(username, "docker")
 
     # Other groups an app's own user can ask for with linux_user_groups
     if username not in ["bitcoin", "root", "admin"]:
@@ -1016,6 +1018,25 @@ def check_app_download_hash(app_data, path):
     if sha256.hexdigest() != pinned_hash.lower():
         raise ValueError("Download hash mismatch for {} {}".format(app_data["short_name"], version))
     log_message("  Download hash OK for {} {}".format(app_data["short_name"], version))
+
+# An app with "docker" set leaves its image to MyNode: its own user cannot use Docker
+def install_application_docker_image(app_data):
+    if not app_data.get("docker"):
+        return
+    log_message("  Running install_application_docker_image...")
+    cmd = ["/usr/bin/mynode-app-docker", "install", app_data["short_name"], "--version", str(app_data["latest_version"])]
+    digest = (app_data["install_env_vars"] or {}).get("IMAGE_DIGEST")
+    if digest:
+        cmd += ["--digest", str(digest)]
+    if app_data["has_custom_version"]:
+        cmd.append("--custom")
+    # Output goes to stderr, like the install script's, so it shows on the console
+    subprocess.check_call(cmd, stdout=2)
+
+def uninstall_application_docker_image(app_data):
+    if not app_data.get("docker"):
+        return
+    run_linux_cmd(["/usr/bin/mynode-app-docker", "uninstall", app_data["short_name"]], ignore_failure=True)
 
 def install_application_tarball(app_data):
     log_message("  Running install_application_tarball...")
@@ -1198,12 +1219,13 @@ def get_service_user_and_docker(service, systemd_dir):
     runs_docker = re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", text, re.M)
     return (user.group(1) if user else "root"), runs_docker != None
 
-# The services that get the restrictions file: each service of an app that does not use Docker,
-# when it runs as a user other than root and does not start Docker itself
+# The services that get the restrictions file: each service of an app that does not start Docker
+# itself (it does not use Docker, or MyNode starts its container), when it runs as a user other
+# than root
 def get_restricted_services(apps, systemd_dir="/etc/systemd/system"):
     restricted = set()
     for app in apps:
-        if app.get("requires_docker_image_installation", False):
+        if app.get("requires_docker_image_installation", False) and not app.get("docker"):
             continue
         for service in app.get("services", [app.get("short_name", "")]):
             if not isinstance(service, str) or not SERVICE_NAME_REGEX.match(service):
@@ -1474,6 +1496,10 @@ def upgrade_dynamic_apps(short_name="all"):
                                 home_folder = app_data["install_folder"]
                             subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME={} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], home_folder, app_name), shell=True, env=my_env)
 
+                            # Get the image of an app whose container MyNode starts. The install
+                            # script has run, so a folder that is built from is ready.
+                            install_application_docker_image(app_data)
+
                             # Mark update latest version if success
                             log_message("  Upgrade success!")
                             set_file_contents("/home/bitcoin/.mynode/{}_version".format(app_name), app_data["latest_version"])
@@ -1530,6 +1556,9 @@ def uninstall_dynamic_app(short_name):
         except Exception as e:
             print("  Exception: {}".format(str(e)))
     
+    # Remove the container and image of an app whose container MyNode starts
+    uninstall_application_docker_image(app_data)
+
     # Revoke and delete the credentials MyNode made for the app
     run_linux_cmd(["/usr/bin/mynode_app_credentials.sh", "remove", short_name], ignore_failure=True)
 

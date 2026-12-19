@@ -15,6 +15,41 @@
         "A GUI For BalanceOfSatoshis."
     ],
     "latest_version": "v2.19.1",
+    "linux_user": "lndboss",
+    "linux_user_in_bitcoin_group": false,
+    "lnd_permissions": [
+        "address:read",
+        "address:write",
+        "info:read",
+        "info:write",
+        "invoices:read",
+        "invoices:write",
+        "message:read",
+        "message:write",
+        "offchain:read",
+        "offchain:write",
+        "onchain:read",
+        "onchain:write",
+        "peers:read",
+        "peers:write",
+        "signer:generate",
+        "signer:read"
+    ],
+    "docker": {
+        "pull": "niteshbalusu/lndboss:{VERSION}",
+        "container_port": 8055,
+        "data_path": "/.bosgui",
+        "credentials_path": "/credentials",
+        "platform_files": { "lnd_tls_cert": "/.lnd/tls.cert" },
+        "host_access": true,
+        "env": {
+            "BOS_DATA_PATH": "/.bosgui",
+            "LNDBOSS_DIRECTORY": "/.bosgui",
+            "NODE_ENV": "production",
+            "PORT": "8055",
+            "BOS_DEFAULT_LND_SOCKET": "host.docker.internal:10009"
+        }
+    },
     "supported_archs": null,
     "download_skip": false,
     "download_type": "source",

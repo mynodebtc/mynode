@@ -75,14 +75,10 @@ EOF
 cat << EOF > /mnt/hdd/mynode/lndboss/local/credentials.json
 {
   "cert_path": "/.lnd/tls.cert",
-  "macaroon_path": "/.lnd/data/chain/bitcoin/mainnet/admin.macaroon",
+  "macaroon_path": "/credentials/lnd.macaroon",
   "socket": "host.docker.internal:10009"
 }
 EOF
 
-
-# Create env file
-MY_UID=$(id -u)
-MY_GID=$(id -g)
-echo "UID=$MY_UID" >  /mnt/hdd/mynode/lndboss/env
-echo "GID=$MY_GID" >> /mnt/hdd/mynode/lndboss/env
+# Left by earlier versions, which started the container from the service file
+rm -f /mnt/hdd/mynode/lndboss/env

@@ -340,6 +340,9 @@ def load_docker_launcher():
         exec(compile(f.read(), path, "exec"), module.__dict__)
     return module
 
+# docker or docker-compose where a shell script has a command
+DOCKER_COMMAND_REGEX = re.compile(r"^[^#\n]*?(?:^|[;&|({!]|\b(?:then|do|else|if|while|sudo|exec)\b)\s*(?:\w+=\S*\s+)*(?:/usr(?:/local)?/bin/)?docker(?:-compose)?(?:\s|$)", re.M)
+
 def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
     if app_data.get("docker") == None:
@@ -353,11 +356,29 @@ def check_app_docker(short_name, app_dir, app_data):
     if block.get("credentials_path") != None and not gets_credentials:
         errors.append("docker credentials_path is set, but the app asks for no credentials (bitcoin_rpc_methods, lnd_permissions, loop_macaroon)")
 
+    # MyNode gets the image when the app is installed, since the app's own user cannot use Docker
+    if block.get("pull") == None and block.get("build") != True:
+        errors.append("docker needs pull or build, so MyNode can get the image when the app is installed")
+    if isinstance(block.get("pull"), str) and ":" in block["pull"]:
+        image, tag_template = block["pull"].split(":", 1)
+        if ["IMAGE_DIGEST", image, tag_template] not in get_marketplace_docker_images(short_name):
+            errors.append("docker pull needs the line '{} IMAGE_DIGEST {} {}' in MARKETPLACE_DOCKER_IMAGES in {}, and its digest as IMAGE_DIGEST in install_env_vars".format(short_name, image, tag_template, HASHES_SCRIPT))
+    scripts_dir = os.path.join(app_dir, "scripts")
+    for script in sorted(os.listdir(scripts_dir)) if os.path.isdir(scripts_dir) else []:
+        if not script.endswith(".sh"):
+            continue
+        with open(os.path.join(scripts_dir, script)) as f:
+            if DOCKER_COMMAND_REGEX.search(f.read()):
+                errors.append("scripts/{} runs Docker, which the app's own user cannot do when docker is set".format(script))
+
     try:
         with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
             service_src = re.sub(r"\\\n", " ", f.read())
     except IOError:
         return errors
+    # What the container is given is in the app JSON
+    if re.search(r"^EnvironmentFile=", service_src, re.M):
+        errors.append("The service has EnvironmentFile; with docker set, put the values in docker env instead")
     # The launcher needs root, whatever user the rest of the service runs as
     for setting, step in [("ExecStart", "run"), ("ExecStop", "stop")]:
         line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)

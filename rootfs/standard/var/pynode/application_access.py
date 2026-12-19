@@ -169,9 +169,10 @@ LEGACY_AREAS = [
 ]
 
 
-# Docker apps are started by their own user, which needs the docker group for it
+# A Docker app whose service starts Docker itself does it as the app's user, which needs the
+# docker group for it. MyNode starts the container of an app with "docker" set, so its user does not.
 def is_app_user_in_docker_group(app):
-    return bool(app.get("requires_docker_image_installation"))
+    return bool(app.get("requires_docker_image_installation")) and not app.get("docker")
 
 def get_app_access_level(app):
     user = app.get("linux_user", "bitcoin")

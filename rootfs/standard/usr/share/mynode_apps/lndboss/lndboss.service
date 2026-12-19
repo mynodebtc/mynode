@@ -9,32 +9,18 @@ After=www.service docker_images.service
 [Service]
 WorkingDirectory=/opt/mynode/lndboss
 
-EnvironmentFile=-/mnt/hdd/mynode/lndboss/env
-
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lndboss
 ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_lndboss.sh ]; then /bin/bash /usr/bin/service_scripts/pre_lndboss.sh; fi'
-ExecStartPre=-/usr/bin/docker rm -f lndboss
-ExecStart=/usr/bin/docker run --rm \
-  --name lndboss \
-  --publish 127.0.0.1:18055:8055 \
-  --env BOS_DATA_PATH="/.bosgui" \
-  --env LNDBOSS_DIRECTORY="/.bosgui" \
-  --env NODE_ENV="production" \
-  --env PORT="8055" \
-  --env BOS_DEFAULT_LND_SOCKET="host.docker.internal:10009" \
-  --user ${UID}:${GID} \
-  --volume /mnt/hdd/mynode/lndboss:/.bosgui \
-  --mount type=bind,src=/mnt/hdd/mynode/lnd/tls.cert,dst=/.lnd/tls.cert,readonly \
-  --mount type=bind,src=/mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet/admin.macaroon,dst=/.lnd/data/chain/bitcoin/mainnet/admin.macaroon,readonly \
-  --add-host=host.docker.internal:host-gateway \
-  lndboss
+ExecStart=+/usr/bin/mynode-app-docker run lndboss
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_lndboss.sh ]; then /bin/bash /usr/bin/service_scripts/post_lndboss.sh; fi'
-ExecStop=/usr/bin/docker stop -t 2 lndboss
+ExecStop=+/usr/bin/mynode-app-docker stop lndboss
 
-User=bitcoin
-Group=bitcoin
+User=lndboss
+Group=lndboss
 Type=simple
-TimeoutSec=120
+TimeoutSec=240
 Restart=always
 RestartSec=60
 StandardOutput=journal
