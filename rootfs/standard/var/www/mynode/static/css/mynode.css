@@ -2386,7 +2386,7 @@ html:has(.mn_section_nav) {
     vertical-align: 1px;
 }
 
-/* What an app can reach, on its page and in the install prompt */
+/* An app's permissions, on its page and in the install prompt */
 .app_access_table {
     font-size: 12px;
     margin-left: 10px;
@@ -2402,32 +2402,33 @@ html:has(.mn_section_nav) {
     vertical-align: top;
     line-height: 20px;
 }
-.app_access_state {
-    display: inline-block;
-    min-width: 48px;
+.app_access_table td.app_access_state {
+    padding-right: 14px;
     font-weight: 500;
+    white-space: nowrap;
 }
 .app_access_yes {
     color: #2b8a3e;
 }
-.app_access_no,
 .app_access_details summary {
     color: #868e96;
 }
 .app_access_tag {
     display: inline-block;
-    padding: 0 8px;
+    padding: 0 9px;
     margin: 0 4px 4px 0;
-    border: 1px solid #d0d4d9;
+    border: 1px solid #c9d3de;
     border-radius: 10px;
     line-height: 18px;
-    color: #495057;
+    color: #212529;
+    background-color: #eef2f6;
     white-space: nowrap;
 }
-.app_access_tag_highlight {
-    border-color: #f19c00;
-    color: #b35c00;
-    background-color: #ffb70026;
+.app_access_tag i,
+.app_access_tag svg {
+    margin-right: 5px;
+    font-size: 11px;
+    color: #4a6785;
 }
 .app_access_details summary {
     cursor: pointer;
@@ -2446,4 +2447,8 @@ html:has(.mn_section_nav) {
 }
 .ui-dialog .app_access_note {
     margin-left: 0;
+}
+.app_access_heading {
+    margin: 0 0 4px 0;
+    font-weight: 500;
 }

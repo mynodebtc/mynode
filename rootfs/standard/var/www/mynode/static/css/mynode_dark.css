@@ -505,36 +505,34 @@ body .ui-tooltip.ui-widget {
     color: #ffffff;
 }
 
-/* App access. The install prompt is a dialog, which stays light. */
+/* App permissions. The install prompt is a dialog, which stays light. */
 .app_access_yes {
     color: #69db7c;
 }
-.app_access_no,
 .app_access_details summary {
     color: #8b949e;
 }
 .app_access_tag {
     border-color: #ffffff2e;
-    color: #c9d1d9;
+    color: #e6edf3;
+    background-color: #ffffff14;
 }
-.app_access_tag_highlight {
-    border-color: #f19c00;
-    color: #ffc04d;
-    background-color: #ffb70024;
+.app_access_tag i,
+.app_access_tag svg {
+    color: #8fb3d9;
 }
 .ui-dialog .app_access_yes {
     color: #2b8a3e;
 }
-.ui-dialog .app_access_no,
 .ui-dialog .app_access_details summary {
     color: #868e96;
 }
 .ui-dialog .app_access_tag {
-    border-color: #d0d4d9;
-    color: #495057;
+    border-color: #c9d3de;
+    color: #212529;
+    background-color: #eef2f6;
 }
-.ui-dialog .app_access_tag_highlight {
-    border-color: #f19c00;
-    color: #b35c00;
-    background-color: #ffb70026;
+.ui-dialog .app_access_tag i,
+.ui-dialog .app_access_tag svg {
+    color: #4a6785;
 }

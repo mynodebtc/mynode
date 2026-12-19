@@ -57,43 +57,46 @@ function start_install(short_name) {
 function make_access_table(access) {
     var table = $("<table>").addClass("info_table app_access_table");
     $.each(access.rows, function(i, row) {
+        var state = $("<td>").addClass("app_access_state app_access_yes").text("\u2713 Yes");
         var cell = $("<td>");
-        if (row.granted) {
-            cell.append( $("<span>").addClass("app_access_state app_access_yes").text("\u2713 Yes") );
-            $.each(row.summary, function(j, item) {
-                cell.append( $("<span>").addClass("app_access_tag" + (item.highlight ? " app_access_tag_highlight" : "")).text(item.text) );
+        $.each(row.summary, function(j, item) {
+            var tag = $("<span>").addClass("app_access_tag");
+            tag.append( $("<i>").addClass(item.icon), document.createTextNode(item.text) );
+            cell.append(tag);
+        });
+        if (row.details && row.details.length > 0) {
+            var list = $("<ul>");
+            $.each(row.details, function(j, line) {
+                list.append( $("<li>").text(line) );
             });
-            if (row.details && row.details.length > 0) {
-                var list = $("<ul>");
-                $.each(row.details, function(j, line) {
-                    list.append( $("<li>").text(line) );
-                });
-                cell.append( $("<details>").addClass("app_access_details").append( $("<summary>").text("Details"), list ) );
-            }
-        } else {
-            cell.append( $("<span>").addClass("app_access_state app_access_no").text("\u2715 No") );
+            cell.append( $("<details>").addClass("app_access_details").append( $("<summary>").text("Details"), list ) );
         }
-        table.append( $("<tr>").append( $("<th>").text(row.name), cell ) );
+        table.append( $("<tr>").append( $("<th>").text(row.name), state, cell ) );
     });
     return table;
 }
 
-// Ask before installing. An app whose access is known gets it listed.
+// Ask before installing, and list the app's permissions.
 function install(name, short_name) {
     $.getJSON("/api/get_app_info", {app: short_name}).done(function(app) {
         var contents = $("<div>");
-        if (app && app.access && app.access.rows && app.access.rows.length > 0) {
-            contents.append( $("<p>").text(name+" will have this access:"), make_access_table(app.access) );
-            if (app.access.note) {
-                contents.append( $("<p>").addClass("app_access_note").text(app.access.note) );
+        if (app && app.access && app.access.rows) {
+            contents.append( $("<p>").addClass("app_access_heading").text("App Permissions") );
+            if (app.access.rows.length > 0) {
+                contents.append( make_access_table(app.access) );
             }
+            $.each([app.access.empty_text, app.access.legacy_text, app.access.note], function(i, text) {
+                if (text) {
+                    contents.append( $("<p>").addClass("app_access_note").text(text) );
+                }
+            });
         }
         contents.append( $("<p>").text("Installing will reboot your device.") );
         contents.dialog({
             title: "Install "+name,
             resizable: false,
             height: "auto",
-            width: 600,
+            width: Math.min(720, $(window).width() - 20),
             modal: true,
             position: { my: "center top", at: "center top", of: window, collision: "none" },
             buttons: {

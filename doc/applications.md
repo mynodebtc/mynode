@@ -374,7 +374,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, which MyNode accepts from LND and Specter only. |
 | <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
 | <sub>loop_macaroon                      | <sub>false | <sub>Gives the app a copy of Loop's macaroon (see Bitcoin and Lightning Access). |
-| <sub>access_note                        | <sub>"" | <sub>One sentence shown with the app's access on its page and when it is installed, for access the other settings do not describe. |
+| <sub>access_note                        | <sub>"" | <sub>One sentence shown under App Permissions on the app's page and when it is installed, for access the other settings do not describe. |
 | <sub>services                           | <sub>[short_name] | <sub>The app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>version_overrides                  | <sub>[] | <sub>Other versions for devices that can't run latest_version (see Versions for Older Devices). |
