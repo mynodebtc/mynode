@@ -268,6 +268,11 @@ def initialize_application_defaults(app):
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
+    # Read only for App Permissions: see the settings table in doc/applications.md
+    if not "access_type" in app: app["access_type"] = ""        # command_line, exception or removed
+    if not "access_uses" in app: app["access_uses"] = []        # Areas a command-line tool uses
+    if not "access_from" in app: app["access_from"] = ""        # The app entry whose services are this app's
+    if not "access_account" in app: app["access_account"] = ""  # A built-in app's account, when not linux_user
     # How to start the app's container, for apps started by mynode-app-docker
     if not "docker" in app: app["docker"] = None
     if not is_safe_name(app["linux_user"]):
@@ -421,6 +426,12 @@ def initialize_applications():
             log_message("ERROR: Could not initialize dynamic app {} - {}".format(app_name, str(e)))
             app = {"name":"???", "short_name": app_name, "error": "APP INIT EXCEPTION: {}".format(str(e))}
             apps.append( initialize_application_defaults( app ) )
+
+    # An app whose services are another entry's shows that entry's permissions
+    apps_by_name = {app["short_name"]: app for app in apps}
+    for app in apps:
+        if app["access_from"] in apps_by_name:
+            app["access"] = get_application_access(app, apps_by_name[app["access_from"]])
 
     mynode_applications = copy.deepcopy(apps)
 

@@ -48,6 +48,8 @@
         }
     ],
     "can_uninstall": true,
+    "access_type": "exception",
+    "access_note": "This app has full system access in order to change network settings and set up a VPN. That also lets it reach the node's funds.",
     "can_reinstall": true,
     "can_enable_disable": true,
     "is_beta": false,

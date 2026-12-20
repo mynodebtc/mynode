@@ -85,6 +85,7 @@
     {
         "name": "Electrum Server",
         "short_name": "electrs",
+        "linux_user_in_bitcoin_group": false,
         "linux_user": "electrs",
         "bitcoin_rpc_methods": [
             "estimatesmartfee",
@@ -118,6 +119,10 @@
     {
         "name": "BTCPay Server",
         "short_name": "btcpayserver",
+        "access_type": "exception",
+        "access_account": "root",
+        "access_uses": ["Lightning", "Bitcoin"],
+        "access_note": "This app has full system access because it manages its own Docker containers.",
         "bitcoin_rpc_methods": [
             "createwallet",
             "estimatesmartfee",
@@ -181,6 +186,7 @@
     {
         "name": "Mempool",
         "short_name": "mempool",
+        "access_account": "mempool",
         "bitcoin_rpc_methods": [
             "decoderawtransaction",
             "estimatesmartfee",
@@ -240,6 +246,7 @@
     {
         "name": "Dojo",
         "short_name": "dojo",
+        "access_type": "removed",
         "author": {"name": "Samourai", "link":"https://samouraiwallet.com/"},
         "website": {"name": "Dojo", "link": "https://samouraiwallet.com/dojo"},
         "description": [
@@ -269,6 +276,7 @@
     {
         "name": "Whirlpool",
         "short_name": "whirlpool",
+        "access_type": "removed",
         "author": {"name": "Samourai", "link":"https://samouraiwallet.com/"},
         "website": {"name": "Whirlpool", "link": "https://samouraiwallet.com/whirlpool"},
         "description": [
@@ -296,6 +304,7 @@
         "comment": "===== Keep shortname as joininbox so upgrades work =====",
         "name": "JoinMarket",
         "short_name": "joininbox",
+        "access_from": "joinmarket",
         "supported_archs": ["aarch64", "x86_64"],
         "author": {"name": "AdamISZ", "link":"https://github.com/AdamISZ"},
         "website": {"name": "GitHub", "link": "https://github.com/JoinMarket-Org/joinmarket-clientserver"},
@@ -319,6 +328,8 @@
     {
         "name": "Joinmarket",
         "short_name": "joinmarket",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user_groups": ["debian-tor"],
         "linux_user": "joinmarket",
         "bitcoin_rpc_methods": [
             "createwallet",

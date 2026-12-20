@@ -7,6 +7,7 @@
         <th>{{row.name}}</th>
         <td class="app_access_state app_access_yes">&#10003; Yes</td>
         <td>
+            {% if row.text %}<span class="app_access_row_text">{{row.text}}</span>{% endif %}
             {% for item in row.summary %}<span class="app_access_tag"><i class="{{item.icon}}"></i>{{item.text}}</span>{% endfor %}
             {% if row.details %}
             <details class="app_access_details">
@@ -22,8 +23,8 @@
 {% if app.access.empty_text %}
 <p class="app_access_note">{{app.access.empty_text}}</p>
 {% endif %}
-{% if app.access.legacy_text %}
-<p class="app_access_note">{{app.access.legacy_text}}</p>
+{% if app.access.level_text %}
+<p class="app_access_note">{{app.access.level_text}}</p>
 {% endif %}
 {% if app.access.note %}
 <p class="app_access_note">{{app.access.note}}</p>

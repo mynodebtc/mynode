@@ -59,6 +59,9 @@ function make_access_table(access) {
     $.each(access.rows, function(i, row) {
         var state = $("<td>").addClass("app_access_state app_access_yes").text("\u2713 Yes");
         var cell = $("<td>");
+        if (row.text) {
+            cell.append( $("<span>").addClass("app_access_row_text").text(row.text) );
+        }
         $.each(row.summary, function(j, item) {
             var tag = $("<span>").addClass("app_access_tag");
             tag.append( $("<i>").addClass(item.icon), document.createTextNode(item.text) );
@@ -85,7 +88,7 @@ function install(name, short_name) {
             if (app.access.rows.length > 0) {
                 contents.append( make_access_table(app.access) );
             }
-            $.each([app.access.empty_text, app.access.legacy_text, app.access.note], function(i, text) {
+            $.each([app.access.empty_text, app.access.level_text, app.access.note], function(i, text) {
                 if (text) {
                     contents.append( $("<p>").addClass("app_access_note").text(text) );
                 }

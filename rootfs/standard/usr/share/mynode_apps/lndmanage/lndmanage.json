@@ -47,6 +47,8 @@
         }
     ],
     "can_uninstall": true,
+    "access_type": "command_line",
+    "access_uses": ["Lightning"],
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_premium": false,

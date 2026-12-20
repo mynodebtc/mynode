@@ -2430,6 +2430,12 @@ html:has(.mn_section_nav) {
     font-size: 11px;
     color: #4a6785;
 }
+.app_access_row_text {
+    display: inline-block;
+    margin: 0 4px 4px 0;
+    line-height: 20px;
+    font-weight: 500;
+}
 .app_access_details summary {
     cursor: pointer;
     width: fit-content;
