@@ -11,7 +11,8 @@
 # They are kept in $APP_CREDENTIALS_DIR/<app>/, where the app's user can read them:
 #   bitcoin_rpc_password  Made when Bitcoin starts, since bitcoind only reads logins then
 #   bitcoin_rpc.env       The same login as BTC_RPC_USER, BTC_RPC_PASSWORD, BTC_RPC_HOST,
-#                         BTC_RPC_PORT and BTC_RPC_PROTOCOL, for EnvironmentFile= in a service
+#                         BTC_RPC_PORT and BTC_RPC_PROTOCOL, for EnvironmentFile= in a service.
+#                         This one is root's: systemd reads it, and the app gets the variables.
 #   lnd.macaroon          Baked every time the app starts, which revokes the one before
 #   loop.macaroon         Copied every time the app starts, if Loop has made one
 # LND's TLS certificate is /mnt/hdd/mynode/lnd/tls.cert, which every user can read.
@@ -166,7 +167,8 @@ make_bitcoin_rpc_password() {
     mv -f "$tmp" "$file"
 }
 
-# Writes the app's Bitcoin RPC login as environment variables, from its password file
+# Writes the app's Bitcoin RPC login as environment variables, from its password file. The file
+# is root's, like every file a service loads with EnvironmentFile=.
 write_bitcoin_rpc_env() {
     local app="$1" dir password tmp
     dir=$(app_dir "$app")
@@ -184,7 +186,6 @@ write_bitcoin_rpc_env() {
         echo "BTC_RPC_PORT=8332"
         echo "BTC_RPC_PROTOCOL=http"
     } > "$tmp"
-    set_file_owner "$tmp"
     mv -fT "$tmp" "$dir/bitcoin_rpc.env"
 }
 
@@ -270,6 +271,10 @@ bitcoin_rpc_config() {
         return 1
     fi
     work=$(mktemp -d) || return 1
+
+    # An environment file that is not root's was written by an older MyNode. The app's next
+    # start writes it again.
+    find "$APP_CREDENTIALS_DIR" -mindepth 2 -maxdepth 2 -name bitcoin_rpc.env ! -user root -delete 2> /dev/null
 
     # Take out an include line from before. One can also come from a custom config that was
     # saved from the running one, where a browser ends each line with a carriage return.

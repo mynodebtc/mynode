@@ -230,6 +230,13 @@ def check_app(short_name, pins_are_errors=False):
     if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M) and not app_data.get("requires_docker_image_installation"):
         errors.append("The service starts Docker, but requires_docker_image_installation is false")
 
+    # A file the service loads is one MyNode writes as root (Service Restrictions in doc/applications.md)
+    for env_file in re.findall(r"^EnvironmentFile=-?(\S+)", service_src, re.M):
+        if not env_file.startswith(("/run/mynode/", "/var/lib/mynode/app_credentials/{}/".format(short_name))):
+            errors.append("EnvironmentFile {} is not in /run/mynode/ or the app's credentials folder".format(env_file))
+    if re.search(r"^Environment=(.*[\s\"'])?PATH=", service_src, re.M):
+        errors.append("Environment sets PATH for every step of the service; set it on the ExecStart line instead")
+
     return errors, warnings
 
 # Match apply_version_override() in application_info.py

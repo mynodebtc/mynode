@@ -5,7 +5,11 @@
 # WeTTY only accepts browser connections from the origins it is given, so list each address the
 # node can be opened at: its IPs, host name, mynode.local, Tailscale name and Tor address. It is
 # opened over HTTPS only (through nginx), since its pages do not load over HTTP.
-ORIGINS_FILE=/opt/mynode/wetty/.allowed_origins
+ORIGINS_FILE=/run/mynode/wetty.env
+
+# Nothing here uses the app's folder. The list was kept in it before.
+cd /
+rm -f /opt/mynode/wetty/.allowed_origins
 
 # The list is read once at start, so at boot wait (up to 30 seconds) for the LAN address
 for i in $(seq 1 30); do

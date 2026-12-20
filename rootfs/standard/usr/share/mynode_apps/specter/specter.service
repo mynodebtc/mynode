@@ -18,11 +18,9 @@ Environment=SPECTER_DATA_FOLDER=/mnt/hdd/mynode/specter
 # node that is set to autodetect.
 EnvironmentFile=-/var/lib/mynode/app_credentials/specter/bitcoin_rpc.env
 
-# nginx serves 25441 (HTTPS) behind the MyNode login
-ExecStart=/opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 127.0.0.1 --port 25442
-
-Environment=PATH=/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/sbin:/bin
-
+# nginx serves 25441 (HTTPS) behind the MyNode login. Only Specter itself gets its own programs
+# on the path.
+ExecStart=/usr/bin/env PATH=/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 127.0.0.1 --port 25442
 
 User=specter
 Group=specter

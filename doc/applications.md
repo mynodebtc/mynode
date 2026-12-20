@@ -253,7 +253,7 @@ The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/ap
 | File | Contents |
 |---|---|
 | `bitcoin_rpc_password` | The app's RPC password, on one line. It stays the same while the app is installed. After an uninstall, the next start of Bitcoin replaces it. |
-| `bitcoin_rpc.env` | The same login as environment variables: `BTC_RPC_USER`, `BTC_RPC_PASSWORD`, `BTC_RPC_HOST`, `BTC_RPC_PORT` and `BTC_RPC_PROTOCOL`. A service can load it with `EnvironmentFile=-/var/lib/mynode/app_credentials/<short_name>/bitcoin_rpc.env`. Keep the dash: the file is not there before the credentials step of the first start, and systemd reads it again for each later step. |
+| `bitcoin_rpc.env` | The same login as environment variables: `BTC_RPC_USER`, `BTC_RPC_PASSWORD`, `BTC_RPC_HOST`, `BTC_RPC_PORT` and `BTC_RPC_PROTOCOL`. A service can load it with `EnvironmentFile=-/var/lib/mynode/app_credentials/<short_name>/bitcoin_rpc.env`. Keep the dash: the file is not there before the credentials step of the first start, and systemd reads it again for each later step. This file is root's, so the app gets the variables from its service and reads the password file when it needs the login another way. |
 | `lnd.macaroon` | The app's macaroon, baked again every time the app starts. Baking a new one revokes the one before, and uninstalling the app revokes it. |
 | `loop.macaroon` | A copy of Loop's macaroon, made every time the app starts. It is not there if Loop has not run yet. |
 
@@ -290,7 +290,7 @@ MyNode keeps one file of systemd settings for the services of apps that do not u
 - `NoNewPrivileges=yes`: setuid and setgid programs such as `sudo` run without their extra rights.
 - `SystemCallFilter=~@debug`: no `ptrace` or other debugging calls.
 
-Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. An app with more than one service, or with a service not named after the app, lists them in `services`.
+Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. A file a service loads with `EnvironmentFile=` has to be one MyNode writes as root: the app's `bitcoin_rpc.env`, or a file in `/run/mynode/` that a root step of the service writes. The check reports any other path. `Environment=` must not set `PATH`, which would apply to the root steps too: put `/usr/bin/env PATH=...` in front of the program on the `ExecStart=` line, as Specter does. An app with more than one service, or with a service not named after the app, lists them in `services`.
 
 ## Docker Launcher
 
