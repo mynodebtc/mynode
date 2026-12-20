@@ -1104,6 +1104,15 @@ def clear_installed_version(short_name):
     run_linux_cmd(["rm", "-rf", "/home/bitcoin/.mynode/{}_version".format(short_name)])
     run_linux_cmd(["rm", "-rf", "/mnt/hdd/mynode/settings/{}_version".format(short_name)])
 
+# Clears the installed version of each app outside the built-in list that installs a Docker
+# image. mynode_docker_images.sh installs an app again when it is marked installed and has no
+# version. An app that can no longer be installed keeps its version.
+def clear_docker_app_versions():
+    for short_name in get_dynamic_app_names():
+        app = get_application(short_name)
+        if app and app["requires_docker_image_installation"] and app["can_reinstall"]:
+            clear_installed_version(short_name)
+
 def restart_application(short_name):
     try:
         subprocess.check_output(["systemctl", "restart", short_name])

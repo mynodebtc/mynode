@@ -6,6 +6,11 @@ echo "Stopping MyNode services..."
 # Mark we are shutting down
 touch /run/mynode/shutting_down
 
+# Stop installing Docker apps. An upgrade installs apps itself, and the rest is done after
+# the restart.
+date
+systemctl stop docker_images
+
 # Stop dynamic apps
 date
 mynode-manage-apps stop

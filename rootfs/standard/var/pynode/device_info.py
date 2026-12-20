@@ -1649,9 +1649,13 @@ def reset_docker():
     # Reset marker files
     os.system("rm -f /mnt/hdd/mynode/settings/mempool_version")
     os.system("rm -f /mnt/hdd/mynode/settings/dojo_version")
-    os.system("rm -f /mnt/hdd/mynode/settings/jam_version")
     os.system("rm -f /home/bitcoin/.mynode/lnbits_version")
-    os.system("rm -f /mnt/hdd/mynode/settings/albyhub_version")
+    # Apps outside the built-in list are installed again when they have no version
+    try:
+        from application_info import clear_docker_app_versions
+        clear_docker_app_versions()
+    except Exception as e:
+        log_message("ERROR: Could not clear the versions of Docker apps - {}".format(str(e)))
 
     # Delete Dojo files
     os.system("rm -rf /opt/download/dojo")

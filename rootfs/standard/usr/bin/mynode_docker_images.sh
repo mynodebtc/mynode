@@ -59,6 +59,25 @@ remove_btcpayserver_containers() {
     docker rm $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
 }
 
+# Install the apps outside the built-in list that install a Docker image, are marked installed
+# and have no version. Resetting Docker leaves them that way, and so does an install that was
+# cut short.
+install_apps_without_version() {
+    local json app
+    for json in /usr/share/mynode_apps/*/*.json; do
+        app=$(basename "$(dirname "$json")")
+        if [ "$(basename "$json")" != "$app.json" ] || ! should_install_app "$app"; then
+            continue
+        fi
+        if [ -f "/home/bitcoin/.mynode/${app}_version" ] || [ -f "/mnt/hdd/mynode/settings/${app}_version" ]; then
+            continue
+        fi
+        if [ "$(jq -r '.requires_docker_image_installation == true and .can_reinstall != false' "$json" 2> /dev/null)" = "true" ]; then
+            mynode-manage-apps upgrade "$app" || true
+        fi
+    done
+}
+
 # Drive should be mounted, let's still wait a bit
 sleep 10s
 
@@ -289,6 +308,10 @@ while true; do
 
     rm -f /run/mynode/installing_docker_images
     touch /run/mynode/installing_docker_images_completed_once
+
+    # After the file above is removed: the services of these apps wait on it, and each app is
+    # started as soon as it is installed
+    install_apps_without_version
 
     if [ $INSTALL_FAILED = 1 ]; then
         # Something transient - come back in five minutes instead of a day
