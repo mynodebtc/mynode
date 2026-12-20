@@ -462,14 +462,13 @@ def page_lnd_change_alias():
     if alias == None or alias == "":
         flash("Empty Alias", category="error")
         return redirect(url_for(".page_lnd"))
-    if len(alias) > 34 or any(ord(c) < 32 or ord(c) == 127 for c in alias):
-        flash("Invalid Alias", category="error")
+    alias_bytes = alias.encode('utf-8', 'ignore')
+    # LND refuses to start with an alias over 32 bytes
+    if len(alias_bytes) > 32 or any(ord(c) < 32 or ord(c) == 127 for c in alias):
+        flash("Invalid Alias: use up to 32 bytes (emoji and accented letters count as more than one)", category="error")
         return redirect(url_for(".page_lnd"))
     with open("/mnt/hdd/mynode/settings/.lndalias", "w") as f:
-        alias_bytes = alias.encode('utf-8')
-        utf8_alias = alias_bytes.decode('utf-8', 'ignore')
-        f.write(utf8_alias)
-        f.close()
+        f.write(alias_bytes.decode('utf-8'))
 
     # Restart LND
     restart_lnd()

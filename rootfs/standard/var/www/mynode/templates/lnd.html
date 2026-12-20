@@ -16,8 +16,16 @@
 
                 function change_alias() {
                     $("#change_alias_form").submit();
-                    change_alias_dialog.dialog( "close" );
                 }
+                // LND allows at most 32 bytes of UTF-8 (emoji and accented letters take several)
+                $("#change_alias_form").on("submit", function(e) {
+                    if (new TextEncoder().encode($("#alias").val()).length > 32) {
+                        e.preventDefault();
+                        $("#alias_error").show();
+                        return;
+                    }
+                    change_alias_dialog.dialog( "close" );
+                });
                 change_alias_dialog = $( "#change-alias-dialog" ).dialog({
                     autoOpen: false,
                     resizable: false,
@@ -33,6 +41,7 @@
                     },
                     open: function() {
                         $("#alias").val(alias)
+                        $("#alias_error").hide()
                         $("#password_change_alias").val("")
                     }
                 });
@@ -649,7 +658,8 @@
                 <p>The LND alias is a public name for your lightning node and you can modify it with the form below.</p>
                 <b>New Alias:</b>
                 <br/>
-                <input type="text" name="alias" id="alias" value="" class="text ui-widget-content ui-corner-all" size="34" maxlength="34">
+                <input type="text" name="alias" id="alias" value="" class="text ui-widget-content ui-corner-all" size="34" maxlength="32">
+                <p id="alias_error" style="display:none; color:red;">The alias is too long. It can be up to 32 bytes, and emoji and accented letters count as more than one.</p>
 
                 <!-- Allow form submission with keyboard without duplicating the dialog button -->
                 <input type="submit" tabindex="-1" style="position:absolute; top:-1000px">

@@ -117,7 +117,10 @@ if [ -f /var/lib/tor/mynode_lnd/hostname ]; then
 fi
 
 # Set Alias
-ALIAS=$(head -n 1 /mnt/hdd/mynode/settings/.lndalias | tr -d '\000-\037\177')
+# LND refuses to start with an alias over 32 bytes or with invalid UTF-8, which earlier
+# versions of the alias form allowed. Cut it to whole characters within 32 bytes.
+ALIAS=$(head -n 1 /mnt/hdd/mynode/settings/.lndalias | tr -d '\000-\037\177' | \
+    python3 -I -c 'import sys; a = sys.stdin.buffer.read().decode("utf-8", "ignore"); sys.stdout.buffer.write(a.encode("utf-8")[:32].decode("utf-8", "ignore").encode("utf-8"))')
 LND_CONF_TMP=$(mktemp)
 ALIAS="$ALIAS" awk '/^alias=/ { print "alias=" ENVIRON["ALIAS"]; next } { print }' /mnt/hdd/mynode/lnd/lnd.conf > $LND_CONF_TMP && \
     cat $LND_CONF_TMP > /mnt/hdd/mynode/lnd/lnd.conf
