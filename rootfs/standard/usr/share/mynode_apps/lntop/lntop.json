@@ -15,7 +15,9 @@
         "lntop is an interactive text-mode channels viewer for Unix systems."
     ],
     "latest_version": "v0.4.0",
-    "linux_user": "root",
+    "linux_user": "lntop",
+    "linux_user_in_bitcoin_group": false,
+    "command_path": "bin/lntop",
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",

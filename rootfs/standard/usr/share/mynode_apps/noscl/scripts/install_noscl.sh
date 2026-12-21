@@ -8,12 +8,17 @@ set -e
 
 echo "==================== INSTALLING APP ===================="
 
-# The current directory is the app install folder and the app tarball from GitHub
-# has already been downloaded and extracted. Any additional env variables specified
-# in the JSON file are also present.
-
+# The current directory is the app install folder. noscl has no download: Go builds it into the bin
+# folder, and MyNode links its command (command_path in noscl.json).
 source /etc/profile.d/go.sh
+export GOBIN="$(pwd)/bin"
+export GOPATH="$(pwd)/build"
+export GOCACHE="$(pwd)/build/cache"
 
 go install github.com/fiatjaf/noscl@$VERSION
+
+# Go makes the folders of the modules it downloaded read-only
+go clean -modcache
+rm -rf build
 
 echo "================== DONE INSTALLING APP ================="

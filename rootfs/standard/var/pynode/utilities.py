@@ -197,11 +197,18 @@ SAFE_WALLET_NAME_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*$")
 SAFE_WALLET_PATH_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*(/[A-Za-z0-9_][A-Za-z0-9_.]*)?$")
 SAFE_VERSION_REGEX = re.compile(r"^[A-Za-z0-9_.-]+$")
 SAFE_TOWER_REGEX = re.compile(r"^[A-Za-z0-9_.:@-]+$")
+# A file inside an app's install folder (bin/myapp). No part can start with a dot, so none is "..".
+SAFE_COMMAND_PATH_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$")
 
 def is_safe_name(name):
     if name == None:
         return False
     return SAFE_NAME_REGEX.match(name) != None
+
+def is_safe_command_path(path):
+    if path == None:
+        return False
+    return SAFE_COMMAND_PATH_REGEX.match(path) != None
 
 def is_safe_wallet_name(name):
     if name == None:

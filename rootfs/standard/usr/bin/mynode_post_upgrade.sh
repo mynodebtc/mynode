@@ -500,11 +500,6 @@ if ! skip_base_upgrades ; then
 
 fi
 
-# lndmanage is rebuilt when its lock file or the Python for apps changed and its version did not
-if should_install_app "lndmanage" && [ -e /usr/local/lib/mynode/venv/lndmanage ] && has_app_python; then
-    build_root_venv lndmanage "import lndmanage" || true
-fi
-
 # Upgrade BTC
 echo "Upgrading BTC..."
 ARCH="UNKNOWN"
@@ -1002,18 +997,28 @@ if [ -f $LNDG_VENV_CFG ] && ! grep -q "^home = /usr/local/lib/mynode/python/" $L
 fi
 
 # Reinstall these apps when their venv is missing or not on the Python for apps
-for VENV_APP in specter ckbunker pyblock wardenterminal; do
+for VENV_APP in specter ckbunker pyblock wardenterminal lndmanage; do
     if should_install_app $VENV_APP && has_app_python && ! venv_uses_app_python /opt/mynode/$VENV_APP/env; then
         rm -f /home/bitcoin/.mynode/${VENV_APP}_version /mnt/hdd/mynode/settings/${VENV_APP}_version
     fi
 done
 
-# Warden Terminal is installed again when its lock file changed too
-WARDENTERMINAL_LOCK_HASH=$(sha256sum < /usr/share/mynode/venvs/wardenterminal.lock | cut -d' ' -f1)
-if should_install_app wardenterminal && has_app_python && \
-   [ "$(cat /opt/mynode/wardenterminal/env/.mynode_lock_sha256 2> /dev/null)" != "$WARDENTERMINAL_LOCK_HASH" ]; then
-    rm -f /home/bitcoin/.mynode/wardenterminal_version /mnt/hdd/mynode/settings/wardenterminal_version
-fi
+# Warden Terminal and lndmanage are installed again when their lock file changed too
+for VENV_APP in wardenterminal lndmanage; do
+    LOCK_HASH=$(sha256sum < /usr/share/mynode/venvs/$VENV_APP.lock | cut -d' ' -f1)
+    if should_install_app $VENV_APP && has_app_python && \
+       [ "$(cat /opt/mynode/$VENV_APP/env/.mynode_lock_sha256 2> /dev/null)" != "$LOCK_HASH" ]; then
+        rm -f /home/bitcoin/.mynode/${VENV_APP}_version /mnt/hdd/mynode/settings/${VENV_APP}_version
+    fi
+done
+
+# Install these tools again when they are not in their own folder (older versions installed them for
+# the whole device). The old copy keeps working until the new one is in.
+for TOOL in bos lntop noscl; do
+    if should_install_app $TOOL && [ ! -e /opt/mynode/$TOOL/bin/$TOOL ]; then
+        rm -f /home/bitcoin/.mynode/${TOOL}_version /mnt/hdd/mynode/settings/${TOOL}_version
+    fi
+done
 
 # Upgrade Dynamic Applications
 mynode-manage-apps upgrade || true

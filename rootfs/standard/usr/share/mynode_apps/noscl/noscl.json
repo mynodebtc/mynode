@@ -15,7 +15,9 @@
         "Command line client for Nostr."
     ],
     "latest_version": "v0.6.0",
-    "linux_user": "root",
+    "linux_user": "noscl",
+    "linux_user_in_bitcoin_group": false,
+    "command_path": "bin/noscl",
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",

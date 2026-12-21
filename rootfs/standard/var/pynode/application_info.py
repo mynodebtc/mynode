@@ -284,6 +284,7 @@ def initialize_application_defaults(app):
     if not "version_overrides" in app: app["version_overrides"] = []    # Other versions for older devices
     apply_version_override(app)
     if not "previous_install_folder" in app: app["previous_install_folder"] = None
+    if not "command_path" in app: app["command_path"] = None    # A command-line tool's program in its install folder
     if not "download_skip" in app: app["download_skip"] = False
     if not "download_type" in app: app["download_type"] = "source"      # source or binary
     if not "download_source_url" in app: app["download_source_url"] = "not_specified"
@@ -875,6 +876,9 @@ def clear_custom_app_version(short_name):
 # plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
 APP_USER_GROUPS = ["plugdev", "debian-tor"]
 
+# Where the commands of command-line tools are linked (see command_path)
+APP_COMMANDS_FOLDER = "/usr/local/bin"
+
 def create_application_user(app_data):
     #log_message("  Running create_application_user...")
     username = app_data["linux_user"]
@@ -974,6 +978,41 @@ def create_application_folders(app_data):
 
     create_application_install_folder(app_data)
     create_application_storage_folder(app_data)
+
+def get_application_command_link(app_data):
+    return "{}/{}".format(APP_COMMANDS_FOLDER, app_data["short_name"])
+
+def install_application_command(app_data):
+    # Put a command-line tool on the PATH, under the app's short name. Its install script runs as
+    # the app's own user, which can't write there. The finished install folder is given to root, and
+    # changes again only when the tool is installed, upgraded or uninstalled.
+    if app_data["command_path"] == None:
+        return
+    install_folder = app_data["install_folder"]
+    program = "{}/{}".format(install_folder, app_data["command_path"])
+    link = get_application_command_link(app_data)
+    if not is_safe_name(app_data["short_name"]) or not is_safe_command_path(app_data["command_path"]):
+        raise ValueError("App {} has an unusable command_path".format(app_data["short_name"]))
+    if not os.path.isfile(program) or not os.access(program, os.X_OK):
+        raise ValueError("The install did not make {}".format(program))
+    if os.path.lexists(link) and not os.path.islink(link):
+        raise ValueError("{} exists and is not a link".format(link))
+
+    log_message("  Adding command {}...".format(link))
+    run_linux_cmd(["chown", "-R", "root:root", install_folder])
+    run_linux_cmd(["ln", "-sfn", program, link + ".new"])
+    run_linux_cmd(["mv", "-T", link + ".new", link])
+
+    # The new command works, so the copy an older version installed can go
+    run_linux_cmd(["/usr/bin/mynode_remove_old_command.sh", app_data["short_name"]], ignore_failure=True)
+
+def uninstall_application_command(app_data):
+    if app_data["command_path"] == None or not is_safe_name(app_data["short_name"]):
+        return
+    link = get_application_command_link(app_data)
+    if os.path.islink(link) and os.readlink(link).startswith(app_data["install_folder"] + "/"):
+        os.remove(link)
+    run_linux_cmd(["/usr/bin/mynode_remove_old_command.sh", app_data["short_name"]], ignore_failure=True)
 
 def create_application_tor_service(app_data):
     has_ports = False
@@ -1523,6 +1562,9 @@ def upgrade_dynamic_apps(short_name="all"):
                             # script has run, so a folder that is built from is ready.
                             install_application_docker_image(app_data)
 
+                            # Add the command of a command-line tool
+                            install_application_command(app_data)
+
                             # Mark update latest version if success
                             log_message("  Upgrade success!")
                             set_file_contents("/home/bitcoin/.mynode/{}_version".format(app_name), app_data["latest_version"])
@@ -1581,6 +1623,9 @@ def uninstall_dynamic_app(short_name):
     
     # Remove the container and image of an app whose container MyNode starts
     uninstall_application_docker_image(app_data)
+
+    # Remove the command of a command-line tool
+    uninstall_application_command(app_data)
 
     # Revoke and delete the credentials MyNode made for the app
     run_linux_cmd(["/usr/bin/mynode_app_credentials.sh", "remove", short_name], ignore_failure=True)

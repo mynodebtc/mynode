@@ -14,7 +14,9 @@
     "description": [
         "lndmanage is a command line tool for advanced channel management of an LND node."
     ],
-    "linux_user": "root",
+    "linux_user": "lndmanage",
+    "linux_user_in_bitcoin_group": false,
+    "command_path": "env/bin/lndmanage",
     "latest_version": "0.16.0",
     "supported_archs": [
         "aarch64",

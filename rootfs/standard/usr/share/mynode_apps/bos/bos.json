@@ -14,7 +14,9 @@
     "description": [
         "Commands for working with LND balances."
     ],
-    "linux_user": "root",
+    "linux_user": "bos",
+    "linux_user_in_bitcoin_group": false,
+    "command_path": "bin/bos",
     "latest_version": "25.5.0",
     "version_overrides": [
         {

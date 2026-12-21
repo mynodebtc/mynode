@@ -351,6 +351,20 @@ The app's user is not in the `docker` group, so its scripts (install, uninstall,
 
 `app_sdk/create.py check <app>` checks the setting and the service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
 
+## Command-Line Tools
+
+A tool people run from the Linux terminal, such as Balance of Satoshis, has no service file and sets `"access_type": "command_line"`. It is installed as its own `linux_user`, which can only write to the app's install and data folders, so the install script puts the program in the install folder and `command_path` says where:
+
+```
+"linux_user": "myapp",
+"linux_user_in_bitcoin_group": false,
+"command_path": "bin/myapp",
+```
+
+When the install script is done, MyNode gives the install folder to root and links the program as `/usr/local/bin/<short_name>`. Uninstalling removes the link. The tool then runs as whoever starts it, with that account's access, and cannot write to its install folder: settings go in the home folder of the person running it.
+
+For example, npm installs into the folder with `npm install -g --prefix "$(pwd)" <package>@$VERSION`, and Go with `GOBIN="$(pwd)/bin"`. `HOME` is the install folder during the install, so remove the caches these tools leave there.
+
 ## Versions for Older Devices
 
 An app installs `latest_version` on every device. If some devices need another version, list it in `version_overrides`. The first entry that matches the device is used:
@@ -399,6 +413,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>version_overrides                  | <sub>[] | <sub>Other versions for devices that can't run latest_version (see Versions for Older Devices). |
 | <sub>previous_install_folder            | <sub>null | <sub>For apps that used to be built into MyNode: the name their folder in /opt/mynode had, if it was not the short name. It is renamed when the app is loaded. |
+| <sub>command_path                       | <sub>null | <sub>For a command-line tool: its program inside the install folder, such as "bin/myapp" (see Command-Line Tools). |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |
 | <sub>installed_app_dependencies         | <sub>[] | <sub>A list of app short names that must be installed before this app can be installed. |
