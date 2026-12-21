@@ -9,6 +9,8 @@
 #   mynode-app-docker install <app> --version <version> [--digest "<tag> <digest>"] [--custom]
 #                                    get the app's image ("pull" or "build"), when it is installed
 #   mynode-app-docker uninstall <app>  remove the app's container, images and network
+#   mynode-app-docker setup <app>    start the setup copy (docker "setup"), unless the app is set up
+#   mynode-app-docker setup-stop <app>  stop the setup copy
 #
 # app_sdk/create.py loads this file to check an app with the same rules.
 
@@ -25,6 +27,7 @@ APPS_DIR = "/usr/share/mynode_apps"
 INSTALL_DIR = "/opt/mynode"
 STORAGE_DIR = "/mnt/hdd/mynode"
 CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
+SETUP_ADDRESS_DIR = "/run/mynode"
 DOCKER = "/usr/bin/docker"
 STOP_TIMEOUT = 10
 # Docker and the tools around it get this environment, whatever the caller's is
@@ -40,6 +43,7 @@ MEMORY_REGEX = re.compile(r"^[1-9][0-9]*[kmg]$")
 PULL_REGEX = re.compile(r"^([a-z0-9][a-z0-9._/-]*):([A-Za-z0-9_{][A-Za-z0-9._{}-]*)$")
 TAG_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 DIGEST_REGEX = re.compile(r"^sha256:[0-9a-f]{64}$")
+IPV4_REGEX = re.compile(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$")
 
 # Files of MyNode itself a container may be given, read-only, under "platform_files"
 PLATFORM_FILES = {
@@ -62,6 +66,7 @@ DOCKER_DEFAULTS = {
     "memory": "1g",
     "pids_limit": 512,
     "writable_root": False,
+    "setup": False,
 }
 
 # Users an app's container never runs as
@@ -156,13 +161,15 @@ def check_docker_block(app):
         errors.append("docker env values must be strings, numbers, true or false")
     if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
         errors.append("docker command must be a list of strings")
-    for key in ["host_access", "writable_root"]:
+    for key in ["host_access", "writable_root", "setup"]:
         if not isinstance(settings[key], bool):
             errors.append("docker {} must be true or false".format(key))
     if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
         errors.append("docker memory must be a number followed by k, m or g, such as 512m")
     if not isinstance(settings["pids_limit"], int) or isinstance(settings["pids_limit"], bool) or settings["pids_limit"] < 1:
         errors.append("docker pids_limit must be a number above 0")
+    if settings["setup"] == True and settings["container_port"] == None:
+        errors.append("docker setup needs container_port, the port the setup copy is reached on")
     return errors
 
 def env_value(value):
@@ -192,13 +199,28 @@ def get_credentials_folder(app, credentials_dir=CREDENTIALS_DIR):
 def get_network_name(app):
     return "mynode_{}".format(app["short_name"])
 
+# The network's bridge on the device gets a fixed name when it fits Linux's 15 characters, so a
+# firewall rule can name it (mynode_firewall.sh lets only Jam's reach the JoinMarket API)
+def get_bridge_name(app):
+    name = "mn-{}".format(app["short_name"])
+    return name if len(name) <= 15 else None
+
+def get_setup_name(app):
+    return "{}-setup".format(app["short_name"])
+
+def get_setup_address_file(app):
+    return "{}/{}_setup_address".format(SETUP_ADDRESS_DIR, app["short_name"])
+
 # The docker arguments that start the app's container. The block must have passed
-# check_docker_block(). user_ids is "uid:gid" of the app's user.
-def get_run_args(app, user_ids):
+# check_docker_block(). user_ids is "uid:gid" of the app's user. The setup copy runs in the
+# background and publishes no port.
+def get_run_args(app, user_ids, setup=False):
     settings = get_docker_settings(app)
-    name = app["short_name"]
-    args = ["run", "--rm", "--pull=never",
-            "--name", name,
+    name = get_setup_name(app) if setup else app["short_name"]
+    args = ["run", "--rm", "--pull=never"]
+    if setup:
+        args.append("--detach")
+    args += ["--name", name,
             "--user", user_ids,
             "--cap-drop=ALL",
             "--security-opt", "no-new-privileges"]
@@ -211,7 +233,7 @@ def get_run_args(app, user_ids):
     args += ["--pids-limit", str(settings["pids_limit"]),
              "--memory", settings["memory"],
              "--network", get_network_name(app)]
-    if settings["container_port"] != None:
+    if settings["container_port"] != None and not setup:
         args += ["--publish", "127.0.0.1:{}:{}".format(get_internal_port(app), settings["container_port"])]
     if settings["host_access"]:
         args.append("--add-host=host.docker.internal:host-gateway")
@@ -288,23 +310,107 @@ def docker_shown(args):
     sys.stdout.flush()
     return subprocess.call([DOCKER] + args, env=FIXED_ENV)
 
-def run(app):
+def docker_output(args):
+    with open(os.devnull, "w") as devnull:
+        try:
+            return subprocess.check_output([DOCKER] + args, stderr=devnull, env=FIXED_ENV).decode("utf-8", "replace").strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+# Makes the app's network, with its fixed bridge name. A network made before bridges had
+# fixed names is made again; no container of the app is on it at this point.
+def make_network(app):
+    network = get_network_name(app)
+    bridge = get_bridge_name(app)
+    current = docker_output(["network", "inspect", "--format", '{{index .Options "com.docker.network.bridge.name"}}', network])
+    if current != None and bridge != None and current != bridge:
+        docker_quiet(["network", "rm", network])
+        current = None
+    if current == None:
+        args = ["network", "create"]
+        if bridge != None:
+            args += ["--opt", "com.docker.network.bridge.name={}".format(bridge)]
+        if docker_quiet(args + [network]) != 0:
+            fail("cannot create the network {}".format(network))
+
+def get_checked_user_ids(app):
     user_ids = get_user_ids(app["linux_user"])
     if user_ids == None:
         fail("the user {} does not exist".format(app["linux_user"]))
+    return user_ids
+
+def run(app):
+    user_ids = get_checked_user_ids(app)
     check_host_paths(app)
     args = get_run_args(app, user_ids)
     # A container left over from an unclean stop holds the name
     docker_quiet(["rm", "-f", app["short_name"]])
-    network = get_network_name(app)
-    if docker_quiet(["network", "inspect", network]) != 0:
-        if docker_quiet(["network", "create", network]) != 0:
-            fail("cannot create the network {}".format(network))
+    make_network(app)
     sys.stdout.flush()
     os.execve(DOCKER, [DOCKER] + args, FIXED_ENV)
 
 def stop(app):
     os.execve(DOCKER, [DOCKER, "stop", "-t", str(STOP_TIMEOUT), app["short_name"]], FIXED_ENV)
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+# MyNode keeps the password it set the app up with, or a note that the user set their own, in
+# .app_password in the app's data folder (has_app_password in mynode_functions.sh)
+def has_saved_password(app):
+    try:
+        info = os.lstat("{}/.app_password".format(get_storage_folder(app)))
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0
+
+# "setup": until the app has a saved password, its pre-start script sets it up through a copy of
+# the container that publishes no port. The copy's address, http://<ip>:<container_port> on the
+# app's network, is written to a file of root's that the script reads.
+def setup_start(app):
+    settings = get_docker_settings(app)
+    if not settings["setup"]:
+        fail("{} has no docker setup setting".format(app["short_name"]))
+    address_file = get_setup_address_file(app)
+    remove_file(address_file)
+    if has_saved_password(app):
+        return
+    user_ids = get_checked_user_ids(app)
+    check_host_paths(app)
+    name = get_setup_name(app)
+    docker_quiet(["rm", "-f", name])
+    make_network(app)
+    # Docker's error, if any, shows; the container's ID does not
+    sys.stdout.flush()
+    with open(os.devnull, "w") as devnull:
+        started = subprocess.call([DOCKER] + get_run_args(app, user_ids, setup=True), stdout=devnull, env=FIXED_ENV)
+    if started != 0:
+        fail("cannot start {}".format(name))
+    networks = docker_output(["inspect", "--format", "{{json .NetworkSettings.Networks}}", name])
+    try:
+        ip = json.loads(networks)[get_network_name(app)]["IPAddress"]
+    except (TypeError, ValueError, KeyError):
+        ip = None
+    if not isinstance(ip, str) or not IPV4_REGEX.match(ip):
+        docker_quiet(["rm", "-f", name])
+        fail("{} has no address on {}".format(name, get_network_name(app)))
+    if not os.path.isdir(SETUP_ADDRESS_DIR):
+        os.makedirs(SETUP_ADDRESS_DIR, 0o755)
+    temp_file = "{}.{}".format(address_file, os.getpid())
+    remove_file(temp_file)
+    fd = os.open(temp_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write("http://{}:{}\n".format(ip, settings["container_port"]))
+    os.rename(temp_file, address_file)
+
+def setup_stop(app):
+    remove_file(get_setup_address_file(app))
+    name = get_setup_name(app)
+    docker_quiet(["stop", "-t", str(STOP_TIMEOUT), name])
+    docker_quiet(["rm", "-f", name])
 
 # Removes the images of the app: the one it starts and every version of the one it pulls
 def remove_images(app):
@@ -382,6 +488,7 @@ def install(app, version, pinned, custom):
             reference = "{}:{}".format(repository, tag)
     # The old container and images go once the request is known to be usable
     docker_quiet(["rm", "-f", app["short_name"]])
+    docker_quiet(["rm", "-f", get_setup_name(app)])
     remove_images(app)
     if settings["pull"] != None:
         if docker_shown(["pull", reference]) != 0:
@@ -393,6 +500,8 @@ def install(app, version, pinned, custom):
 
 def uninstall(app):
     docker_quiet(["rm", "-f", app["short_name"]])
+    docker_quiet(["rm", "-f", get_setup_name(app)])
+    remove_file(get_setup_address_file(app))
     remove_images(app)
     docker_quiet(["network", "rm", get_network_name(app)])
 
@@ -405,7 +514,7 @@ def print_args(app):
 
 def main():
     parser = ArgumentParser(description="Start and stop the Docker container of a MyNode app")
-    parser.add_argument("command", choices=["run", "stop", "print", "install", "uninstall"])
+    parser.add_argument("command", choices=["run", "stop", "print", "install", "uninstall", "setup", "setup-stop"])
     parser.add_argument("app", help="The app's short name")
     parser.add_argument("--apps-dir", default=None, help="Read the app from this folder (print only)")
     parser.add_argument("--version", default=None, help="The version to install")
@@ -424,6 +533,10 @@ def main():
         install(app, args.version, args.digest, args.custom)
     elif args.command == "uninstall":
         uninstall(app)
+    elif args.command == "setup":
+        setup_start(app)
+    elif args.command == "setup-stop":
+        setup_stop(app)
     else:
         print_args(app)
 

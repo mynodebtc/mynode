@@ -320,7 +320,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | --- | --- | --- |
 | <sub>`image` | <sub>the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
 | <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads) and named `image`. A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
-| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source, when the app is installed. Use either `pull` or `build`. |
+| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (Jam's starts `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
@@ -332,12 +332,24 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. Docker leaves it out, with a warning, on a device whose kernel has the memory cgroup turned off, which is the Raspberry Pi default. |
 | <sub>`pids_limit` | <sub>512 | <sub>The most processes and threads the container may have. |
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
+| <sub>`setup` | <sub>false | <sub>For an app that must be set up before its port is published (see below). Needs `container_port`. |
 
-Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder and the listed `platform_files` are the only paths of the device it gets. An app that needs more keeps its own `docker run` line.
+Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder and the listed `platform_files` are the only paths of the device it gets. An app that needs more keeps its own `docker run` line. The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
 
-The app's user is not in the `docker` group, so its scripts (install, uninstall, pre and post) cannot run Docker: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
+**Setup before the port is published.** An app whose first start must be finished by MyNode, such as Alby Hub, which MyNode sets up with a generated password, sets `setup`. Until the app has a saved password (`.app_password` in its data folder, see `save_app_default_password`), MyNode first starts a copy of the container named `<app>-setup` that publishes no port, and writes its address, `http://<ip>:<container_port>` on the app's network, to `/run/mynode/<app>_setup_address`. The app's pre-start script reads that file and sets the app up, then the copy is stopped and the app starts as usual. The service file has three more lines around the pre-start script:
 
-`app_sdk/create.py check <app>` checks the setting and the two service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
+```
+ExecStartPre=+/usr/bin/mynode-app-docker setup myapp
+ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_myapp.sh ]; then /bin/bash /usr/bin/service_scripts/pre_myapp.sh; fi'
+ExecStartPre=+/usr/bin/mynode-app-docker setup-stop myapp
+ExecStart=+/usr/bin/mynode-app-docker run myapp
+ExecStop=+/usr/bin/mynode-app-docker stop myapp
+ExecStopPost=+/usr/bin/mynode-app-docker setup-stop myapp
+```
+
+The app's user is not in the `docker` group, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
+
+`app_sdk/create.py check <app>` checks the setting and the service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
 
 ## Versions for Older Devices
 

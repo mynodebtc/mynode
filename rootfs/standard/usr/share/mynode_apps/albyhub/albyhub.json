@@ -19,6 +19,8 @@
         "– all in one intuitive interface.",
         "You will also easily understand how the lightning network works and learning effortlessly along the way."
     ],
+    "linux_user": "albyhub",
+    "linux_user_in_bitcoin_group": false,
     "lnd_permissions": [
         "uri:/lnrpc.Lightning/GetInfo",
         "uri:/lnrpc.Lightning/GetDebugInfo",
@@ -51,6 +53,24 @@
         "uri:/invoicesrpc.Invoices/CancelInvoice",
         "uri:/invoicesrpc.Invoices/SubscribeSingleInvoice"
     ],
+    "docker": {
+        "pull": "ghcr.io/getalby/hub:{VERSION}",
+        "container_port": 8080,
+        "data_path": "/data",
+        "credentials_path": "/credentials",
+        "platform_files": { "lnd_tls_cert": "/lnd/tls.cert" },
+        "host_access": true,
+        "setup": true,
+        "env": {
+            "WORK_DIR": "/data",
+            "LN_BACKEND_TYPE": "LND",
+            "LND_ADDRESS": "host.docker.internal:10009",
+            "LND_CERT_FILE": "/lnd/tls.cert",
+            "LND_MACAROON_FILE": "/credentials/lnd.macaroon",
+            "ENABLE_ADVANCED_SETUP": "false",
+            "GODEBUG": "multipathtcp=0"
+        }
+    },
     "latest_version": "v1.24.4",
     "supported_archs": null,
     "download_skip": true,

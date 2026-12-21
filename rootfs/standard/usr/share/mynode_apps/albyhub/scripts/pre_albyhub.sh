@@ -8,37 +8,22 @@ set -x
 
 ALBYHUB_DIR=/mnt/hdd/mynode/albyhub
 PENDING_PASSWORD_FILE=$ALBYHUB_DIR/.app_password_pending
-PROVISION_CONTAINER=albyhub-provision
+# Written by the service's step before this one, "mynode-app-docker setup albyhub": the address of
+# a copy of Alby Hub that publishes no port, started only while the hub has no saved password
+SETUP_ADDRESS_FILE=/run/mynode/albyhub_setup_address
 
 # Only Alby Hub uses this folder
 chmod 700 $ALBYHUB_DIR
 
 # Set up the hub with a generated unlock password, shown on the app page. Alby Hub counts as set
-# up once it has started its node, so both steps run here, in a container with no published port.
+# up once it has started its node, so both steps run here, on the setup copy.
 if has_app_password albyhub; then
     exit 0
 fi
 
 set -e
 
-docker rm -f $PROVISION_CONTAINER > /dev/null 2>&1 || true
-trap 'docker stop -t 10 $PROVISION_CONTAINER > /dev/null 2>&1 || true' EXIT
-docker run --rm -d \
-  --name $PROVISION_CONTAINER \
-  --add-host=host.docker.internal:host-gateway \
-  --volume $ALBYHUB_DIR:/data \
-  --mount type=bind,src=/mnt/hdd/mynode/lnd/tls.cert,target=/lnd/tls.cert,readonly \
-  --mount type=bind,src=/var/lib/mynode/app_credentials/albyhub/lnd.macaroon,target=/lnd/albyhub.macaroon,readonly \
-  --env WORK_DIR="/data" \
-  --env LN_BACKEND_TYPE="LND" \
-  --env LND_ADDRESS="host.docker.internal:10009" \
-  --env LND_CERT_FILE="/lnd/tls.cert" \
-  --env LND_MACAROON_FILE="/lnd/albyhub.macaroon" \
-  --env ENABLE_ADVANCED_SETUP=false \
-  albyhub
-
-ALBYHUB_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $PROVISION_CONTAINER)
-ALBYHUB_URL=http://$ALBYHUB_IP:8080
+ALBYHUB_URL=$(cat $SETUP_ADDRESS_FILE)
 
 function albyhub_info() {
     curl -sf --max-time 5 $ALBYHUB_URL/api/info | \
@@ -51,6 +36,16 @@ function albyhub_post_password() {
         curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H 'Content-Type: application/json' --data @- $ALBYHUB_URL$1
 }
 
+# Prints the HTTP status of trying the password. A hub whose node is not running answers
+# /api/unlock with 400 whatever the password, so its node is started with it instead.
+function albyhub_try_password() {
+    if [ "$(albyhub_info running)" = "true" ]; then
+        albyhub_post_password /api/unlock "$1"
+    else
+        albyhub_post_password /api/start "$1"
+    fi
+}
+
 for _ in $(seq 1 60); do
     if curl -s -o /dev/null --max-time 5 $ALBYHUB_URL/api/info; then
         break
@@ -60,11 +55,20 @@ done
 
 set +x
 if [ "$(albyhub_info setupCompleted)" = "true" ]; then
-    # Either an earlier run finished setup but stopped before saving the password, or the user
-    # set the hub up themselves
-    if [ -s $PENDING_PASSWORD_FILE ] && [ "$(albyhub_post_password /api/unlock "$(cat $PENDING_PASSWORD_FILE)")" != "401" ]; then
+    if [ -s $PENDING_PASSWORD_FILE ]; then
+        # An earlier run started the setup with this password. A hub that does not take it is not
+        # started; Reset Data sets it up again.
+        STATUS=$(albyhub_try_password "$(cat $PENDING_PASSWORD_FILE)")
+        if [ "$STATUS" = "401" ]; then
+            echo "Alby Hub was set up with a password MyNode did not set. Use Reset Data on the Alby Hub page to set it up again."
+            exit 1
+        elif [ "$STATUS" != "200" ] && [ "$STATUS" != "204" ]; then
+            echo "Could not check Alby Hub's password (HTTP $STATUS), trying again at the next start"
+            exit 1
+        fi
         save_app_default_password albyhub "$(cat $PENDING_PASSWORD_FILE)"
     else
+        # Set up by the user before MyNode set the password
         save_app_password_user_set albyhub
     fi
     rm -f $PENDING_PASSWORD_FILE

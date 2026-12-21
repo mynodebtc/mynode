@@ -349,6 +349,8 @@ def load_docker_launcher():
 
 # docker or docker-compose where a shell script has a command
 DOCKER_COMMAND_REGEX = re.compile(r"^[^#\n]*?(?:^|[;&|({!]|\b(?:then|do|else|if|while|sudo|exec)\b)\s*(?:\w+=\S*\s+)*(?:/usr(?:/local)?/bin/)?docker(?:-compose)?(?:\s|$)", re.M)
+# MyNode's shell helpers that run Docker
+DOCKER_HELPER_REGEX = re.compile(r"^[^#\n]*\b(?:pull_app_docker_image|remove_docker_images_by_name)\b", re.M)
 
 def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
@@ -375,8 +377,9 @@ def check_app_docker(short_name, app_dir, app_data):
         if not script.endswith(".sh"):
             continue
         with open(os.path.join(scripts_dir, script)) as f:
-            if DOCKER_COMMAND_REGEX.search(f.read()):
-                errors.append("scripts/{} runs Docker, which the app's own user cannot do when docker is set".format(script))
+            script_src = f.read()
+        if DOCKER_COMMAND_REGEX.search(script_src) or DOCKER_HELPER_REGEX.search(script_src):
+            errors.append("scripts/{} runs Docker, which the app's own user cannot do when docker is set".format(script))
 
     try:
         with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
@@ -387,7 +390,10 @@ def check_app_docker(short_name, app_dir, app_data):
     if re.search(r"^EnvironmentFile=", service_src, re.M):
         errors.append("The service has EnvironmentFile; with docker set, put the values in docker env instead")
     # The launcher needs root, whatever user the rest of the service runs as
-    for setting, step in [("ExecStart", "run"), ("ExecStop", "stop")]:
+    steps = [("ExecStart", "run"), ("ExecStop", "stop")]
+    if block.get("setup") == True:
+        steps += [("ExecStartPre", "setup"), ("ExecStartPre", "setup-stop"), ("ExecStopPost", "setup-stop")]
+    for setting, step in steps:
         line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)
         if not re.search(r"^{}\s*$".format(re.escape(line)), service_src, re.M):
             errors.append("The service must have the line: {}".format(line))

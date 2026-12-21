@@ -10,26 +10,14 @@ After=www.service docker_images.service
 WorkingDirectory=/opt/mynode/jam
 
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_bitcoin.sh
-ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_jam.sh ]; then /bin/bash /usr/bin/service_scripts/pre_jam.sh; fi'
-ExecStartPre=-/usr/bin/docker rm -f jam
-ExecStart=/usr/bin/docker run --rm \
-        --name jam \
-        --env JAM_JMWALLETD_HOST="host.docker.internal" \
-        --env JAM_JMWALLETD_API_PORT="28183" \
-        --env JAM_JMWALLETD_WEBSOCKET_PORT="27183" \
-        --env JAM_JMOBWATCH_PORT="62601" \
-        --env REMOVE_LOCK_FILES="true" \
-        --publish "127.0.0.1:15020:80" \
-        --add-host=host.docker.internal:host-gateway \
-        --volume /mnt/hdd/mynode/jam/data:/root/.joinmarket \
-        jam:latest
+ExecStart=+/usr/bin/mynode-app-docker run jam
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_jam.sh ]; then /bin/bash /usr/bin/service_scripts/post_jam.sh; fi'
-ExecStop=/usr/bin/docker stop -t 2 jam
+ExecStop=+/usr/bin/mynode-app-docker stop jam
 
-User=bitcoin
-Group=bitcoin
+User=jam
+Group=jam
 Type=simple
 TimeoutSec=120
 Restart=always

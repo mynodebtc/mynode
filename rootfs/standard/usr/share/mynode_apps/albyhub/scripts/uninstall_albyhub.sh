@@ -8,9 +8,7 @@ echo "==================== UNINSTALLING APP ===================="
 
 # The app folder will be removed automatically after this script runs. You may not need to do anything here.
 
-# Clear any old images, only if they exist
-remove_docker_images_by_name 'albyhub'
-remove_docker_images_by_name 'ghcr.io/getalby/hub'
+# MyNode removes the Docker image ("docker" in albyhub.json)
 
 # no backup / restore implemented
 

@@ -13,22 +13,7 @@ echo "==================== INSTALLING APP ===================="
 # has already been downloaded and extracted. Any additional env variables specified
 # in the JSON file are also present.
 
-#echo "DOCKER NAME: $DOCKER_IMAGE_NAME"
-#echo "VERSION: $VERSION"
-
-# Make dir that is used as .service Workdirectory if not exist
-mkdir -p /opt/mynode/albyhub || true
-# Make dir that will be volume mounted to the container if not exist
-mkdir -p /mnt/hdd/mynode/albyhub || true
+# MyNode pulls the Docker image ("docker" in albyhub.json)
 # no backup / restore implemented
-
-# Clear any old images, only if they exist
-remove_docker_images_by_name 'albyhub'
-remove_docker_images_by_name 'ghcr.io/getalby/hub'
-
-# Pull ready dockers, instead of source
-# IMAGE_DIGEST is set from install_env_vars in albyhub.json
-pull_app_docker_image ghcr.io/getalby/hub "$VERSION" albyhub "$IMAGE_DIGEST"
-docker tag ghcr.io/getalby/hub:$VERSION albyhub
 
 echo "================== DONE INSTALLING APP ================="

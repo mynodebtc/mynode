@@ -8,6 +8,6 @@ echo "==================== UNINSTALLING APP ===================="
 
 # The app folder will be removed automatically after this script runs. You may not need to do anything here.
 
-remove_docker_images_by_name 'jam-standalone'
+# MyNode removes the Docker image ("docker" in jam.json)
 
 echo "================== DONE UNINSTALLING APP ================="

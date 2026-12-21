@@ -20,6 +20,20 @@
         "Consequently, the problem that needs to be solved is not a technological problem, but an economic problem. JoinMarket solves this problem not by central coordination, but by creating a market that allows participants to allocate these resources in the best way, according to their individual needs."
     ],
     "latest_version": "v0.4.1",
+    "linux_user": "jam",
+    "linux_user_in_bitcoin_group": false,
+    "docker": {
+        "build": true,
+        "container_port": 80,
+        "host_access": true,
+        "tmpfs": ["/tmp", "/run", "/etc/nginx/conf.d", "/var/cache/nginx", "/var/log/nginx"],
+        "env": {
+            "JAM_JMWALLETD_HOST": "host.docker.internal",
+            "JAM_JMWALLETD_API_PORT": "28183",
+            "JAM_JMWALLETD_WEBSOCKET_PORT": "27183",
+            "JAM_JMOBWATCH_PORT": "62601"
+        }
+    },
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
