@@ -1047,7 +1047,6 @@ systemctl disable i2pd # Started when Bitcoin uses I2P
 #systemctl enable btcrpcexplorer # DISABLED BY DEFAULT
 systemctl enable rtl
 systemctl enable tor
-systemctl enable invalid_block_check
 systemctl enable docker_images
 systemctl enable glances
 #systemctl enable netdata # DISABLED BY DEFAULT

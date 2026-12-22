@@ -32,6 +32,8 @@ bitcoin_sync_status = None
 bitcoin_no_peers_since = None
 header_tip_time_cache = {"height": None, "time": None}
 reindex_log_cache = None
+bitcoin_rejected_chain = None
+bitcoin_rejected_chain_check_time = 0
 BITCOIN_CACHE_FILE = "/run/mynode/bitcoin_info.json"
 
 # Header sync progress lines written to debug.log by bitcoind (pre-sync was added in Bitcoin Core v24)
@@ -43,6 +45,10 @@ REINDEX_FILE_REGEX = re.compile(r"Reindexing block file blk(\d+)\.dat")
 REINDEX_FINISHED_REGEX = re.compile(r"Reindexing finished")
 BLOCK_FILE_REGEX = re.compile(r"^blk\d+\.dat$")
 LOG_TAIL_BYTES = 256 * 1024
+# Look for a rejected chain when the newest block is this old, and at most this often. Listing the
+# chain tips holds up Bitcoin for a moment, so it is not done while the node is in sync.
+REJECTED_CHAIN_MIN_TIP_AGE = 6 * 60 * 60
+REJECTED_CHAIN_CHECK_INTERVAL = 10 * 60
 
 # Functions
 def get_bitcoin_rpc_username():
@@ -459,12 +465,55 @@ def update_bitcoin_other_info():
         except Exception as e1:
             log_message("ERROR: In update_bitcoin_other_info (1) - {} DATA: {}".format( str(e1), str() ))
 
+        update_bitcoin_rejected_chain()
+
     except Exception as e2:
         log_message("ERROR: In update_bitcoin_other_info (2) - {} DATA: {}".format( str(e2), str() ))
         return False
 
     update_bitcoin_json_cache()
     return True
+
+def find_rejected_chain(chain_tips):
+    # Highest chain marked invalid that is longer than the active one, or None. Bitcoin never tries a
+    # chain with this mark again, and the mark survives restarts and a chainstate rebuild.
+    height = max([tip["height"] for tip in chain_tips if tip["status"] == "active"])
+    rejected = [tip for tip in chain_tips if tip["status"] == "invalid" and tip["height"] > height]
+    if len(rejected) == 0:
+        return None
+    tip = max(rejected, key=lambda t: t["height"])
+    return {"height": tip["height"], "hash": tip["hash"], "active_height": height}
+
+def update_bitcoin_rejected_chain():
+    # Bitcoin's own warning for this needs a rejected chain that is over 6 blocks longer, and before
+    # v31 it is not given during the initial sync, so check the chain tips instead
+    global bitcoin_rejected_chain
+    global bitcoin_rejected_chain_check_time
+
+    info = bitcoin_blockchain_info
+    if info == None or "time" not in info:
+        return
+    if time.time() - info["time"] < REJECTED_CHAIN_MIN_TIP_AGE:
+        bitcoin_rejected_chain = None
+        bitcoin_rejected_chain_check_time = 0
+        return
+    if time.time() - bitcoin_rejected_chain_check_time < REJECTED_CHAIN_CHECK_INTERVAL:
+        return
+    bitcoin_rejected_chain_check_time = time.time()
+
+    try:
+        rpc_connection = AuthServiceProxy("http://%s:%s@127.0.0.1:8332"%(get_bitcoin_rpc_username(), get_bitcoin_rpc_password()), timeout=60)
+        bitcoin_rejected_chain = find_rejected_chain(rpc_connection.getchaintips())
+    except Exception as e:
+        # Keep the last result, since Bitcoin can be too busy to answer
+        log_message("ERROR: In update_bitcoin_rejected_chain - {}".format(str(e)))
+
+def get_bitcoin_rejected_chain():
+    return copy.deepcopy(bitcoin_rejected_chain)
+
+def is_bitcoin_stuck():
+    # Bitcoin leaves a rejected chain out of its header count, so a stuck node looks synced
+    return bitcoin_rejected_chain != None and mynode_block_height >= bitcoin_block_height
 
 def get_bitcoin_status():
     height = get_bitcoin_block_height()
@@ -482,7 +531,9 @@ def get_bitcoin_status():
 
     if height != None and block != None:
         remaining = height - block
-        if remaining == 0:
+        if is_bitcoin_stuck():
+            status = "Stale chain"
+        elif remaining == 0:
             status = "Running"
         else:
             status = "Syncing\n{} blocks remaining...".format(remaining)
