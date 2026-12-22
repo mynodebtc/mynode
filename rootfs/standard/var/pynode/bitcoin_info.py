@@ -486,6 +486,10 @@ def update_bitcoin_rejected_chain():
 def get_bitcoin_rejected_chain():
     return copy.deepcopy(bitcoin_rejected_chain)
 
+def is_bitcoin_stuck():
+    # Bitcoin leaves a rejected chain out of its header count, so a stuck node looks synced
+    return bitcoin_rejected_chain != None and mynode_block_height >= bitcoin_block_height
+
 def get_bitcoin_status():
     height = get_bitcoin_block_height()
     block = get_mynode_block_height()
@@ -502,7 +506,9 @@ def get_bitcoin_status():
 
     if height != None and block != None:
         remaining = height - block
-        if remaining == 0:
+        if is_bitcoin_stuck():
+            status = "Stuck\nChain rejected"
+        elif remaining == 0:
             status = "Running"
         else:
             status = "Syncing\n{} blocks remaining...".format(remaining)
