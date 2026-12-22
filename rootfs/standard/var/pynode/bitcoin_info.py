@@ -507,7 +507,7 @@ def get_bitcoin_status():
     if height != None and block != None:
         remaining = height - block
         if is_bitcoin_stuck():
-            status = "Stuck\nChain rejected"
+            status = "Stale chain"
         elif remaining == 0:
             status = "Running"
         else:
