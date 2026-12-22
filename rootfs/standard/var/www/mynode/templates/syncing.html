@@ -11,6 +11,7 @@
                 $("#sync_peers").text(sync["peers"]);
                 $("#sync_peers_row").toggleClass("sync_peers_warning", sync["no_peers"]);
                 $("#sync_no_peers_note").text(sync["no_peers_hint"]).toggle(sync["no_peers"]);
+                $("#sync_rejected_chain_note").toggle(sync["rejected_chain"]);
                 $("#sync_reindex_note").text(sync["reindex_note"]).toggle(sync["reindex_note"] != "");
 
                 var step = sync["step"];
@@ -77,6 +78,9 @@
             </div>
             <div id="sync_no_peers_note" class="sync_no_peers_note" {% if not sync.no_peers %}style="display: none;"{% endif %}>
                 {{ sync.no_peers_hint }}
+            </div>
+            <div id="sync_rejected_chain_note" class="sync_rejected_chain_note" {% if not sync.rejected_chain %}style="display: none;"{% endif %}>
+                Bitcoin rejected a longer chain and will get stuck before it finishes. See <a href="/status#health">Health</a> on the Status page.
             </div>
             <div id="sync_reindex_note" class="sync_reindex_note" {% if not sync.reindex_note %}style="display: none;"{% endif %}>
                 {{ sync.reindex_note }}

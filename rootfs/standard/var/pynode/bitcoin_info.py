@@ -575,6 +575,7 @@ def get_bitcoin_sync_display():
             display["no_peers_hint"] = hint
     display["marked_synced"] = is_bitcoin_synced()
     display["step"] = None
+    display["rejected_chain"] = bitcoin_rejected_chain != None
     display["reindex_note"] = ""
     if status["reindex_type"] != None:
         display["reindex_note"] = "Most of MyNode is unavailable until this finishes."
