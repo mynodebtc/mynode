@@ -612,7 +612,10 @@ def get_application_status(short_name):
     return app["app_tile_running_status_text"]
 
 def get_application_status_color_special(short_name):
-    if short_name == "lnd":
+    if short_name == "bitcoin":
+        if get_service_status_code("bitcoin") == 0 and is_bitcoin_stuck():
+            return "yellow"
+    elif short_name == "lnd":
         return get_lnd_status_color()
     elif short_name == "premium_plus":
         if has_premium_plus_token():

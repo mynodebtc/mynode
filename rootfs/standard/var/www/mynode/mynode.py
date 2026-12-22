@@ -770,7 +770,7 @@ def index():
         if bitcoin_status_code != 0:
             bitcoin_status_color = "red"
         else:
-            bitcoin_status_color = "green"
+            bitcoin_status_color = "yellow" if is_bitcoin_stuck() else "green"
             bitcoin_status = get_bitcoin_status()
             current_block = get_mynode_block_height()
 

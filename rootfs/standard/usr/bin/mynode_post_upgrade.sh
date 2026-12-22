@@ -1022,6 +1022,12 @@ rm -f /usr/bin/mynode_bake_app_macaroon.sh
 rm -f /mnt/hdd/mynode/lnd/lnbits.macaroon /mnt/hdd/mynode/lnd/sphinxrelay.macaroon /mnt/hdd/mynode/lnd/albyhub.macaroon
 
 
+# Remove the invalid block check (replaced by the Bitcoin Chain health check)
+systemctl disable --now invalid_block_check > /dev/null 2>&1 || true
+rm -f /etc/systemd/system/invalid_block_check.service
+rm -f /usr/bin/mynode_invalid_block_check.sh
+
+
 # Stop WebSSH2 (replaced by the Terminal app)
 systemctl disable --now webssh2 || true
 
@@ -1271,7 +1277,6 @@ systemctl enable lnd
 systemctl enable lndconnect
 systemctl enable lit
 systemctl enable firewall
-systemctl enable invalid_block_check
 systemctl enable docker_images
 systemctl enable glances
 systemctl enable tor

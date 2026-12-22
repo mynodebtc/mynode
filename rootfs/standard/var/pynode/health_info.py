@@ -1,6 +1,7 @@
 from device_info import *
 from drive_info import *
 from systemctl_info import *
+from bitcoin_info import get_bitcoin_rejected_chain
 from auto_upgrade import get_auto_upgrade_status
 from os_upgrade import get_os_release_upgrade_info
 import os
@@ -238,6 +239,17 @@ def check_failed_services():
     status = "error" if any(p["name"] in CORE_SERVICES for p in problems) else "warning"
     return _check("Services", status, "{}. Their logs are in Service Status below.".format(", ".join(descriptions)))
 
+def check_bitcoin_chain():
+    chain = get_bitcoin_rejected_chain()
+    if chain is None:
+        return None
+    return _check("Bitcoin Chain", "warning",
+                  "Bitcoin marked a longer chain as invalid and will not sync past the block it rejected. "
+                  "Rebuilding the chainstate does not clear this. Contact MyNode support before you reset the blockchain.",
+                  details="Current block: {}\nRejected chain: block {}\n{}\n\n"
+                          "Possible causes are a Bitcoin version with different rules (now or in the past), bad memory, or a failing drive.".format(
+                              chain["active_height"], chain["height"], chain["hash"]))
+
 def check_data_drive():
     name = "Data Drive"
     if has_fsck_error():
@@ -330,6 +342,7 @@ HEALTH_CHECKS = [
     check_reboot_required,
     check_kernel_security,
     check_failed_services,
+    check_bitcoin_chain,
     check_power,
     check_temperature,
     check_memory,

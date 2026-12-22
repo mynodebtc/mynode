@@ -59,6 +59,13 @@ class FakeAuthServiceProxy(object):
         FakeAuthServiceProxy._hash_to_height[block_hash] = height
         return block_hash
 
+    def getchaintips(self):
+        headers, blocks, _ = _sync_view()
+        tips = [{"height": blocks, "hash": _fake_block_hash(blocks), "branchlen": 0, "status": "active"}]
+        if get_knob("rejected_chain", {}).get("enabled"):
+            tips.insert(0, {"height": blocks + 1, "hash": _fake_block_hash(blocks + 1), "branchlen": 1, "status": "invalid"})
+        return tips
+
     def getblock(self, block_hash):
         height = FakeAuthServiceProxy._hash_to_height.get(block_hash, 0)
         headers, blocks, _ = _sync_view()

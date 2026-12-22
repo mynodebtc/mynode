@@ -201,7 +201,17 @@ def _current_warning_file():
         pass
     if get_knob("kernel", {}).get("version"):
         return "kernel"
+    if get_knob("rejected_chain", {}).get("enabled"):
+        return "rejected_chain"
     return "none"
+
+
+def _set_rejected_chain(enabled):
+    """Bitcoin Chain health check. The fixture's newest block is old, so the real code looks at the
+    chain tips; clear its timer so it does that now."""
+    set_knob("rejected_chain", {"enabled": enabled})
+    real("bitcoin_info").bitcoin_rejected_chain_check_time = 0
+    real("bitcoin_info").update_bitcoin_rejected_chain()
 
 
 CHECK_IN_FILE = "/run/mynode/check_in_response.json"
@@ -420,8 +430,11 @@ def dev_warning():
     elif name == "kernel":
         set_knob("kernel", {"version": "6.12.100"})
         device_info.delete_file("/run/mynode/hide_kernel_cve_warning")
+    elif name == "rejected_chain":
+        _set_rejected_chain(True)
     elif name == "clear":
         set_knob("kernel", {})
+        _set_rejected_chain(False)
         for path in ["/run/mynode/get_throttled_data", "/run/mynode/fsck_error", "/run/mynode/fsck_results", "/run/mynode/usb_error"]:
             if os.path.exists(path):
                 os.remove(path)
@@ -429,7 +442,7 @@ def dev_warning():
             os.remove(marker)
         dev_info_real.cached_data["get_throttled_data"] = ""
     else:
-        return jsonify({"result": "error", "message": "unknown warning", "valid": list(THROTTLE_BITS) + ["fsck", "usb", "kernel", "clear"]}), 400
+        return jsonify({"result": "error", "message": "unknown warning", "valid": list(THROTTLE_BITS) + ["fsck", "usb", "kernel", "rejected_chain", "clear"]}), 400
     return _ok(warning=name)
 
 
@@ -535,6 +548,7 @@ def dev_reset():
     set_knob("misc", {"starting": False})
     set_knob("kernel", {})
     set_knob("memory", {})
+    _set_rejected_chain(False)
     real("lightning_info").lnd_ready = True
     real("device_info").cached_data["get_throttled_data"] = ""
     application_info.clear_application_cache()
@@ -699,7 +713,7 @@ _OVERLAY_JS = r"""
 
     // Warnings
     var s4 = section("Warnings");
-    ["undervoltage", "throttled", "capped", "fsck", "usb", "kernel"].forEach(function (w) {
+    ["undervoltage", "throttled", "capped", "fsck", "usb", "kernel", "rejected_chain"].forEach(function (w) {
       button(s4, w, function () { act("/dev/warning?name=" + w); }, st.warning === w);
     });
     button(s4, "clear", function () { act("/dev/warning?name=clear"); });
