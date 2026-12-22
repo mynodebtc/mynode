@@ -30,7 +30,7 @@
         "env": {
             "JAM_JMWALLETD_HOST": "host.docker.internal",
             "JAM_JMWALLETD_API_PORT": "28183",
-            "JAM_JMWALLETD_WEBSOCKET_PORT": "27183",
+            "JAM_JMWALLETD_WEBSOCKET_PORT": "28283",
             "JAM_JMOBWATCH_PORT": "62601"
         }
     },
