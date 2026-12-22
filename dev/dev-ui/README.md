@@ -36,7 +36,7 @@ switcher:
   syncing page), or the "Launching MyNode Services" starting page.
 - **Lightning** — LND ready/not-ready, wallet exists/missing (wallet-create flow).
 - **Warnings** — undervoltage / throttled / capped / fsck / usb warning pages, and the
-  kernel security warning.
+  kernel security warning, and the Bitcoin Chain health check (`rejected_chain`).
 - **System** — drive-almost-full error, upgrade banner, premium vs community
   edition, simulated reboot/shutdown, and **RESET ALL** back to the golden state.
 - **Apps** — one-click install/uninstall (marker files only, no real install).

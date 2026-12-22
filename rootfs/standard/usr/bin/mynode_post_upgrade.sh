@@ -1148,6 +1148,12 @@ rm -f /usr/bin/mynode_gen_debug_tarball.sh
 rm -rf /tmp/mynode_logs.tar.gz /tmp/mynode_info
 
 
+# Remove the invalid block check (replaced by the Bitcoin Chain health check)
+systemctl disable --now invalid_block_check > /dev/null 2>&1 || true
+rm -f /etc/systemd/system/invalid_block_check.service
+rm -f /usr/bin/mynode_invalid_block_check.sh
+
+
 # Stop WebSSH2 (replaced by the Terminal app)
 systemctl disable --now webssh2 || true
 
@@ -1424,7 +1430,6 @@ systemctl enable lnd
 systemctl enable lndconnect
 systemctl enable lit
 systemctl enable firewall
-systemctl enable invalid_block_check
 systemctl enable docker_images
 systemctl enable glances
 systemctl enable tor
