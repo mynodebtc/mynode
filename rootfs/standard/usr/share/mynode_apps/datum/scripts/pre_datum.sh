@@ -11,6 +11,11 @@ DATUM_CONFIG=/mnt/hdd/mynode/datum/datum_config.json
 # Hash of the last password MyNode set, so it can be told apart from one the user chose
 SET_HASH_FILE=/mnt/hdd/mynode/datum/.app_password_hash
 
+# Set the config's file mode. DATUM still starts with a config that belongs to another user.
+if [ -f $DATUM_CONFIG ]; then
+    chmod 600 $DATUM_CONFIG || true
+fi
+
 # Keep DATUM's own Bitcoin RPC login in the config current (see mynode_app_credentials.sh)
 DATUM_RPC_PASSWORD_FILE=$APP_CREDENTIALS_DIR/datum/bitcoin_rpc_password
 if [ -f $DATUM_CONFIG ] && [ -s $DATUM_RPC_PASSWORD_FILE ]; then
