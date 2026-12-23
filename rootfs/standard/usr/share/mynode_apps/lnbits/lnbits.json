@@ -37,13 +37,13 @@
         "memory": "2g",
         "setup": true
     },
-    "latest_version": "v1.7.0",
+    "latest_version": "v1.7.1",
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
     "download_source_url": "not_required",
     "install_env_vars": {
-        "IMAGE_DIGEST": "v1.7.0 sha256:9fc5157f31339968537beedc9517d22a91b5f2e171fcb42f1ca76f5305502df1"
+        "IMAGE_DIGEST": "v1.7.1 sha256:378fbe27aa5614f6fa05e7dcb541014654d1e3933fb9638e3955c146e0a28fa0"
     },
     "supports_testnet": false,
     "http_port": 5000,
