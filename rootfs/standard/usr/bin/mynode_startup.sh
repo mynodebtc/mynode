@@ -521,22 +521,26 @@ fi
 #         cp -r /home/bitcoin/.joinmarket/$f /home/joinmarket/.joinmarket/
 #     fi
 # done
-if [ ! -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ]; then
-    cp /usr/share/mynode/joinmarket.cfg /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+# The folder is joinmarket's, so its files are written as that user. A new folder is still root's here.
+chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
+chmod 700 /mnt/hdd/mynode/joinmarket
+sudo -u joinmarket /bin/bash -e <<'EOF' || echo "WARNING: could not update JoinMarket's config"
+cd /mnt/hdd/mynode/joinmarket
+if [ ! -f joinmarket.cfg ]; then
+    cp /usr/share/mynode/joinmarket.cfg joinmarket.cfg
 fi
 JOINMARKET_CONFIG_UPDATE_NUM=1
-if [ ! -f /mnt/hdd/mynode/joinmarket/update_settings_$JOINMARKET_CONFIG_UPDATE_NUM ]; then
-    cp /usr/share/mynode/joinmarket.cfg /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    touch /mnt/hdd/mynode/joinmarket/update_settings_$JOINMARKET_CONFIG_UPDATE_NUM
+if [ ! -f update_settings_$JOINMARKET_CONFIG_UPDATE_NUM ]; then
+    cp /usr/share/mynode/joinmarket.cfg joinmarket.cfg
+    touch update_settings_$JOINMARKET_CONFIG_UPDATE_NUM
 fi
-sed -i "s/#max_cj_fee_abs = x/max_cj_fee_abs = 2000/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-sed -i "s/#max_cj_fee_rel = x/max_cj_fee_rel = 0.001/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-sed -i "s/directory_nodes =.*/directory_nodes = coinjointovy3eq5fjygdwpkbcdx63d7vd4g32mw7y553uj3kjjzkiqd.onion:5222,odpwaf67rs5226uabcamvypg3y4bngzmfk7255flcdodesqhsvkptaid.onion:5222,jmarketxf5wc4aldf3slm5u6726zsky52bqnfv6qyxe5hnafgly6yuyd.onion:5222,nakamotourflxwjnjpnrk7yc2nhkf6r62ed4gdfxmmn5f4saw5q5qoyd.onion:5222,jmrust7bgdbdl6skkvuzhqost4jkikrluj6alemspeifm5hvgqz2qaad.onion:5222,nok55gjlqw6h76zi6gigukoztpx7xgo5r3w5csu362nys5yukzrxpgad.onion:5222,satoshi2vcg5e2ept7tjkzlkpomkobqmgtsjzegg6wipnoajadissead.onion:5222/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+sed -i "s/#max_cj_fee_abs = x/max_cj_fee_abs = 2000/g" joinmarket.cfg
+sed -i "s/#max_cj_fee_rel = x/max_cj_fee_rel = 0.001/g" joinmarket.cfg
+sed -i "s/directory_nodes =.*/directory_nodes = coinjointovy3eq5fjygdwpkbcdx63d7vd4g32mw7y553uj3kjjzkiqd.onion:5222,odpwaf67rs5226uabcamvypg3y4bngzmfk7255flcdodesqhsvkptaid.onion:5222,jmarketxf5wc4aldf3slm5u6726zsky52bqnfv6qyxe5hnafgly6yuyd.onion:5222,nakamotourflxwjnjpnrk7yc2nhkf6r62ed4gdfxmmn5f4saw5q5qoyd.onion:5222,jmrust7bgdbdl6skkvuzhqost4jkikrluj6alemspeifm5hvgqz2qaad.onion:5222,nok55gjlqw6h76zi6gigukoztpx7xgo5r3w5csu362nys5yukzrxpgad.onion:5222,satoshi2vcg5e2ept7tjkzlkpomkobqmgtsjzegg6wipnoajadissead.onion:5222/g" joinmarket.cfg
+EOF
 if [ -f /home/joinmarket/install.selfsignedcert.sh ]; then
     sudo -u joinmarket /home/joinmarket/install.selfsignedcert.sh || true
 fi
-chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
-chmod 700 /mnt/hdd/mynode/joinmarket
 
 # Setup Mempool
 # Moved to pre_mempool.sh
@@ -602,14 +606,16 @@ fi
 
 # JoinMarket has its own Bitcoin RPC login, made above with Bitcoin's config. JoininBox reads
 # joinmarket.cfg without a service starting, so the login is written here.
-# The password goes to sed on stdin, since command lines are visible to every user.
+# The password goes to sed on stdin, since command lines are visible to every user, and the config
+# is written as joinmarket, which owns it.
 set +x
 JOINMARKET_RPC_PASSWORD_FILE=/var/lib/mynode/app_credentials/joinmarket/bitcoin_rpc_password
-if /usr/bin/mynode_app_credentials.sh prepare joinmarket && \
-   [ -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ] && [ -s $JOINMARKET_RPC_PASSWORD_FILE ]; then
-    sed -i 's/^rpc_user = .*/rpc_user = joinmarket/' /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    printf 's/^rpc_password = .*/rpc_password = %s/\n' "$(head -n 1 $JOINMARKET_RPC_PASSWORD_FILE)" | sed -i -f - /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    chmod 600 /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+if /usr/bin/mynode_app_credentials.sh prepare joinmarket && [ -s $JOINMARKET_RPC_PASSWORD_FILE ]; then
+    {
+        echo 's/^rpc_user = .*/rpc_user = joinmarket/'
+        printf 's/^rpc_password = .*/rpc_password = %s/\n' "$(head -n 1 $JOINMARKET_RPC_PASSWORD_FILE)"
+    } | sudo -u joinmarket /bin/bash -c 'cd /mnt/hdd/mynode/joinmarket && chmod 600 joinmarket.cfg && sed -i -f - joinmarket.cfg' || \
+        echo "WARNING: could not write JoinMarket's Bitcoin login"
 fi
 
 BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
