@@ -371,10 +371,7 @@ ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
 # Apps that do not set "sandbox", and why. These are older apps that have not moved to it yet. A new
 # app is added only when it cannot work in it, for example because it needs a USB device.
 APPS_WITHOUT_SANDBOX = {
-    "astral": "not tested with it",
-    "caravan": "its service uses a terminal device",
     "ckbunker": "needs USB devices",
-    "datum": "not tested with it",
     "lndg": "needs LND's certificate",
     "lndhub": "needs LND's certificate",
     "rtl": "needs LND's certificate and its backup folder",
