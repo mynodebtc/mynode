@@ -22,6 +22,7 @@
     "latest_version": "v0.4.1",
     "linux_user": "jam",
     "linux_user_in_bitcoin_group": false,
+    "access_note": "Jam is the web interface for JoinMarket. It can use a JoinMarket wallet, including spending from it, while you have that wallet unlocked in Jam.",
     "docker": {
         "build": true,
         "container_port": 80,
