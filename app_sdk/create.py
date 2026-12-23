@@ -368,11 +368,8 @@ def check_app_command(short_name, app_data):
 # Runs a root step of an app in the sandbox with the device's view of the files
 ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
 
-# Apps that do not set "sandbox", and why. These are older apps that have not moved to it yet. A new
-# app is added only when it cannot work in it, for example because it needs a USB device.
+# Apps that do not set "sandbox", and why. An app is added only when it cannot work in it.
 APPS_WITHOUT_SANDBOX = {
-    "ckbunker": "needs USB devices",
-    "specter": "needs USB devices",
     "tailscale": "manages the device's network as root",
 }
 

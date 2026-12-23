@@ -8,8 +8,8 @@ After=bitcoin.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare specter
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare specter
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_specter.sh
 WorkingDirectory=/opt/mynode/specter
 Environment="SPECTER_API_ACTIVE=True"

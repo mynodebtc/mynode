@@ -16,6 +16,7 @@
     ],
     "linux_user": "specter",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": {},
     "linux_user_groups": ["plugdev"],
     "bitcoin_rpc_methods": ["*"],
     "latest_version": "2.3.0",

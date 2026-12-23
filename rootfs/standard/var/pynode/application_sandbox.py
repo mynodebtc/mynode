@@ -1,10 +1,14 @@
 # The "sandbox" setting of an app: its service gets the settings in SANDBOX_FILE, and read_paths and
-# write_paths add files and folders of the data drive that the app needs besides its own.
+# write_paths add files and folders of the data drive that the app needs besides its own. An app with
+# "plugdev" in linux_user_groups also gets the USB devices.
 import re
 
 SANDBOX_FILE = "/usr/share/mynode/mynode_app_sandbox.conf"
 SANDBOX_SETTINGS = ["read_paths", "write_paths"]
 SANDBOX_DATA_DIR = "/mnt/hdd/mynode"
+# The sandbox has its own /dev, without USB devices. /dev/bus has only them, and the folder itself is
+# added, so a device plugged in later is there too.
+SANDBOX_USB_LINES = ["DeviceAllow=char-usb_device rw", "BindPaths=-/dev/bus"]
 SANDBOX_PATH_REGEX = re.compile(r"/mnt/hdd/mynode(/[A-Za-z0-9_.-]+)+")
 
 def is_valid_sandbox_path(path):
@@ -58,8 +62,11 @@ def get_app_sandbox_paths_config(app):
             if is_valid_sandbox_path(path):
                 lines.append("{}=-{}".format(directive, path))
                 used_paths.append(path)
+    groups = app.get("linux_user_groups")
+    if isinstance(groups, list) and "plugdev" in groups:
+        lines += SANDBOX_USB_LINES
     if not lines:
         return None
     for folder in reversed(get_sandbox_parent_folders(app.get("short_name", ""), used_paths)):
         lines.insert(0, "TemporaryFileSystem={}:ro".format(folder))
-    return "# Made by mynode-manage-apps init from \"sandbox\" in the app's JSON file\n[Service]\n" + "\n".join(lines) + "\n"
+    return "# Made by mynode-manage-apps init from the app's JSON file\n[Service]\n" + "\n".join(lines) + "\n"

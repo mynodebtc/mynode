@@ -293,7 +293,7 @@ Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker
 
 ## Sandbox
 
-An app that does not use Docker runs with only its own files. The template sets `"sandbox": {}` in the JSON, `app_sdk/create.py check` requires it of every new app with a service, and `mynode-manage-apps init` then links a second file of systemd settings, `/usr/share/mynode/mynode_app_sandbox.conf`, into the service's drop-in folder. An app that cannot work in it, for example because it needs a USB device, is listed in `APPS_WITHOUT_SANDBOX` in `create.py` with the reason, like the older apps that do not use it yet. Removing the setting removes the link the next time apps are loaded. Either change takes effect when the app is next started.
+An app that does not use Docker runs with only its own files. The template sets `"sandbox": {}` in the JSON, `app_sdk/create.py check` requires it of every new app with a service, and `mynode-manage-apps init` then links a second file of systemd settings, `/usr/share/mynode/mynode_app_sandbox.conf`, into the service's drop-in folder. An app that cannot work in it is listed in `APPS_WITHOUT_SANDBOX` in `create.py` with the reason. Removing the setting removes the link the next time apps are loaded. Either change takes effect when the app is next started.
 
 What the app's service can use:
 
@@ -304,7 +304,8 @@ What the app's service can use:
 | The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there. A folder above something the app can use, such as `/mnt/hdd/mynode/settings`, looks empty except for that |
 | `/home` and `/root`, the app user's own home folder included | No access |
 | The rest of the system, such as `/usr`, `/etc` and `/run` | Read, where the file permissions allow it |
-| Hardware devices, root privileges and system administration calls | None |
+| USB devices (`/dev/bus/usb`) | Only with `"linux_user_groups": ["plugdev"]`, where the rules in `/etc/udev/rules.d` allow it. Also the ones plugged in later. An app gets them through libusb: `/dev/hidraw*` and serial ports are not there |
+| Other hardware devices, root privileges and system administration calls | None |
 | The network | As without the sandbox |
 
 An app that needs more of the data drive lists it. The paths must be plain paths in `/mnt/hdd/mynode/`, and the file permissions still apply:
@@ -337,6 +338,7 @@ ProtectSystem=no
 ReadOnlyPaths=
 ProtectHome=no
 PrivateDevices=no
+DeviceAllow=
 TemporaryFileSystem=
 BindPaths=
 BindReadOnlyPaths=
