@@ -379,7 +379,6 @@ APPS_WITHOUT_SANDBOX = {
     "sphinxrelay": "needs LND's certificate",
     "tailscale": "manages the device's network as root",
     "thunderhub": "needs LND's certificate",
-    "wetty": "not tested with it",
 }
 
 def needs_sandbox(short_name, app_dir, app_data):
