@@ -31,16 +31,26 @@ for macaroon in admin.macaroon readonly.macaroon invoice.macaroon; do
     fi
 done
 
-# BTCPay itself listens on 127.0.0.1:61392; nginx serves it on 49392 and 49393. btcpay-setup.sh
-# writes the port into BTCPay's .env, so set it again on every start.
+# Set a value in BTCPay's .env, which its compose file reads. btcpay-setup.sh writes that file
+# again on every install, so these are set on every start.
 BTCPAY_ENV_FILE=/mnt/hdd/mynode/btcpayserver/.env
-if [ -f "$BTCPAY_ENV_FILE" ]; then
-    if grep -q '^NOREVERSEPROXY_HTTP_PORT=' "$BTCPAY_ENV_FILE"; then
-        sed -i 's/^NOREVERSEPROXY_HTTP_PORT=.*/NOREVERSEPROXY_HTTP_PORT=127.0.0.1:61392/' "$BTCPAY_ENV_FILE"
-    else
-        echo "NOREVERSEPROXY_HTTP_PORT=127.0.0.1:61392" >> "$BTCPAY_ENV_FILE"
+set_btcpay_env() {
+    if [ ! -f "$BTCPAY_ENV_FILE" ]; then
+        return
     fi
-fi
+    if grep -q "^$1=" "$BTCPAY_ENV_FILE"; then
+        sed -i "s/^$1=.*/$1=$2/" "$BTCPAY_ENV_FILE"
+    else
+        echo "$1=$2" >> "$BTCPAY_ENV_FILE"
+    fi
+}
+
+# BTCPay itself listens on 127.0.0.1:61392; nginx serves it on 49392 and 49393
+set_btcpay_env NOREVERSEPROXY_HTTP_PORT 127.0.0.1:61392
+
+# LND makes its own certificate, which BTCPay accepts by this fingerprint (see lnd.custom.yml)
+LND_CERT_THUMBPRINT=$(openssl x509 -in /mnt/hdd/mynode/lnd/tls.cert -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')
+set_btcpay_env LND_CERT_THUMBPRINT "$LND_CERT_THUMBPRINT"
 
 # Compose files generated before these mounts changed still list the old ones. A new BTCPay
 # version is generated from the updated fragments.

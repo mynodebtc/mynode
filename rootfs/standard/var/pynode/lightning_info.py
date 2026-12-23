@@ -584,6 +584,11 @@ def restart_lnd_actual():
     os.system("systemctl restart lnd")
     os.system("systemctl restart lnd_admin")
 
+def restart_lnd_with_new_cert():
+    restart_lnd_actual()
+    # BTCPay Server looks up LND's certificate when it starts
+    os.system("systemctl try-restart --no-block btcpayserver")
+
 def restart_lnd_when_synced():
     # LND does not stop until it has synced to the chain, so wait for that first
     for i in range(360):

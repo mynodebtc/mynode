@@ -327,16 +327,16 @@ fi
 DOJO_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version
 DOJO_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version_latest
 
-BTCPAYSERVER_VERSION="2.4.7"
-BTCPAYSERVER_DOCKER_COMMIT="6b2b270f7318af19c4e32e92cfc070722165e911"
+BTCPAYSERVER_VERSION="2.5.1"
+BTCPAYSERVER_DOCKER_COMMIT="6e0fb569a678eca203b4e8040458d60136084384"
 # Image btcpayserver-docker's build.sh runs to generate its compose file
-BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:e92303cc1499331974aeb95099348791e6b944d091a028f0cae40ccee5ecc122"
+BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:d0d52ef791335bd377ee26a8b64fae8d007b24b60fea4f1c7159986822a503f6"
 BTCPAYSERVER_VERSION=$(get_app_version "$BTCPAYSERVER_VERSION" "btcpayserver")
 BTCPAYSERVER_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version
 BTCPAYSERVER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version_latest
 # NBXplorer for BTCPay Server, in place of the one BTCPAYSERVER_DOCKER_COMMIT has
-NBXPLORER_VERSION="2.6.21"
-NBXPLORER_DIGEST="2.6.21 sha256:117b061886f7b1f0a9ebdb0792c0195c77abda855b76dd51b0481bb4cae3fdc3"
+NBXPLORER_VERSION="2.6.27"
+NBXPLORER_DIGEST="2.6.27 sha256:83946669c238a99b579d6545b4e928cfaa26104dae18f29bdbe8ec766c06478e"
 NBXPLORER_VERSION_FILE=/home/bitcoin/.mynode/nbxplorer_version
 
 

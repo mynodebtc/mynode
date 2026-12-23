@@ -212,12 +212,13 @@ while true; do
                 export NBITCOIN_NETWORK="mainnet"
                 export BTCPAYGEN_CRYPTO1="btc"
                 export BTCPAYGEN_ADDITIONAL_FRAGMENTS="btcpayserver-noreverseproxy;bitcoin.custom;lnd.custom;nbxplorer"
-                export BTCPAYGEN_EXCLUDE_FRAGMENTS="opt-add-tor;bitcoin;bitcoin-lnd;"
+                # MyNode installs BTCPay's updates, so it needs no SSH access to the device (btcpay-host)
+                export BTCPAYGEN_EXCLUDE_FRAGMENTS="opt-add-tor;bitcoin;bitcoin-lnd;btcpay-host;opt-apparmor-gosu"
                 export BTCPAYGEN_REVERSEPROXY="none"
                 export NOREVERSEPROXY_HTTP_PORT=49392
                 export REVERSEPROXY_HTTP_PORT=49392
                 export BTCPAYGEN_LIGHTNING="lnd"
-                export BTCPAY_ENABLE_SSH=false
+                export BTCPAY_IPV4_OPTIONS_FILTER=false
                 export BTCPAY_IMAGE=btcpayserver/btcpayserver:$BTCPAYSERVER_VERSION
                 export BTCPAYGEN_DOCKER_IMAGE="btcpayserver/docker-compose-generator@${BTCPAYSERVER_GENERATOR_DIGEST##* }"
                 # Tagged, so build.sh's cleanup of untagged generator images leaves it in place
@@ -232,6 +233,9 @@ while true; do
 
                 #. ./btcpay-setup.sh # Install and run
                 bash -c ". ./btcpay-setup.sh --install-only --no-startup-register --no-systemd-reload"
+
+                # The setup makes an SSH key for btcpay-host even when that is left out
+                bash -c '. /etc/profile.d/btcpay-env.sh && . ./helpers.sh && btcpay_teardown_ssh'
 
                 # Make the NBXplorer variables file (needed to pull containers). pre_btcpayserver.sh
                 # writes the Bitcoin RPC login into it every time BTCPay Server starts.

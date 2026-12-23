@@ -228,7 +228,7 @@ def lnd_regen_tls_cert():
     os.system("rm -rf /mnt/hdd/mynode/lnd/tls.cert")
     os.system("rm -rf /mnt/hdd/mynode/lnd/tls.key")
 
-    t = Timer(3.0, restart_lnd)
+    t = Timer(3.0, restart_lnd_with_new_cert)
     t.start()
 
     flash("TLS Certificate Regenerated!", category="message")
