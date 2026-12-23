@@ -1019,9 +1019,15 @@ for TOOL in bos lntop noscl; do
     fi
 done
 
-# Install LNbits again when its image was not built by MyNode (older versions used LNbits' own)
-if should_install_app lnbits && [ ! -f /opt/mynode/lnbits/Dockerfile ]; then
-    rm -f /home/bitcoin/.mynode/lnbits_version /mnt/hdd/mynode/settings/lnbits_version
+# Install these apps again when their image was not built by MyNode (older versions used the
+# app's own image as it is)
+for APP in lnbits netdata; do
+    if should_install_app $APP && [ ! -f /opt/mynode/$APP/Dockerfile ]; then
+        rm -f /home/bitcoin/.mynode/${APP}_version /mnt/hdd/mynode/settings/${APP}_version
+    fi
+done
+if should_install_app mempool && [ ! -f /opt/mynode/mempool/web/Dockerfile ] && [ -z "$(get_mempool_block_reason)" ]; then
+    rm -f /home/bitcoin/.mynode/mempool_version /mnt/hdd/mynode/settings/mempool_version
 fi
 
 # Upgrade Dynamic Applications

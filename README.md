@@ -49,7 +49,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/bitcoin.png" alt="" height="48"><br><sub>Bitcoin Core</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/electrs.png" alt="" height="48"><br><sub>Electrum Server</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/mempool/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/btcrpcexplorer/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/specter/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/caravan/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
@@ -103,7 +103,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/tor.png" alt="" height="48"><br><sub>Tor</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/vpn.png" alt="" height="48"><br><sub>VPN</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/tailscale/tailscale.png" alt="" height="48"><br><sub>Tailscale</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/netdata.png" alt="" height="48"><br><sub>Netdata</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/netdata/netdata.png" alt="" height="48"><br><sub>Netdata</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/wetty/wetty.png" alt="" height="48"><br><sub>Terminal</sub></td>
   </tr>
 </table>

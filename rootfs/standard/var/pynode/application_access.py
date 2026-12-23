@@ -164,6 +164,11 @@ APP_GROUP_ICONS = {
     "debian-tor": "fas fa-user-secret",
 }
 
+# A Docker app that sees the device's statistics ("host_monitor" in its docker setting)
+HOST_MONITOR_TEXT = "System statistics"
+HOST_MONITOR_ICON = "fas fa-chart-line"
+HOST_MONITOR_DETAIL = "Read the device's statistics, the programs it runs and its account names"
+
 NO_ACCESS_TEXT = "This app has no Bitcoin or Lightning permissions."
 
 # Apps that do not run on an account of their own
@@ -197,6 +202,10 @@ def get_app_account(app):
 # docker group for it. MyNode starts the container of an app with "docker" set, so its user does not.
 def is_app_user_in_docker_group(app):
     return bool(app.get("requires_docker_image_installation")) and not app.get("docker")
+
+def uses_host_monitor(app):
+    block = app.get("docker") or {}
+    return any(b.get("host_monitor") for b in [block] + (block.get("containers") or []))
 
 def get_app_access_level(app):
     user = get_app_account(app)
@@ -365,9 +374,13 @@ def get_application_access(app, source=None):
     rows.append(get_lightning_access(app.get("lnd_permissions", []), app.get("loop_macaroon", False)))
     rows.append(get_bitcoin_access(app.get("bitcoin_rpc_methods", [])))
     groups = [g for g in app.get("linux_user_groups", []) or [] if g in APP_GROUP_TEXT]
-    if groups:
-        rows.append({"name": "Device", "granted": True, "details": [],
-                     "summary": [{"text": APP_GROUP_TEXT[g], "icon": APP_GROUP_ICONS[g]} for g in groups]})
+    device = [{"text": APP_GROUP_TEXT[g], "icon": APP_GROUP_ICONS[g]} for g in groups]
+    details = []
+    if uses_host_monitor(app):
+        device.append({"text": HOST_MONITOR_TEXT, "icon": HOST_MONITOR_ICON})
+        details.append(HOST_MONITOR_DETAIL)
+    if device:
+        rows.append({"name": "Device", "granted": True, "details": details, "summary": device})
     rows = [row for row in rows if row["granted"]]
 
     # The note is for anything the settings above do not show, in the app's own words

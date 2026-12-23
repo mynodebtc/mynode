@@ -25,10 +25,6 @@ MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndh
 
 # Docker images pulled by mynode_docker_images.sh: <pin variable> <image> <version variable, or a fixed tag>
 DOCKER_IMAGES="
-NETDATA_DIGEST netdata/netdata NETDATA_VERSION
-MEMPOOL_FRONTEND_DIGEST mempool/frontend MEMPOOL_VERSION
-MEMPOOL_BACKEND_DIGEST mempool/backend MEMPOOL_VERSION
-MARIADB_DIGEST mariadb 10.9.3
 NBXPLORER_DIGEST nicolasdorier/nbxplorer NBXPLORER_VERSION
 BTCPAYSERVER_GENERATOR_DIGEST btcpayserver/docker-compose-generator latest
 "
@@ -41,6 +37,10 @@ canary FRONTEND_IMAGE_DIGEST schjonhaug/canary-frontend {VERSION}
 jam IMAGE_DIGEST ghcr.io/joinmarket-webui/jam-ui-only {VERSION}-clientserver-v0.9.11
 lnbits IMAGE_DIGEST lnbits/lnbits {VERSION}
 lndboss IMAGE_DIGEST niteshbalusu/lndboss {VERSION}
+mempool DB_IMAGE_DIGEST mariadb 10.9.3
+mempool API_IMAGE_DIGEST mempool/backend {VERSION}
+mempool WEB_IMAGE_DIGEST mempool/frontend {VERSION}
+netdata IMAGE_DIGEST netdata/netdata {VERSION}
 nostrrsrelay RUST_IMAGE_DIGEST rust 1.99.1-bookworm
 "
 

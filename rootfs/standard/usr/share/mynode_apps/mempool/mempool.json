@@ -1,0 +1,124 @@
+{
+    "name": "Mempool",
+    "short_name": "mempool",
+    "author": {
+        "name": "Mempool",
+        "link": "https://mempool.space/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/mempool/mempool"
+    },
+    "category": "bitcoin_app",
+    "short_description": "Mempool Viewer",
+    "description": [
+        "Our mempool and blockchain explorer for the Bitcoin community, focusing on the transaction fee market and multi-layer ecosystem, completely self-hosted without any trusted third-parties."
+    ],
+    "latest_version": "v3.3.2",
+    "supported_archs": [
+        "aarch64",
+        "x86_64"
+    ],
+    "linux_user": "mempool",
+    "linux_user_in_bitcoin_group": false,
+    "bitcoin_rpc_methods": [
+        "decoderawtransaction",
+        "estimatesmartfee",
+        "getbestblockhash",
+        "getblock",
+        "getblockchaininfo",
+        "getblockcount",
+        "getblockhash",
+        "getblockheader",
+        "getblockstats",
+        "getchaintips",
+        "getdifficulty",
+        "getindexinfo",
+        "getmempoolancestors",
+        "getmempoolentry",
+        "getmempoolinfo",
+        "getnetworkhashps",
+        "getnetworkinfo",
+        "getrawmempool",
+        "getrawtransaction",
+        "gettxout",
+        "gettxoutsetinfo",
+        "sendrawtransaction",
+        "submitpackage",
+        "testmempoolaccept",
+        "validateaddress"
+    ],
+    "docker": {
+        "containers": [
+            {
+                "name": "db",
+                "pull": "mariadb:10.9.3",
+                "data_path": "/var/lib/mysql",
+                "data_folder": "mysql/data",
+                "env": {
+                    "MYSQL_DATABASE": "mempool",
+                    "MYSQL_USER": "mempool",
+                    "MYSQL_PASSWORD": "mempool",
+                    "MYSQL_ROOT_PASSWORD": "admin"
+                },
+                "tmpfs": [
+                    "/tmp",
+                    "/run/mysqld"
+                ],
+                "stop_timeout": 60
+            },
+            {
+                "name": "api",
+                "build": true,
+                "data_path": "/backend/cache",
+                "data_folder": "data",
+                "credentials_path": "/credentials",
+                "host_access": true,
+                "env": {
+                    "MEMPOOL_BACKEND": "electrum",
+                    "CORE_RPC_HOST": "host.docker.internal",
+                    "CORE_RPC_PORT": "8332",
+                    "CORE_RPC_USERNAME": "mempool",
+                    "ELECTRUM_HOST": "host.docker.internal",
+                    "ELECTRUM_PORT": "50001",
+                    "ELECTRUM_TLS": "false",
+                    "DATABASE_ENABLED": "true",
+                    "DATABASE_HOST": "db",
+                    "DATABASE_DATABASE": "mempool",
+                    "DATABASE_USERNAME": "mempool",
+                    "DATABASE_PASSWORD": "mempool",
+                    "DATABASE_PID_DIR": "/tmp",
+                    "STATISTICS_ENABLED": "true"
+                },
+                "memory": "4g",
+                "stop_timeout": 60
+            },
+            {
+                "name": "web",
+                "build": true,
+                "container_port": 8080,
+                "tmpfs": [
+                    "/tmp",
+                    "/run",
+                    "/var/cache/nginx",
+                    "/var/log/nginx"
+                ]
+            }
+        ]
+    },
+    "download_skip": true,
+    "install_env_vars": {
+        "DB_IMAGE_DIGEST": "10.9.3 sha256:bb39098029f443e8b02a1736c3cb4be1c5d6663a8355d4f9eb0b05693df4b9a0",
+        "API_IMAGE_DIGEST": "v3.3.2 sha256:c358a20591285f77fb11e6f2502441e6b15bc7dd8282433e09bfd948b8ab0aa8",
+        "WEB_IMAGE_DIGEST": "v3.3.2 sha256:83c5d1e20cd4fad358584f5921ca547d69ab80162d0e2f3138c2d142a91dbadd"
+    },
+    "http_port": 4080,
+    "https_port": 4081,
+    "requires_docker_image_installation": true,
+    "supports_testnet": true,
+    "show_on_homepage": true,
+    "app_tile_button_text": "Open",
+    "can_uninstall": true,
+    "homepage_order": 14,
+    "sdk_version": 2
+}

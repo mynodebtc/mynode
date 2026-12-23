@@ -65,11 +65,8 @@ elif [ "$APP" = "joininbox" ]; then
     rm -rf /home/joinmarket/joininbox-*
     rm -rf /home/joinmarket/.cache
 elif [ "$APP" = "mempool" ]; then
-    cd /mnt/hdd/mynode/mempool
-    docker-compose rm
-    rm -rf data
-    rm -rf mysql/data
-    cd ~
+    rm -rf /mnt/hdd/mynode/mempool/data
+    rm -rf /mnt/hdd/mynode/mempool/mysql
 else
     echo "No custom uninstall steps"
 fi

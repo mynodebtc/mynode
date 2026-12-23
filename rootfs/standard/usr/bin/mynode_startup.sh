@@ -381,7 +381,6 @@ mkdir -p /mnt/hdd/mynode/containerd
 mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
 mkdir -p /mnt/hdd/mynode/joinmarket
-mkdir -p /mnt/hdd/mynode/mempool
 mkdir -p /mnt/hdd/mynode/tor_backup
 mkdir -p /run/mynode/flask_uploads
 
@@ -541,17 +540,6 @@ EOF
 if [ -f /home/joinmarket/install.selfsignedcert.sh ]; then
     sudo -u joinmarket /home/joinmarket/install.selfsignedcert.sh || true
 fi
-
-# Setup Mempool
-# Moved to pre_mempool.sh
-# MariaDB's image sets the owner of its database folder when the container starts
-find /mnt/hdd/mynode/mempool -path /mnt/hdd/mynode/mempool/mysql -prune -o -exec chown -h mempool:mempool {} +
-
-# Setup Netdata
-mkdir -p /opt/mynode/netdata
-cp -f /usr/share/mynode/netdata-compose.yml /opt/mynode/netdata/netdata-compose.yml
-echo "NETDATA_VERSION=${NETDATA_VERSION}" > /opt/mynode/netdata/.env
-cp -f /usr/share/mynode/netdata.conf /opt/mynode/netdata/netdata.conf
 
 # Lily Wallet no longer runs. An upgrade does not delete its old files, so remove them before the
 # apps are set up. Its data stays, also after it is uninstalled.
@@ -881,19 +869,21 @@ for OLD_SERVICE in dojo whirlpool; do
 done
 rm -f /usr/bin/mynode_gen_dojo_config.sh /usr/bin/service_scripts/post_dojo.sh || true
 rm -f /usr/bin/service_scripts/pre_whirlpool.sh || true
-# BTCPay Server needs a 64-bit device on Debian 11 or newer. On any other device it stays
-# installed but does not run, and its data stays until it is uninstalled. The file tells the
-# service and the web interface why.
+# BTCPay Server needs a 64-bit device on Debian 11 or newer, and Mempool a 64-bit device. On any
+# other device they stay installed but do not run, and their data stays until they are
+# uninstalled. The file tells the service and the web interface why.
 mkdir -p /var/lib/mynode/blocked_apps || true
-BTCPAYSERVER_BLOCK_REASON=$(get_btcpayserver_block_reason) || true
-if [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
-    echo "$BTCPAYSERVER_BLOCK_REASON" > /var/lib/mynode/blocked_apps/btcpayserver || true
-    systemctl stop btcpayserver || true
-    systemctl disable btcpayserver || true
-    rm -f /mnt/hdd/mynode/settings/btcpayserver_enabled || true
-else
-    rm -f /var/lib/mynode/blocked_apps/btcpayserver || true
-fi
+for APP in btcpayserver mempool; do
+    BLOCK_REASON=$(get_${APP}_block_reason) || true
+    if [ -n "$BLOCK_REASON" ]; then
+        echo "$BLOCK_REASON" > /var/lib/mynode/blocked_apps/$APP || true
+        systemctl stop $APP || true
+        systemctl disable $APP || true
+        rm -f /mnt/hdd/mynode/settings/${APP}_enabled || true
+    else
+        rm -f /var/lib/mynode/blocked_apps/$APP || true
+    fi
+done
 # These apps are in /usr/share/mynode_apps now
 rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsyslog.d/caravan.conf || true
 rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true
@@ -904,6 +894,10 @@ rm -f /etc/rsyslog.d/btc_rpc_explorer.conf /usr/share/mynode/btcrpcexplorer_env 
 rm -f /usr/share/mynode/specter.conf /usr/share/mynode/venvs/specter.in /usr/share/mynode/venvs/specter.lock /usr/share/mynode/patches/specter-v2.3.0.patch || true
 rm -f /usr/share/mynode/ckbunker_settings.yaml /usr/share/mynode/venvs/ckbunker.in /usr/share/mynode/venvs/ckbunker.lock || true
 rm -f /usr/share/mynode/lnbits.env /usr/share/mynode/lnbits_password.py || true
+rm -f /usr/share/mynode/netdata.conf /usr/share/mynode/netdata-compose.yml || true
+rm -f /usr/share/mynode/mempool.env /usr/share/mynode/mempool-docker-compose.yml /usr/bin/service_scripts/post_mempool.sh || true
+rm -f /etc/nginx/sites-enabled/https_mempoolspace.conf || true
+rm -rf /opt/download/mempool || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

@@ -17,6 +17,36 @@
         "Features include: transaction monitoring, RBF/CPFP detection, balance alerts, and deep wallet scanning."
     ],
     "latest_version": "v1.7.4",
+    "linux_user": "canary",
+    "linux_user_in_bitcoin_group": false,
+    "docker": {
+        "containers": [
+            {
+                "name": "backend",
+                "pull": "schjonhaug/canary-backend:{VERSION}",
+                "data_path": "/app/data",
+                "env_file": "canary.env",
+                "host_access": true,
+                "env": {
+                    "CANARY_DATA_DIR": "/app/data",
+                    "CANARY_ELECTRUM_URL": "tcp://host.docker.internal:50001",
+                    "CANARY_NETWORK": "mainnet",
+                    "CANARY_MODE": "self-hosted",
+                    "CANARY_BIND_ADDRESS": "0.0.0.0:3004",
+                    "FRONTEND_URL": "http://mynode.local:3005"
+                }
+            },
+            {
+                "name": "frontend",
+                "pull": "schjonhaug/canary-frontend:{VERSION}",
+                "container_port": 3005,
+                "env": {
+                    "API_URL": "http://backend:3004",
+                    "PORT": "3005"
+                }
+            }
+        ]
+    },
     "supported_archs": ["aarch64", "x86_64"],
     "download_skip": true,
     "requires_docker_image_installation": true,

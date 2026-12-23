@@ -235,8 +235,7 @@
 
                 {% if mempool_enabled %}
                 {{ service_card("mempool", "Mempool", mempool_status_color, mempool_status, mempool_status_log,
-                                containers=[("mempool_web_1", "mempool_web_1"), ("mempool_db_1", "mempool_db_1"), ("mempool_api_1", "mempool_api_1"),
-                                            ("mempool-web-1", "mempool-web-1"), ("mempool-db-1", "mempool-db-1"), ("mempool-api-1", "mempool-api-1")],
+                                containers=[("mempool-web", "mempool-web"), ("mempool-db", "mempool-db"), ("mempool-api", "mempool-api")],
                                 running=running_containers) }}
                 {% endif %}
                 {% endif %}

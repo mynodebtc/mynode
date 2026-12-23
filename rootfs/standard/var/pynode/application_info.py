@@ -1082,15 +1082,27 @@ def check_app_download_hash(app_data, path):
         raise ValueError("Download hash mismatch for {} {}".format(app_data["short_name"], version))
     log_message("  Download hash OK for {} {}".format(app_data["short_name"], version))
 
+# The pinned images of an app with "docker" set, as mynode-app-docker takes them: IMAGE_DIGEST in
+# install_env_vars, or <CONTAINER>_IMAGE_DIGEST for each container it pulls when it has several
+def get_docker_image_digests(app_data):
+    env_vars = app_data["install_env_vars"] or {}
+    if "containers" not in app_data["docker"]:
+        return [str(env_vars["IMAGE_DIGEST"])] if env_vars.get("IMAGE_DIGEST") else []
+    digests = []
+    for container in app_data["docker"]["containers"]:
+        digest = env_vars.get("{}_IMAGE_DIGEST".format(container["name"].upper().replace("-", "_")))
+        if digest and container.get("pull"):
+            digests.append("{} {}".format(container["name"], digest))
+    return digests
+
 # An app with "docker" set leaves its image to MyNode: its own user cannot use Docker
 def install_application_docker_image(app_data):
     if not app_data.get("docker"):
         return
     log_message("  Running install_application_docker_image...")
     cmd = ["/usr/bin/mynode-app-docker", "install", app_data["short_name"], "--version", str(app_data["latest_version"])]
-    digest = (app_data["install_env_vars"] or {}).get("IMAGE_DIGEST")
-    if digest:
-        cmd += ["--digest", str(digest)]
+    for digest in get_docker_image_digests(app_data):
+        cmd += ["--digest", digest]
     if app_data["has_custom_version"]:
         cmd.append("--custom")
     # Output goes to stderr, like the install script's, so it shows on the console
@@ -1584,6 +1596,10 @@ def upgrade_dynamic_apps(short_name="all"):
                         if app_data["can_enable_disable"]:
                             restart_app = is_service_enabled(app_name, force_refresh=True) and not is_shutting_down()
                             stop_service(app_name)
+                        if app_data["docker"]:
+                            # Also the containers an older version left, which have no service
+                            subprocess.call(["/usr/bin/mynode-app-docker", "stop", app_name],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
                         try:
                             # Make app linux user

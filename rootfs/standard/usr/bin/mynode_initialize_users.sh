@@ -6,7 +6,6 @@ source /usr/share/mynode/mynode_device_info.sh
 useradd -m -s /bin/bash bitcoin || true
 useradd -m -s /bin/bash pivpn || true
 useradd -m -s /bin/bash joinmarket || true
-useradd -m -s /bin/bash mempool || true
 # Electrum Server's user has no home folder: it only uses /mnt/hdd/mynode/electrs
 id -u electrs > /dev/null 2>&1 || useradd -s /bin/bash electrs || true
 
@@ -15,7 +14,7 @@ mkdir -p /home/bitcoin/.mynode/
 chown -R bitcoin:bitcoin /home/bitcoin/.mynode/
 
 # Add users to groups
-bitcoin_users="admin mempool"
+bitcoin_users="admin"
 for bitcoin_user in $bitcoin_users; do
     adduser $bitcoin_user bitcoin
 done
@@ -26,7 +25,7 @@ if [ "$IS_32_BIT" = "1" ]; then
 elif id -nG joinmarket 2> /dev/null | tr ' ' '\n' | grep -qx bitcoin; then
     deluser joinmarket bitcoin
 fi
-docker_users="admin mempool"
+docker_users="admin"
 for docker_user in $docker_users; do
     adduser $docker_user docker
 done

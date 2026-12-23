@@ -1646,7 +1646,6 @@ def reset_docker():
     touch("/home/bitcoin/reset_docker")
 
     # Reset marker files
-    os.system("rm -f /mnt/hdd/mynode/settings/mempool_version")
     os.system("rm -f /mnt/hdd/mynode/settings/dojo_version")
     # Apps outside the built-in list are installed again when they have no version
     try:

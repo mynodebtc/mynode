@@ -37,7 +37,6 @@ FIREWALL_CORE_SERVICES = [
     {"id": "lnd_rpc",         "name": "LND gRPC and REST",           "ports": ["10009/tcp", "10080/tcp"]},
     {"id": "lit",             "name": "Lightning Terminal",          "ports": ["8443/tcp"]},
     {"id": "nut",             "name": "Network UPS Tools",           "ports": ["3493/tcp"]},
-    {"id": "mempool",         "name": "Mempool",                     "ports": ["4080/tcp", "4081/tcp"]},
     {"id": "wardenterminal",  "name": "Warden Terminal",             "ports": ["5010/tcp", "5011/tcp"]},
     {"id": "usb_extras",      "name": "USB Extras",                  "ports": ["8010:8019/tcp"]},
     {"id": "electrs",         "name": "Electrum Server",             "ports": ["50001/tcp", "50002/tcp"]},

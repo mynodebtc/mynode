@@ -1,13 +1,13 @@
 #!/usr/bin/python3 -I
 # Starts and stops the container of an app that describes it with "docker" in its JSON file
 # (see Docker Launcher in doc/applications.md). The launcher runs as root and the container
-# runs as the app's own user.
+# runs as the app's own user. An app with several containers starts and stops them together.
 #
 #   mynode-app-docker run <app>      start the container in the foreground
 #   mynode-app-docker stop <app>     stop it
 #   mynode-app-docker print <app>    print the docker arguments, one per line, and start nothing
-#   mynode-app-docker install <app> --version <version> [--digest "<tag> <digest>"] [--custom]
-#                                    get the app's image ("pull" or "build"), when it is installed
+#   mynode-app-docker install <app> --version <version> [--digest "[<container> ]<tag> <digest>"]... [--custom]
+#                                    get the app's images ("pull" or "build"), when it is installed
 #   mynode-app-docker uninstall <app>  remove the app's container, images and network
 #   mynode-app-docker setup <app>    start the setup copy (docker "setup"), unless the app is set up
 #   mynode-app-docker setup-stop <app>  stop the setup copy
@@ -20,6 +20,8 @@ import sys
 import json
 import pwd
 import stat
+import time
+import signal
 import subprocess
 from argparse import ArgumentParser
 
@@ -30,6 +32,7 @@ CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
 SETUP_ADDRESS_DIR = "/run/mynode"
 DOCKER = "/usr/bin/docker"
 STOP_TIMEOUT = 10
+ENV_FILE_LIMIT = 16384
 # Docker and the tools around it get this environment, whatever the caller's is
 FIXED_ENV = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root"}
 
@@ -43,6 +46,9 @@ MEMORY_REGEX = re.compile(r"^[1-9][0-9]*[kmg]$")
 PULL_REGEX = re.compile(r"^([a-z0-9][a-z0-9._/-]*):([A-Za-z0-9_{][A-Za-z0-9._{}-]*)$")
 TAG_REGEX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 DIGEST_REGEX = re.compile(r"^sha256:[0-9a-f]{64}$")
+CONTAINER_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# A file or folder in the app's data folder, such as mysql/data
+DATA_FILE_REGEX = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
 IPV4_REGEX = re.compile(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$")
 
 # Files of MyNode itself a container may be given, read-only, under "platform_files"
@@ -50,21 +56,30 @@ PLATFORM_FILES = {
     "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert",
 }
 
-# Every setting of the block and its value when left out
+# What "host_monitor" shows a container of the device, read-only and under /host, for an app that
+# monitors the device itself (Netdata). The kernel still decides what the app's user may read there.
+HOST_MONITOR_PATHS = ["/etc/group", "/etc/passwd", "/proc", "/sys"]
+
+# Every setting of the block and its value when left out. An app with several containers has a
+# list of such blocks in "containers", each with a "name" as well.
 DOCKER_DEFAULTS = {
-    "image": None,              # the app's short name
+    "image": None,              # the container's name on the device
     "pull": None,
     "build": False,
     "container_port": None,
     "data_path": None,
+    "data_folder": None,        # the app's data folder itself
     "credentials_path": None,
     "platform_files": {},
     "env": {},
+    "env_file": None,
     "command": [],
     "host_access": False,
+    "host_monitor": False,
     "tmpfs": ["/tmp"],
     "memory": "1g",
     "pids_limit": 512,
+    "stop_timeout": STOP_TIMEOUT,
     "writable_root": False,
     "setup": False,
 }
@@ -90,12 +105,24 @@ def get_internal_port(app):
     except (TypeError, ValueError):
         return None
 
-def get_docker_settings(app):
-    settings = dict(DOCKER_DEFAULTS)
-    settings.update(app.get("docker") or {})
-    if settings["image"] == None:
-        settings["image"] = app.get("short_name")
-    return settings
+# The settings of each of the app's containers, in the order they start. "name" is None when the
+# app has one container, described by the docker block itself.
+def get_containers(app):
+    block = app.get("docker") or {}
+    containers = []
+    for container in block["containers"] if "containers" in block else [block]:
+        settings = dict(DOCKER_DEFAULTS, name=None)
+        settings.update(container)
+        if settings["image"] == None:
+            settings["image"] = get_container_name(app, settings)
+        containers.append(settings)
+    return containers
+
+# The container's name on the device
+def get_container_name(app, settings):
+    if settings["name"] == None:
+        return app.get("short_name")
+    return "{}-{}".format(app.get("short_name"), settings["name"])
 
 # What is wrong with the app's docker block, as a list of messages. Empty when it can be started.
 def check_docker_block(app):
@@ -103,10 +130,6 @@ def check_docker_block(app):
     block = app.get("docker")
     if not isinstance(block, dict):
         return ['"docker" must be an object']
-    unknown = sorted(set(block) - set(DOCKER_DEFAULTS))
-    if unknown:
-        return ["Unknown setting in docker: {}".format(", ".join(unknown))]
-    settings = get_docker_settings(app)
 
     short_name = app.get("short_name")
     if not isinstance(short_name, str) or not APP_NAME_REGEX.match(short_name):
@@ -115,6 +138,49 @@ def check_docker_block(app):
     if not isinstance(user, str) or not USER_NAME_REGEX.match(user) or user in SHARED_USERS:
         errors.append("An app with docker needs its own linux_user (not {})".format(", ".join(SHARED_USERS)))
 
+    if "containers" not in block:
+        unknown = sorted(set(block) - set(DOCKER_DEFAULTS))
+        if unknown:
+            return errors + ["Unknown setting in docker: {}".format(", ".join(unknown))]
+        return errors + check_container(app, get_containers(app)[0])
+
+    if len(block) != 1:
+        errors.append("docker containers cannot be used with other settings: put them in each container")
+    blocks = block["containers"]
+    if not isinstance(blocks, list) or not blocks or not all(isinstance(b, dict) for b in blocks):
+        return errors + ["docker containers must be a list of objects"]
+    names = [b.get("name") for b in blocks]
+    for name in names:
+        # <app>-setup is the setup copy of an app with one container
+        if not isinstance(name, str) or not CONTAINER_NAME_REGEX.match(name) or name == "setup":
+            return errors + ["Each of the docker containers needs a name of lowercase letters, digits or - (not setup)"]
+    if len(set(names)) != len(names):
+        return errors + ["docker containers must have different names"]
+    for b in blocks:
+        unknown = sorted(set(b) - set(DOCKER_DEFAULTS) - set(["name"]))
+        if unknown:
+            errors.append("Unknown setting in docker container {}: {}".format(b["name"], ", ".join(unknown)))
+        elif b.get("setup"):
+            errors.append("docker setup is for an app with one container")
+    if errors:
+        return errors
+    containers = get_containers(app)
+    for settings in containers:
+        errors += ["{}: {}".format(settings["name"], error) for error in check_container(app, settings)]
+    if errors:
+        return errors
+    if len([s for s in containers if s["container_port"] != None]) > 1:
+        errors.append("Only one of the docker containers can have container_port")
+    # A container that can write the folder around another's data_folder could put a link there
+    folders = [get_data_folder(app, s) for s in containers if s["data_path"] != None]
+    for folder in folders:
+        if any(other.startswith(folder + "/") for other in folders):
+            errors.append("The data folder of one of the docker containers is inside another's: give each its own data_folder")
+            break
+    return errors
+
+def check_container(app, settings):
+    errors = []
     if not isinstance(settings["image"], str) or not IMAGE_REGEX.match(settings["image"]):
         errors.append("docker image must be a local image name, such as myapp or myapp:latest")
     if settings["pull"] != None:
@@ -137,6 +203,11 @@ def check_docker_block(app):
                 mounts.append(settings[key])
             else:
                 errors.append("docker {} must be a path in the container, such as /data".format(key))
+    for key in ["data_folder", "env_file"]:
+        if settings[key] != None and (not isinstance(settings[key], str) or not DATA_FILE_REGEX.match(settings[key])):
+            errors.append("docker {} must be a path inside the app's data folder, such as mysql/data".format(key))
+    if settings["data_folder"] != None and settings["data_path"] == None:
+        errors.append("docker data_folder needs data_path, where it appears in the container")
     if not isinstance(settings["platform_files"], dict):
         errors.append("docker platform_files must be an object of name: path in the container")
     else:
@@ -147,6 +218,8 @@ def check_docker_block(app):
                 errors.append("docker platform_files {} must be a path in the container".format(name))
             else:
                 mounts.append(path)
+    if settings["host_monitor"] == True:
+        mounts += ["/host" + path for path in HOST_MONITOR_PATHS]
     if not isinstance(settings["tmpfs"], list) or not all(is_container_path(p) for p in settings["tmpfs"]):
         errors.append("docker tmpfs must be a list of paths in the container, such as /tmp")
     else:
@@ -161,13 +234,15 @@ def check_docker_block(app):
         errors.append("docker env values must be strings, numbers, true or false")
     if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
         errors.append("docker command must be a list of strings")
-    for key in ["host_access", "writable_root", "setup"]:
+    for key in ["host_access", "host_monitor", "writable_root", "setup"]:
         if not isinstance(settings[key], bool):
             errors.append("docker {} must be true or false".format(key))
     if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
         errors.append("docker memory must be a number followed by k, m or g, such as 512m")
     if not isinstance(settings["pids_limit"], int) or isinstance(settings["pids_limit"], bool) or settings["pids_limit"] < 1:
         errors.append("docker pids_limit must be a number above 0")
+    if not isinstance(settings["stop_timeout"], int) or isinstance(settings["stop_timeout"], bool) or not 0 < settings["stop_timeout"] <= 300:
+        errors.append("docker stop_timeout must be a number of seconds, up to 300")
     if settings["setup"] == True and settings["container_port"] == None:
         errors.append("docker setup needs container_port, the port the setup copy is reached on")
     return errors
@@ -190,8 +265,23 @@ def get_pull_source(settings, version):
 def get_install_folder(app, install_dir=INSTALL_DIR):
     return "{}/{}".format(install_dir, app["short_name"])
 
+# The folder an image is built from: with several containers, the one with the container's name
+def get_build_folder(app, settings):
+    if settings["name"] == None:
+        return get_install_folder(app)
+    return "{}/{}".format(get_install_folder(app), settings["name"])
+
 def get_storage_folder(app, storage_dir=STORAGE_DIR):
     return "{}/{}".format(storage_dir, app["short_name"])
+
+# What the container gets as its data_path
+def get_data_folder(app, settings):
+    if settings["data_folder"] == None:
+        return get_storage_folder(app)
+    return "{}/{}".format(get_storage_folder(app), settings["data_folder"])
+
+def get_env_file(app, settings):
+    return "{}/{}".format(get_storage_folder(app), settings["env_file"])
 
 def get_credentials_folder(app, credentials_dir=CREDENTIALS_DIR):
     return "{}/{}".format(credentials_dir, app["short_name"])
@@ -211,12 +301,11 @@ def get_setup_name(app):
 def get_setup_address_file(app):
     return "{}/{}_setup_address".format(SETUP_ADDRESS_DIR, app["short_name"])
 
-# The docker arguments that start the app's container. The block must have passed
-# check_docker_block(). user_ids is "uid:gid" of the app's user. The setup copy runs in the
-# background and publishes no port.
-def get_run_args(app, user_ids, setup=False):
-    settings = get_docker_settings(app)
-    name = get_setup_name(app) if setup else app["short_name"]
+# The docker arguments that start one of the app's containers. The block must have passed
+# check_docker_block(). user_ids is "uid:gid" of the app's user. env_path is where Docker reads
+# the variables of env_file. The setup copy runs in the background and publishes no port.
+def get_run_args(app, settings, user_ids, env_path=None, setup=False):
+    name = get_setup_name(app) if setup else get_container_name(app, settings)
     args = ["run", "--rm", "--pull=never"]
     if setup:
         args.append("--detach")
@@ -233,16 +322,27 @@ def get_run_args(app, user_ids, setup=False):
     args += ["--pids-limit", str(settings["pids_limit"]),
              "--memory", settings["memory"],
              "--network", get_network_name(app)]
+    if settings["name"] != None:
+        # The other containers of the app reach it by this name
+        args += ["--network-alias", settings["name"]]
+    if settings["stop_timeout"] != STOP_TIMEOUT:
+        # For when Docker itself is stopped first
+        args += ["--stop-timeout", str(settings["stop_timeout"])]
     if settings["container_port"] != None and not setup:
         args += ["--publish", "127.0.0.1:{}:{}".format(get_internal_port(app), settings["container_port"])]
     if settings["host_access"]:
         args.append("--add-host=host.docker.internal:host-gateway")
     if settings["data_path"] != None:
-        args += ["--mount", "type=bind,src={},dst={}".format(get_storage_folder(app), settings["data_path"])]
+        args += ["--mount", "type=bind,src={},dst={}".format(get_data_folder(app, settings), settings["data_path"])]
     if settings["credentials_path"] != None:
         args += ["--mount", "type=bind,src={},dst={},readonly".format(get_credentials_folder(app), settings["credentials_path"])]
     for file_name, path in sorted(settings["platform_files"].items()):
         args += ["--mount", "type=bind,src={},dst={},readonly".format(PLATFORM_FILES[file_name], path)]
+    if settings["host_monitor"]:
+        for path in HOST_MONITOR_PATHS:
+            args += ["--mount", "type=bind,src={0},dst=/host{0},readonly".format(path)]
+    if settings["env_file"] != None:
+        args += ["--env-file", env_path]
     for env_name, value in sorted(settings["env"].items()):
         args += ["--env", "{}={}".format(env_name, env_value(value))]
     args.append(settings["image"])
@@ -281,18 +381,22 @@ def get_user_ids(user):
     return "{}:{}".format(entry.pw_uid, entry.pw_gid)
 
 # The folders and files the container is given must be what they are meant to be: a real folder
-# for the data, root's folder for the credentials, a real file for each platform file
-def check_host_paths(app):
-    settings = get_docker_settings(app)
+# for the data, with no link on the way to it, root's folder for the credentials, a real file for
+# each platform file
+def check_host_paths(app, settings):
     def mode_of(path):
         try:
             return os.lstat(path)
         except OSError:
             return None
     if settings["data_path"] != None:
-        info = mode_of(get_storage_folder(app))
-        if info == None or not stat.S_ISDIR(info.st_mode):
-            fail("{} is not a folder".format(get_storage_folder(app)))
+        folder = get_storage_folder(app)
+        for part in [None] + (settings["data_folder"] or "").split("/"):
+            if part:
+                folder = "{}/{}".format(folder, part)
+            info = mode_of(folder)
+            if info == None or not stat.S_ISDIR(info.st_mode):
+                fail("{} is not a folder".format(folder))
     if settings["credentials_path"] != None:
         info = mode_of(get_credentials_folder(app))
         if info == None or not stat.S_ISDIR(info.st_mode) or info.st_uid != 0:
@@ -317,6 +421,26 @@ def docker_output(args):
         except (OSError, subprocess.CalledProcessError):
             return None
 
+# Containers and networks of the app from when docker-compose started it. Docker starts such a
+# container by itself when it has a restart policy, and it holds the app's port.
+def get_compose_label(app):
+    return "label=com.docker.compose.project={}".format(app["short_name"])
+
+# One can be a database, which gets the time its own settings give it to finish
+def stop_compose_leftovers(app):
+    containers = docker_output(["ps", "-q", "--filter", get_compose_label(app)])
+    if containers:
+        docker_quiet(["stop"] + containers.split())
+
+def remove_compose_leftovers(app):
+    stop_compose_leftovers(app)
+    containers = docker_output(["ps", "-a", "-q", "--filter", get_compose_label(app)])
+    if containers:
+        docker_quiet(["rm", "-f"] + containers.split())
+    networks = docker_output(["network", "ls", "-q", "--filter", get_compose_label(app)])
+    if networks:
+        docker_quiet(["network", "rm"] + networks.split())
+
 # Makes the app's network, with its fixed bridge name. A network made before bridges had
 # fixed names is made again; no container of the app is on it at this point.
 def make_network(app):
@@ -339,18 +463,103 @@ def get_checked_user_ids(app):
         fail("the user {} does not exist".format(app["linux_user"]))
     return user_ids
 
+def remove_containers(app):
+    for settings in get_containers(app):
+        docker_quiet(["rm", "-f", get_container_name(app, settings)])
+    remove_compose_leftovers(app)
+
+# The app writes env_file itself, so it is read as the app's user, and Docker gets what is in it
+# through a pipe. Returns the pipe's number, or None without env_file.
+def open_env_file(app, settings):
+    if settings["env_file"] == None:
+        return None
+    path = get_env_file(app, settings)
+    try:
+        contents = subprocess.check_output(["runuser", "-u", app["linux_user"], "--", "head", "-c", str(ENV_FILE_LIMIT + 1), path],
+                                           env=FIXED_ENV, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        fail("cannot read {}".format(path))
+    if len(contents) > ENV_FILE_LIMIT:
+        fail("{} is too large".format(path))
+    read_end, write_end = os.pipe()
+    os.write(write_end, contents)
+    os.close(write_end)
+    os.set_inheritable(read_end, True)
+    return read_end
+
+def get_start_command(app, settings, user_ids, env_fd):
+    env_path = None if env_fd == None else "/dev/fd/{}".format(env_fd)
+    return [DOCKER] + get_run_args(app, settings, user_ids, env_path)
+
 def run(app):
     user_ids = get_checked_user_ids(app)
-    check_host_paths(app)
-    args = get_run_args(app, user_ids)
+    containers = get_containers(app)
+    for settings in containers:
+        check_host_paths(app, settings)
     # A container left over from an unclean stop holds the name
-    docker_quiet(["rm", "-f", app["short_name"]])
+    remove_containers(app)
     make_network(app)
+    if len(containers) > 1:
+        sys.exit(run_together(app, containers, user_ids))
+    command = get_start_command(app, containers[0], user_ids, open_env_file(app, containers[0]))
     sys.stdout.flush()
-    os.execve(DOCKER, [DOCKER] + args, FIXED_ENV)
+    os.execve(DOCKER, command, FIXED_ENV)
+
+# Starts the containers in order, each when the one before it runs, and stays until one of them
+# ends. The others are then stopped, so systemd starts all of them again.
+def run_together(app, containers, user_ids):
+    told_to_stop = []
+    signal.signal(signal.SIGTERM, lambda signum, frame: told_to_stop.append(signum))
+    started = []
+    def get_ended():
+        return [(name, process.returncode) for name, process in started if process.poll() != None]
+    def is_over():
+        return told_to_stop or get_ended()
+    try:
+        for settings in containers:
+            name = get_container_name(app, settings)
+            env_fd = open_env_file(app, settings)
+            command = get_start_command(app, settings, user_ids, env_fd)
+            started.append((name, subprocess.Popen(command, stdin=subprocess.DEVNULL, env=FIXED_ENV,
+                                                   pass_fds=[] if env_fd == None else [env_fd])))
+            if env_fd != None:
+                os.close(env_fd)
+            while not is_over() and docker_output(["container", "inspect", "--format", "{{.State.Running}}", name]) != "true":
+                time.sleep(0.5)
+            if is_over():
+                break
+        while not is_over():
+            time.sleep(1)
+        if told_to_stop:
+            return 0
+        name, code = get_ended()[0]
+        print("{} ended with code {}".format(name, code))
+        sys.stdout.flush()
+        return code
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        stop_containers(app)
+        # A container that was only just being made was not there to stop
+        for name, process in reversed(started):
+            while True:
+                try:
+                    process.wait(timeout=2)
+                    break
+                except subprocess.TimeoutExpired:
+                    docker_quiet(["stop", name])
+
+# Last started, first stopped
+def stop_containers(app):
+    for settings in reversed(get_containers(app)):
+        docker_quiet(["stop", "-t", str(settings["stop_timeout"]), get_container_name(app, settings)])
 
 def stop(app):
-    os.execve(DOCKER, [DOCKER, "stop", "-t", str(STOP_TIMEOUT), app["short_name"]], FIXED_ENV)
+    stop_compose_leftovers(app)
+    containers = get_containers(app)
+    if len(containers) > 1:
+        stop_containers(app)
+        return
+    os.execve(DOCKER, [DOCKER, "stop", "-t", str(containers[0]["stop_timeout"]), get_container_name(app, containers[0])], FIXED_ENV)
 
 def remove_file(path):
     try:
@@ -371,7 +580,7 @@ def has_saved_password(app):
 # the container that publishes no port. The copy's address, http://<ip>:<container_port> on the
 # app's network, is written to a file of root's that the script reads.
 def setup_start(app):
-    settings = get_docker_settings(app)
+    settings = get_containers(app)[0]
     if not settings["setup"]:
         fail("{} has no docker setup setting".format(app["short_name"]))
     address_file = get_setup_address_file(app)
@@ -379,14 +588,17 @@ def setup_start(app):
     if has_saved_password(app):
         return
     user_ids = get_checked_user_ids(app)
-    check_host_paths(app)
+    check_host_paths(app, settings)
     name = get_setup_name(app)
+    env_fd = open_env_file(app, settings)
+    env_path = None if env_fd == None else "/dev/fd/{}".format(env_fd)
     docker_quiet(["rm", "-f", name])
     make_network(app)
     # Docker's error, if any, shows; the container's ID does not
     sys.stdout.flush()
     with open(os.devnull, "w") as devnull:
-        started = subprocess.call([DOCKER] + get_run_args(app, user_ids, setup=True), stdout=devnull, env=FIXED_ENV)
+        started = subprocess.call([DOCKER] + get_run_args(app, settings, user_ids, env_path, setup=True), stdout=devnull,
+                                  env=FIXED_ENV, pass_fds=[] if env_fd == None else [env_fd])
     if started != 0:
         fail("cannot start {}".format(name))
     networks = docker_output(["inspect", "--format", "{{json .NetworkSettings.Networks}}", name])
@@ -412,29 +624,39 @@ def setup_stop(app):
     docker_quiet(["stop", "-t", str(STOP_TIMEOUT), name])
     docker_quiet(["rm", "-f", name])
 
-# Removes the images of the app: the one it starts and every version of the one it pulls
+# Removes the images of the app: the ones it starts and every version of the ones it pulls
 def remove_images(app):
-    settings = get_docker_settings(app)
-    names = [settings["image"].split(":")[0]]
-    if settings["pull"] != None:
-        names.append(get_pull_source(settings, "1")[0])
+    names = []
+    for settings in get_containers(app):
+        names.append(settings["image"].split(":")[0])
+        if settings["pull"] != None:
+            # A name without an owner, such as mariadb, may be in use by something else too
+            repository = get_pull_source(settings, "1")[0]
+            if "/" in repository:
+                names.append(repository)
     try:
-        output = subprocess.check_output([DOCKER, "images", "--format", "{{.ID}} {{.Repository}}"], env=FIXED_ENV)
+        output = subprocess.check_output([DOCKER, "images", "--format", "{{.ID}} {{.Repository}} {{.Tag}}"], env=FIXED_ENV)
     except (OSError, subprocess.CalledProcessError):
         fail("cannot list the Docker images")
+    tags = []
     image_ids = []
     for line in output.decode("utf-8", "replace").splitlines():
         parts = line.split()
-        if len(parts) == 2 and parts[1] in names and parts[0] not in image_ids:
-            image_ids.append(parts[0])
-    for image_id in image_ids:
-        docker_quiet(["rmi", "-f", image_id])
+        if len(parts) == 3 and parts[1] in names:
+            if parts[2] != "<none>":
+                tags.append("{}:{}".format(parts[1], parts[2]))
+            if parts[0] not in image_ids:
+                image_ids.append(parts[0])
+    # An image that something else uses too stays, without the app's names
+    for name in tags + image_ids:
+        docker_quiet(["rmi", "-f", name])
 
 # Builds the image from the app's install folder. The folder is the app's own, so it is read
 # as the app's user and handed to Docker as an archive.
-def build_image(app, user):
-    image = get_docker_settings(app)["image"]
-    folder = get_install_folder(app)
+def build_image(app, settings):
+    user = app["linux_user"]
+    image = settings["image"]
+    folder = get_build_folder(app, settings)
     info = None
     try:
         info = os.lstat(folder)
@@ -459,47 +681,54 @@ def build_image(app, user):
         docker_quiet(["rmi", "-f", image])
         fail("cannot build the image {}".format(image))
 
-# pinned is "<tag> <digest>" for the version MyNode ships. Another version has no digest, and
-# is pulled by its tag only when the user chose it (custom).
-def install(app, version, pinned, custom):
-    settings = get_docker_settings(app)
-    if settings["pull"] == None and not settings["build"]:
-        fail("{} has no pull or build setting to get its image with".format(app["short_name"]))
+# What to pull for a container. A pin is "<tag> <digest>" for the version MyNode ships, with the
+# container's name in front when the app has several. Another version has no digest, and is
+# pulled by its tag only when the user chose it (custom).
+def get_pull_reference(app, settings, version, pins, custom):
+    source = get_pull_source(settings, version)
+    if source == None:
+        fail("no usable image tag for version {}".format(version))
+    repository, tag = source
+    for pin in pins:
+        parts = pin.split()
+        if settings["name"] != None:
+            if parts[:1] != [settings["name"]]:
+                continue
+            parts = parts[1:]
+        if len(parts) != 2 or not DIGEST_REGEX.match(parts[1]):
+            fail("unusable image digest")
+        if parts[0] == tag:
+            return "{}@{}".format(repository, parts[1])
+    if not custom:
+        fail("no image digest for {}:{}".format(repository, tag))
+    print("Custom {} version, pulling {}:{} by tag".format(app["short_name"], repository, tag))
+    return "{}:{}".format(repository, tag)
+
+def install(app, version, pins, custom):
+    containers = get_containers(app)
+    for settings in containers:
+        if settings["pull"] == None and not settings["build"]:
+            fail("{} has no pull or build setting to get its image with".format(get_container_name(app, settings)))
     if version == None or not TAG_REGEX.match(version):
         fail("install needs --version")
     if get_user_ids(app["linux_user"]) == None:
         fail("the user {} does not exist".format(app["linux_user"]))
-    reference = None
-    if settings["pull"] != None:
-        source = get_pull_source(settings, version)
-        if source == None:
-            fail("no usable image tag for version {}".format(version))
-        repository, tag = source
-        if pinned:
-            parts = pinned.split()
-            if len(parts) != 2 or not DIGEST_REGEX.match(parts[1]):
-                fail("unusable image digest")
-            if parts[0] == tag:
-                reference = "{}@{}".format(repository, parts[1])
-        if reference == None:
-            if not custom:
-                fail("no image digest for {}:{}".format(repository, tag))
-            print("Custom {} version, pulling {}:{} by tag".format(app["short_name"], repository, tag))
-            reference = "{}:{}".format(repository, tag)
-    # The old container and images go once the request is known to be usable
-    docker_quiet(["rm", "-f", app["short_name"]])
+    references = [get_pull_reference(app, s, version, pins, custom) if s["pull"] != None else None for s in containers]
+    # The old containers and images go once the request is known to be usable
+    remove_containers(app)
     docker_quiet(["rm", "-f", get_setup_name(app)])
     remove_images(app)
-    if settings["pull"] != None:
-        if docker_shown(["pull", reference]) != 0:
-            fail("cannot pull {}".format(reference))
-        if docker_shown(["tag", reference, settings["image"]]) != 0:
-            fail("cannot name the image {}".format(settings["image"]))
-    if settings["build"]:
-        build_image(app, app["linux_user"])
+    for settings, reference in zip(containers, references):
+        if reference != None:
+            if docker_shown(["pull", reference]) != 0:
+                fail("cannot pull {}".format(reference))
+            if docker_shown(["tag", reference, settings["image"]]) != 0:
+                fail("cannot name the image {}".format(settings["image"]))
+        if settings["build"]:
+            build_image(app, settings)
 
 def uninstall(app):
-    docker_quiet(["rm", "-f", app["short_name"]])
+    remove_containers(app)
     docker_quiet(["rm", "-f", get_setup_name(app)])
     remove_file(get_setup_address_file(app))
     remove_images(app)
@@ -508,9 +737,10 @@ def uninstall(app):
 def print_args(app):
     # A device that does not have the user yet (or a development PC) shows the name instead
     user_ids = get_user_ids(app["linux_user"]) or "{0}:{0}".format(app["linux_user"])
-    print("docker")
-    for arg in get_run_args(app, user_ids):
-        print(arg)
+    for settings in get_containers(app):
+        print("docker")
+        for arg in get_run_args(app, settings, user_ids, get_env_file(app, settings)):
+            print(arg)
 
 def main():
     parser = ArgumentParser(description="Start and stop the Docker container of a MyNode app")
@@ -518,7 +748,7 @@ def main():
     parser.add_argument("app", help="The app's short name")
     parser.add_argument("--apps-dir", default=None, help="Read the app from this folder (print only)")
     parser.add_argument("--version", default=None, help="The version to install")
-    parser.add_argument("--digest", default=None, help='The pinned image of the version MyNode ships, as "<tag> <digest>"')
+    parser.add_argument("--digest", action="append", default=[], help='The pinned image of the version MyNode ships, as "<tag> <digest>", or "<container> <tag> <digest>" for each container of an app with several')
     parser.add_argument("--custom", action="store_true", help="The user chose this version: one without a digest is pulled by tag")
     args = parser.parse_args()
 

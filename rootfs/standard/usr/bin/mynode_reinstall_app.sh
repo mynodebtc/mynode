@@ -41,14 +41,7 @@ fi
 docker rm -f "$APP" 2>/dev/null || true
 
 # Custom re-install steps
-if [ "$APP" = "netdata" ]; then
-    systemctl stop netdata
-    # Remove leftover containers, which can point at a deleted Docker network
-    if [ -f /opt/mynode/netdata/netdata-compose.yml ]; then
-        docker-compose -f /opt/mynode/netdata/netdata-compose.yml down --remove-orphans
-    fi
-    remove_docker_images_by_name 'netdata'
-elif [ "$APP" = "btcpayserver" ]; then
+if [ "$APP" = "btcpayserver" ]; then
     # Stop and clean images
     /usr/local/bin/btcpay-down.sh
     #/usr/local/bin/btcpay-clean.sh # This removes WAY too much!
@@ -93,12 +86,9 @@ elif [ "$APP" = "dojo" ]; then
     rm -rf /opt/download/dojo
     rm -rf /mnt/hdd/mynode/dojo
 elif [ "$APP" = "mempool" ]; then
-    cd /mnt/hdd/mynode/mempool
-    # Remove leftover containers, which can point at a deleted Docker network
-    docker-compose down --remove-orphans
-    rm -rf data
-    rm -rf mysql/data
-    cd ~
+    # Start with an empty database
+    rm -rf /mnt/hdd/mynode/mempool/data
+    rm -rf /mnt/hdd/mynode/mempool/mysql
 else
     echo "No custom re-install steps"
 fi

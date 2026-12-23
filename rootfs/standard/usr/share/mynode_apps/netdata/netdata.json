@@ -1,0 +1,76 @@
+{
+    "name": "Netdata",
+    "short_name": "netdata",
+    "author": {
+        "name": "Netdata",
+        "link": "https://www.netdata.cloud/"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/netdata/netdata"
+    },
+    "category": "device_management",
+    "short_description": "Device Monitor",
+    "description": [
+        "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
+        "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
+        "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
+        "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
+    ],
+    "linux_user": "netdata",
+    "linux_user_in_bitcoin_group": false,
+    "docker": {
+        "build": true,
+        "container_port": 19999,
+        "data_path": "/data",
+        "host_monitor": true,
+        "tmpfs": [
+            "/tmp",
+            "/run",
+            "/var/log/netdata",
+            "/host/sys/kernel/debug"
+        ],
+        "writable_root": true
+    },
+    "latest_version": "v2.12.2",
+    "supported_archs": null,
+    "download_skip": true,
+    "download_type": "source",
+    "download_source_url": "not_required",
+    "install_env_vars": {
+        "IMAGE_DIGEST": "v2.12.2 sha256:3d00de3756e1e9150c6121080934168ab5f2ceffce6d494573316c09c18adf83"
+    },
+    "supports_testnet": false,
+    "http_port": 19999,
+    "https_port": 20000,
+    "nginx": {
+        "websocket": true
+    },
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": true,
+    "requires_electrs": false,
+    "requires_lightning": false,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/netdata/info",
+    "app_page_content": [
+        {
+            "heading": "Description",
+            "content": [
+                "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
+                "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
+                "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
+                "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
+            ]
+        }
+    ],
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "homepage_section": "apps",
+    "homepage_order": 91,
+    "app_type": "custom",
+    "sdk_version": 2
+}

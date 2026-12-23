@@ -291,19 +291,6 @@ ELECTRS_INDEX_RESET_FILE=/mnt/hdd/mynode/electrs/index_last_reset
 ELECTRS_VERSION_FILE=/home/bitcoin/.mynode/electrs_version
 ELECTRS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/electrs_version_latest
 
-MEMPOOL_VERSION="v3.3.2"
-MEMPOOL_FRONTEND_DIGEST="v3.3.2 sha256:83c5d1e20cd4fad358584f5921ca547d69ab80162d0e2f3138c2d142a91dbadd"
-MEMPOOL_BACKEND_DIGEST="v3.3.2 sha256:c358a20591285f77fb11e6f2502441e6b15bc7dd8282433e09bfd948b8ab0aa8"
-if [ "$IS_32_BIT" = "1" ]; then
-    MEMPOOL_VERSION="v2.3.1"
-    MEMPOOL_FRONTEND_DIGEST="v2.3.1 sha256:38c955caeb58014b266904b059bfabbdab8321d20b11e7cccb139be6dfc8e36e"
-    MEMPOOL_BACKEND_DIGEST="v2.3.1 sha256:f7b16a6b00ea8aabf3b71a34ec05bb373fa0b6f1d31c7981b767edb2d1b7cf89"
-fi
-MARIADB_DIGEST="10.9.3 sha256:bb39098029f443e8b02a1736c3cb4be1c5d6663a8355d4f9eb0b05693df4b9a0"
-MEMPOOL_VERSION=$(get_app_version "$MEMPOOL_VERSION" "mempool")
-MEMPOOL_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version
-MEMPOOL_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version_latest
-
 CORSPROXY_VERSION="v1.7.0"
 CORSPROXY_SHA256="v1.7.0 984f2f95297b4b098614b32712c359fb6de753ba51cba592560b7ecdd607bafd"
 CORSPROXY_VERSION=$(get_app_version "$CORSPROXY_VERSION" "corsproxy")
@@ -363,12 +350,6 @@ LNDCONNECT_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndconnect_version_latest
 
 LOG2RAM_VERSION="v1.2.2"
 LOG2RAM_SHA256="v1.2.2 60423549533fc6eb1bc02743cbeda300eb0666b30e782d5701834c8e04324299"
-
-NETDATA_VERSION="v2.12.2"
-NETDATA_DIGEST="v2.12.2 sha256:3d00de3756e1e9150c6121080934168ab5f2ceffce6d494573316c09c18adf83"
-NETDATA_VERSION=$(get_app_version "$NETDATA_VERSION" "netdata")
-NETDATA_VERSION_FILE=/mnt/hdd/mynode/settings/netdata_version
-NETDATA_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/netdata_version_latest
 
 # Dependency versions
 PYTHON_VERSION="3.8.9"

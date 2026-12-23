@@ -429,22 +429,32 @@ def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
     if app_data.get("docker") == None:
         return []
-    errors = load_docker_launcher().check_docker_block(app_data)
-    block = app_data["docker"] if isinstance(app_data["docker"], dict) else {}
+    launcher = load_docker_launcher()
+    errors = launcher.check_docker_block(app_data)
+    if errors:
+        return errors
+    containers = launcher.get_containers(app_data)
 
     if not app_data.get("requires_docker_image_installation"):
         errors.append("docker is set, but requires_docker_image_installation is false")
     gets_credentials = app_data.get("bitcoin_rpc_methods") or app_data.get("lnd_permissions") or app_data.get("loop_macaroon")
-    if block.get("credentials_path") != None and not gets_credentials:
+    if any(c["credentials_path"] != None for c in containers) and not gets_credentials:
         errors.append("docker credentials_path is set, but the app asks for no credentials (bitcoin_rpc_methods, lnd_permissions, loop_macaroon)")
 
     # MyNode gets the image when the app is installed, since the app's own user cannot use Docker
-    if block.get("pull") == None and block.get("build") != True:
-        errors.append("docker needs pull or build, so MyNode can get the image when the app is installed")
-    if isinstance(block.get("pull"), str) and ":" in block["pull"]:
-        image, tag_template = block["pull"].split(":", 1)
-        if ["IMAGE_DIGEST", image, tag_template] not in get_marketplace_docker_images(short_name):
-            errors.append("docker pull needs the line '{} IMAGE_DIGEST {} {}' in MARKETPLACE_DOCKER_IMAGES in {}, and its digest as IMAGE_DIGEST in install_env_vars".format(short_name, image, tag_template, HASHES_SCRIPT))
+    for container in containers:
+        label, digest_name = "docker", "IMAGE_DIGEST"
+        if container["name"] != None:
+            label = "docker container {}".format(container["name"])
+            digest_name = "{}_IMAGE_DIGEST".format(container["name"].upper().replace("-", "_"))
+            if os.path.isdir(os.path.join(os.path.dirname(app_dir), "{}-{}".format(short_name, container["name"]))):
+                errors.append("{} has the name of another app".format(label))
+        if container["pull"] == None and not container["build"]:
+            errors.append("{} needs pull or build, so MyNode can get the image when the app is installed".format(label))
+        if container["pull"] != None:
+            image, tag_template = container["pull"].split(":", 1)
+            if [digest_name, image, tag_template] not in get_marketplace_docker_images(short_name):
+                errors.append("{0} pull needs the line '{1} {2} {3} {4}' in MARKETPLACE_DOCKER_IMAGES in {5}, and its digest as {2} in install_env_vars".format(label, short_name, digest_name, image, tag_template, HASHES_SCRIPT))
     scripts_dir = os.path.join(app_dir, "scripts")
     for script in sorted(os.listdir(scripts_dir)) if os.path.isdir(scripts_dir) else []:
         if not script.endswith(".sh"):
@@ -464,7 +474,7 @@ def check_app_docker(short_name, app_dir, app_data):
         errors.append("The service has EnvironmentFile; with docker set, put the values in docker env instead")
     # The launcher needs root, whatever user the rest of the service runs as
     steps = [("ExecStart", "run"), ("ExecStop", "stop")]
-    if block.get("setup") == True:
+    if containers[0]["setup"]:
         steps += [("ExecStartPre", "setup"), ("ExecStartPre", "setup-stop"), ("ExecStopPost", "setup-stop")]
     for setting, step in steps:
         line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)

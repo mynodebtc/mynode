@@ -347,7 +347,7 @@ Run `systemctl daemon-reload` and restart the app after either step.
 
 ## Docker Launcher
 
-An app that runs one container can describe it in the `docker` setting and leave the `docker run` line to MyNode. The service file then starts and stops it with:
+An app that runs in Docker can describe its container in the `docker` setting and leave the `docker run` line to MyNode (for more than one, see Several containers below). The service file then starts and stops it with:
 
 ```
 User=myapp
@@ -371,23 +371,40 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 
 | <sub>Setting | <sub>Default | <sub>Description |
 | --- | --- | --- |
-| <sub>`image` | <sub>the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
+| <sub>`image` | <sub>the container's name: the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
 | <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads) and named `image`. A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
-| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam and LNbits start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
+| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool and Netdata start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
+| <sub>`data_folder` | <sub>none | <sub>A folder inside the app's data folder, such as `mysql/data`, to give the container as `data_path` instead of the whole folder. It must exist, so the pre-start script makes it. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
 | <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `lnd_tls_cert`. |
 | <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
+| <sub>`host_monitor` | <sub>false | <sub>Shows the app the device's statistics and running programs: `/proc`, `/sys`, `/etc/passwd` and `/etc/group`, read-only under `/host`. For an app that monitors the device, such as Netdata. App Permissions lists it. |
 | <sub>`env` | <sub>{} | <sub>Environment variables for the container. |
+| <sub>`env_file` | <sub>none | <sub>A file in the app's data folder with more variables, one `NAME=value` per line, that the pre-start script writes. For passwords: values in `env` can be seen by every user of the device while the container runs. |
 | <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |
 | <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system, owned by the app's user. |
 | <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. Docker leaves it out, with a warning, on a device whose kernel has the memory cgroup turned off, which is the Raspberry Pi default. |
 | <sub>`pids_limit` | <sub>512 | <sub>The most processes and threads the container may have. |
+| <sub>`stop_timeout` | <sub>10 | <sub>Seconds the container gets to finish when it is stopped, up to 300. The service's `TimeoutSec` must be longer. |
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
 | <sub>`setup` | <sub>false | <sub>For an app that must be set up before its port is published (see below). Needs `container_port`. |
 
-Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder and the listed `platform_files` are the only paths of the device it gets. An app that needs more keeps its own `docker run` line. The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
+Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more keeps its own `docker run` line. The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
+
+**Several containers.** An app that needs more than one lists them in `containers`, each with a `name` and the settings above, and has nothing else in `docker`:
+
+```
+"docker": {
+    "containers": [
+        { "name": "db", "pull": "mariadb:10.9.3", "data_path": "/var/lib/mysql", "data_folder": "mysql/data" },
+        { "name": "web", "build": true, "container_port": 8080, "env": { "DATABASE_HOST": "db" } }
+    ]
+}
+```
+
+On the device they are named `<app>-<name>`, and so are their images. They share the app's network and reach each other by `name`. They start in the order they are listed, each once the one before it runs (which does not mean it is ready to answer), and stop in reverse. When one ends, the others are stopped and the service starts all of them again. Only one can have `container_port`, `setup` is not available, and the data folder of one cannot be inside another's. The digest of an image from `pull` goes in `<NAME>_IMAGE_DIGEST`, such as `DB_IMAGE_DIGEST`, and `build` uses the folder with the container's name in the install folder. Mempool and Canary are examples.
 
 **Setup before the port is published.** An app whose first start must be finished by MyNode, such as Alby Hub, which MyNode sets up with a generated password, sets `setup`. Until the app has a saved password (`.app_password` in its data folder, see `save_app_default_password`), MyNode first starts a copy of the container named `<app>-setup` that publishes no port, and writes its address, `http://<ip>:<container_port>` on the app's network, to `/run/mynode/<app>_setup_address`. The app's pre-start script reads that file and sets the app up, then the copy is stopped and the app starts as usual. An app that needs a file in place before the copy starts, such as LNbits and its `.env`, writes it in a step above `setup`. The service file has three more lines around the pre-start script:
 

@@ -37,6 +37,14 @@ function get_btcpayserver_block_reason {
     return 0
 }
 
+# The same for Mempool, which needs a 64-bit device
+function get_mempool_block_reason {
+    if [ "$IS_32_BIT" = "1" ]; then
+        echo "Requires a 64-bit device"
+    fi
+    return 0
+}
+
 # Keep the daily apt jobs (automatic OS security updates) from starting while MyNode
 # uses apt, and wait for a run that already started to finish. The timers start again
 # on the next boot (see mynode_unattended_upgrades.sh).

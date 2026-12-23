@@ -1,0 +1,33 @@
+# Mempool service
+# /etc/systemd/system/mempool.service
+
+[Unit]
+Description=Mempool
+Wants=www.service docker_images.service
+After=www.service docker_images.service
+ConditionPathExists=!/var/lib/mynode/blocked_apps/mempool
+
+[Service]
+# An install from before the app had this folder can still be stopped
+WorkingDirectory=-/opt/mynode/mempool
+
+ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare mempool
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_mempool.sh
+ExecStart=+/usr/bin/mynode-app-docker run mempool
+ExecStop=+/usr/bin/mynode-app-docker stop mempool
+
+User=mempool
+Group=mempool
+Type=simple
+TimeoutSec=240
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mempool
+
+[Install]
+WantedBy=multi-user.target

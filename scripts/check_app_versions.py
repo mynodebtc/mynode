@@ -38,7 +38,6 @@ BUILTIN_SOURCES = {
     "ELECTRS":      {"github": "romanz/electrs"},
     "BTCPAYSERVER": {"github": "btcpayserver/btcpayserver"},
     "NBXPLORER":    {"github": "dgarage/NBXplorer"},
-    "NETDATA":      {"github": "netdata/netdata"},
     "JOINMARKET":   {"github": "JoinMarket-Org/joinmarket-clientserver"},
     "DOJO":         {"github": "Dojo-Open-Source-Project/samourai-dojo"},
 }
@@ -58,6 +57,8 @@ MARKETPLACE_SOURCES = {
     "jam":       {"github": "joinmarket-webui/jam"},
     "lnbits":    {"github": "lnbits/lnbits"},
     "lndmanage": {"github": "bitromortac/lndmanage"},
+    "mempool":   {"github": "mempool/mempool"},
+    "netdata":   {"github": "netdata/netdata"},
     "specter":   {"github": "cryptoadvance/specter-desktop"},
     "tailscale": {"github": "tailscale/tailscale"},
 }

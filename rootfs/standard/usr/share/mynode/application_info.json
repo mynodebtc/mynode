@@ -184,50 +184,6 @@
         "homepage_order": 13
     },
     {
-        "name": "Mempool",
-        "short_name": "mempool",
-        "access_account": "mempool",
-        "bitcoin_rpc_methods": [
-            "decoderawtransaction",
-            "estimatesmartfee",
-            "getbestblockhash",
-            "getblock",
-            "getblockchaininfo",
-            "getblockcount",
-            "getblockhash",
-            "getblockheader",
-            "getblockstats",
-            "getchaintips",
-            "getdifficulty",
-            "getindexinfo",
-            "getmempoolancestors",
-            "getmempoolentry",
-            "getmempoolinfo",
-            "getnetworkhashps",
-            "getnetworkinfo",
-            "getrawmempool",
-            "getrawtransaction",
-            "gettxout",
-            "gettxoutsetinfo",
-            "sendrawtransaction",
-            "submitpackage",
-            "testmempoolaccept",
-            "validateaddress"
-        ],
-        "internal_port": 14080,
-        "app_tile_button_text": "Open",
-        "author": {"name": "Mempool", "link":"https://mempool.space/"},
-        "website": {"name": "GitHub", "link": "https://github.com/mempool/mempool"},
-        "description": "Our mempool and blockchain explorer for the Bitcoin community, focusing on the transaction fee market and multi-layer ecosystem, completely self-hosted without any trusted third-parties.",
-        "category": "bitcoin_app",
-        "short_description": "Mempool Viewer",
-        "can_uninstall": true,
-        "show_on_homepage": true,
-        "supports_testnet": true,
-        "requires_docker_image_installation": true,
-        "homepage_order": 14
-    },
-    {
         "name": "Corsproxy",
         "short_name": "corsproxy",
         "can_enable_disable": false,
@@ -366,38 +322,6 @@
         "show_on_application_page": false,
         "can_reinstall": false,
         "is_premium": true
-    },
-    {
-        "name": "Netdata",
-        "short_name": "netdata",
-        "short_description": "Device Monitor",
-        "author": {"name": "Netdata", "link": "https://www.netdata.cloud/"},
-        "website": {"name": "GitHub", "link": "https://github.com/netdata/netdata"},
-        "description": [
-            "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
-            "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
-            "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
-            "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
-        ],
-        "category": "device_management",
-        "http_port": "19999",
-        "https_port": "20000",
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/netdata/info",
-        "app_page_content": [
-            {"heading": "Description",
-             "content": [
-                "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
-                "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
-                "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
-                "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
-            ]}
-        ],
-        "can_uninstall": true,
-        "can_enable_disable": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 91
     },
     {
         "name": "Premium+",
