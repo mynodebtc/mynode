@@ -578,6 +578,14 @@ def gen_new_wallet_seed():
 def get_lnd_lit_password():
     return to_string( get_file_contents("/mnt/hdd/mynode/settings/.litpw") )
 
+# Why LND can't use the TunnelSats app for its network. Empty when it can.
+def get_lnd_tunnelsats_block_reason():
+    if using_lnd_custom_config():
+        return "TunnelSats can't be used with a custom LND config."
+    if not is_service_enabled("tunnelsats"):
+        return "Enable the TunnelSats app to use it for Lightning."
+    return ""
+
 def restart_lnd_actual():
     global lnd_ready
     lnd_ready = False

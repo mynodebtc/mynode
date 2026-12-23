@@ -693,6 +693,11 @@
                     window.location.href='/settings/toggle_setting?name=tor_remote_access_disabled&enable='+val
                 });
 
+                $("#lnd_tunnelsats_checkbox").on("change", function() {
+                    $(".lnd_network_checkbox").prop("disabled", this.checked);
+                    $("#lnd_tunnelsats_note").toggle(this.checked);
+                });
+
                 $('#streamisolation_tor_checkbox').change(function () {
                     $("#streamisolation_tor").show();
                 });
@@ -1314,15 +1319,25 @@
                     <div class="mn_setting_text">
                         <div class="mn_setting_title">Bitcoin and Lightning Networks</div>
                         <div class="mn_setting_desc">You can use various networks for Bitcoin and Lightning. Tor and I2P increase privacy, however, they can slow down block download and cause less consistent connections.</div>
+                        {% if tunnelsats_installed %}
+                        {% if lnd_tunnelsats_block_reason != "" %}
+                        <div class="mn_setting_note">{{ lnd_tunnelsats_block_reason }}</div>
+                        {% else %}
+                        <div class="mn_setting_note" id="lnd_tunnelsats_note" {% if not is_lnd_tunnelsats_enabled %}style="display: none;"{% endif %}>TunnelSats manages the Lightning network settings, using its VPN and Tor. Your other Lightning choices come back when you turn it off.</div>
+                        {% endif %}
+                        {% endif %}
                         <div class="mn_setting_note">Saving will trigger a reboot.</div>
                     </div>
                     <div class="mn_setting_control">
                         <form action="/settings/save-network-settings" method="POST">
-                            <div class="mn_network_matrix">
+                            <div class="mn_network_matrix {% if tunnelsats_installed %}mn_network_matrix_wide{% endif %}">
                                 <span class="mn_label"></span>
                                 <span class="mn_label">Clearnet</span>
                                 <span class="mn_label">Tor</span>
                                 <span class="mn_label">I2P</span>
+                                {% if tunnelsats_installed %}
+                                <span class="mn_label">TunnelSats</span>
+                                {% endif %}
 
                                 <span class="mn_network_matrix_row">Bitcoin</span>
                                 <label class="switch">
@@ -1337,17 +1352,26 @@
                                     <input type="checkbox" name="btc_i2p_checkbox" {% if is_btc_i2p_enabled %}checked{% endif %}>
                                     <span class="slider round"></span>
                                 </label>
+                                {% if tunnelsats_installed %}
+                                <span class="mn_network_na">N/A</span>
+                                {% endif %}
 
                                 <span class="mn_network_matrix_row">Lightning</span>
                                 <label class="switch">
-                                    <input type="checkbox" name="lnd_ipv4_checkbox" {% if is_lnd_ipv4_enabled %}checked{% endif %}>
+                                    <input type="checkbox" class="lnd_network_checkbox" name="lnd_ipv4_checkbox" {% if is_lnd_ipv4_enabled %}checked{% endif %} {% if is_lnd_tunnelsats_enabled %}disabled{% endif %}>
                                     <span class="slider round"></span>
                                 </label>
                                 <label class="switch">
-                                    <input type="checkbox" name="lnd_tor_checkbox" {% if is_lnd_tor_enabled %}checked{% endif %}>
+                                    <input type="checkbox" class="lnd_network_checkbox" name="lnd_tor_checkbox" {% if is_lnd_tor_enabled %}checked{% endif %} {% if is_lnd_tunnelsats_enabled %}disabled{% endif %}>
                                     <span class="slider round"></span>
                                 </label>
                                 <span class="mn_network_na">N/A</span>
+                                {% if tunnelsats_installed %}
+                                <label class="switch">
+                                    <input type="checkbox" id="lnd_tunnelsats_checkbox" name="lnd_tunnelsats_checkbox" {% if is_lnd_tunnelsats_enabled %}checked{% endif %} {% if lnd_tunnelsats_block_reason != "" %}disabled{% endif %}>
+                                    <span class="slider round"></span>
+                                </label>
+                                {% endif %}
                             </div>
                             <input type="submit" id="btc_lnd_networks_save" class="ui-button ui-widget ui-corner-all settings_button_small" value="Save"/>
                         </form>

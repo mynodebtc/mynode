@@ -57,6 +57,16 @@ else
         TOR_ENABLED=1
     fi
 
+    # TunnelSats replaces the other network choices while its app is enabled
+    TUNNELSATS_ENABLED=0
+    if [ -f /mnt/hdd/mynode/settings/lnd_tunnelsats_enabled ] || [ -f /home/bitcoin/.mynode/lnd_tunnelsats_enabled ]; then
+        if systemctl is-enabled --quiet tunnelsats 2> /dev/null; then
+            TUNNELSATS_ENABLED=1
+            IPV4_ENABLED=0
+            TOR_ENABLED=1
+        fi
+    fi
+
     # Append Network Config (IPv4 / Tor)
     if [ $IPV4_ENABLED = 1 ]; then
         cat /usr/share/mynode/lnd_ipv4.conf >> /mnt/hdd/mynode/lnd/lnd.conf
@@ -93,6 +103,11 @@ else
         echo "" >> /mnt/hdd/mynode/lnd/lnd.conf
         cat /mnt/hdd/mynode/settings/lnd_extra_config.conf >> /mnt/hdd/mynode/lnd/lnd.conf
         echo "" >> /mnt/hdd/mynode/lnd/lnd.conf
+    fi
+
+    # Append TunnelSats last, so the extra config can't send LND around it
+    if [ $TUNNELSATS_ENABLED = 1 ]; then
+        cat /usr/share/mynode/lnd_tunnelsats.conf >> /mnt/hdd/mynode/lnd/lnd.conf
     fi
 fi
 
