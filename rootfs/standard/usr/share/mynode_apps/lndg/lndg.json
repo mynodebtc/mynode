@@ -12,6 +12,7 @@
     "supported_archs": ["aarch64", "x86_64"],
     "linux_user": "lndg",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": { "read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"] },
     "lnd_permissions": [
         "address:write",
         "info:read",

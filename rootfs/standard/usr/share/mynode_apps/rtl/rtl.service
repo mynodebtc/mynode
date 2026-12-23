@@ -9,8 +9,8 @@ After=lnd.service loop.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare rtl
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare rtl
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_rtl.sh
 WorkingDirectory=/opt/mynode/rtl
 # nginx serves 3010 (HTTP) and 3011 (HTTPS) behind the MyNode login

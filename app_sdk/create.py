@@ -372,13 +372,8 @@ ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
 # app is added only when it cannot work in it, for example because it needs a USB device.
 APPS_WITHOUT_SANDBOX = {
     "ckbunker": "needs USB devices",
-    "lndg": "needs LND's certificate",
-    "lndhub": "needs LND's certificate",
-    "rtl": "needs LND's certificate and its backup folder",
     "specter": "needs USB devices",
-    "sphinxrelay": "needs LND's certificate",
     "tailscale": "manages the device's network as root",
-    "thunderhub": "needs LND's certificate",
 }
 
 def needs_sandbox(short_name, app_dir, app_data):

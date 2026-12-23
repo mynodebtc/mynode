@@ -8,9 +8,9 @@ After=lnd.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare sphinxrelay
-ExecStartPre=+/usr/bin/service_scripts/pre_sphinxrelay.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sphinxrelay
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/service_scripts/pre_sphinxrelay.sh
 WorkingDirectory=/opt/mynode/sphinxrelay
 Environment=USE_PASSWORD=true
 # Behind nginx on 53001; its rate limit counts clients by nginx's X-Forwarded-For

@@ -16,6 +16,7 @@
     ],
     "linux_user": "sphinxrelay",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": { "read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"] },
     "lnd_permissions": [
         "uri:/lnrpc.Lightning/GetInfo",
         "uri:/lnrpc.Lightning/ChannelBalance",

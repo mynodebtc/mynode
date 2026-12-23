@@ -17,6 +17,7 @@
     ],
     "linux_user": "rtl",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": { "write_paths": ["/mnt/hdd/mynode/rtl_backup"] },
     "lnd_permissions": [
         "address:write",
         "info:read",

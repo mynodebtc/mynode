@@ -10,9 +10,9 @@ After=lnd.service redis-server.service
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/usr/bin/is_mainnet.sh
-ExecStartPre=+/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lndhub
-ExecStartPre=+/usr/bin/mynode_redis_password.sh lndhub
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare lndhub
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_redis_password.sh lndhub
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_lndhub.sh
 Environment=HOST=127.0.0.1
 Environment=PORT=13000
