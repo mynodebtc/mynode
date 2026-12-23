@@ -10,7 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access, is_app_user_in_docker_group
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_sandbox import SANDBOX_FILE, get_app_sandbox_errors, get_app_sandbox_paths_config
+from application_sandbox import SANDBOX_FILE, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings
 import copy
 import glob
 import re
@@ -283,7 +283,7 @@ def initialize_application_defaults(app):
     if not "access_account" in app: app["access_account"] = ""  # A built-in app's account, when not linux_user
     # How to start the app's container, for apps started by mynode-app-docker
     if not "docker" in app: app["docker"] = None
-    # Limits the app's service to the app's own files (see application_sandbox.py)
+    # What the app's service can use besides its own files (see application_sandbox.py)
     if not "sandbox" in app: app["sandbox"] = None
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
@@ -1359,7 +1359,7 @@ def update_service_restrictions(apps, systemd_dir="/etc/systemd/system", restric
     link_service_settings(restrictions_file, SERVICE_RESTRICTIONS_LINK, restricted, systemd_dir)
     return restricted
 
-# The sandbox file goes to the service of each app that sets "sandbox", when it is a restricted
+# The sandbox file goes to the service of each app that runs in the sandbox, when it is a restricted
 # service with the app's name. An app with read_paths or write_paths gets a second file with those.
 def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system", sandbox_file=SANDBOX_FILE):
     if not os.path.isfile(sandbox_file):
@@ -1368,12 +1368,12 @@ def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system"
     sandboxed = []
     paths_configs = {}
     for app in apps:
-        if app.get("sandbox") == None:
-            continue
         service = app.get("short_name", "")
+        if get_app_sandbox_settings(app) == None or not os.path.isfile("{}/{}.service".format(systemd_dir, service)):
+            continue
         for error in get_app_sandbox_errors(app):
             log_message("  ERROR: {}: {}".format(service, error))
-        if service not in restricted or service in sandboxed or not isinstance(app["sandbox"], dict):
+        if service not in restricted or service in sandboxed:
             log_message("  ERROR: Cannot use the sandbox for {}".format(service))
             continue
         sandboxed.append(service)
@@ -1391,14 +1391,18 @@ def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system"
     remove_service_settings(SANDBOX_PATHS_FILE, list(paths_configs), systemd_dir)
     return sandboxed
 
-# Every app's definition as written in its JSON file: the built-in apps and the ones in /usr/share/mynode_apps
-def get_app_definitions():
-    apps = []
+# The definitions of the built-in apps
+def get_builtin_app_definitions():
     try:
         with open("/usr/share/mynode/application_info.json", "r") as f:
-            apps += json.load(f)
+            return json.load(f)
     except Exception as e:
         log_message("  ERROR: Error loading application_info.json ({})".format(str(e)))
+    return []
+
+# The definitions of the apps in /usr/share/mynode_apps, as written in their JSON files
+def get_dynamic_app_definitions():
+    apps = []
     for app_name in get_dynamic_app_names():
         try:
             with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
@@ -1541,11 +1545,11 @@ def init_dynamic_apps(short_name="all", need_drive=True):
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
 
     # Service restrictions for apps that do not use Docker (all apps, built-in ones included), and
-    # the sandbox for the apps that set it
+    # the sandbox (dynamic apps only)
     try:
-        app_definitions = get_app_definitions()
-        restricted = update_service_restrictions(app_definitions)
-        update_service_sandboxes(app_definitions, restricted)
+        dynamic_apps = get_dynamic_app_definitions()
+        restricted = update_service_restrictions(get_builtin_app_definitions() + dynamic_apps)
+        update_service_sandboxes(dynamic_apps, restricted)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 

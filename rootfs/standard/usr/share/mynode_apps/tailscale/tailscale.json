@@ -16,6 +16,7 @@
     ],
     "latest_version": "1.104.4",
     "linux_user": "root",
+    "sandbox": false,
     "download_skip": true,
     "download_type": "source",
     "download_source_url": "https://github.com/FILL_IN_GITHUB_USER/FILL_IN_GITHUB_PROJECT/archive/refs/tags/{VERSION}.tar.gz",

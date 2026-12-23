@@ -262,10 +262,11 @@ def make_full_row(app, name, details):
 # uses ("access_uses"), and a Device row that says so
 def get_exception_rows(app):
     uses = app.get("access_uses", []) or []
+    reason = [get_legacy_reason(app)] if get_app_access_level(app) != ACCESS_LIMITED else []
     rows = []
     for name, text in AREAS:
         if name == "Device" or name in uses:
-            rows.append(make_full_row(app, name, [EXCEPTION_DETAIL, get_legacy_reason(app), text]))
+            rows.append(make_full_row(app, name, [EXCEPTION_DETAIL] + reason + [text]))
     rows[-1]["text"] = FULL_SYSTEM_TEXT
     return rows
 

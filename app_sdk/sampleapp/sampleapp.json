@@ -16,7 +16,6 @@
     ],
     "linux_user": "sampleapp",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": {},
     "bitcoin_rpc_methods": [],
     "lnd_permissions": [],
     "latest_version": "v0.0.1",

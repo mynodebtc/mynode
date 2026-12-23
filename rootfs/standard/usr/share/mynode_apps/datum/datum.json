@@ -13,7 +13,6 @@
     "short_description": "Self-sovereign Bitcoin mining",
     "linux_user": "datum",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": {},
     "description": [
         "DATUM (Decentralized Alternative Templates for Universal Mining) is a brand new bitcoin mining protocol that allows you to create your own block templates using your own Bitcoin node."
     ],

@@ -258,7 +258,7 @@ The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/ap
 
 Bitcoin only reads logins when it starts, so each time it starts MyNode makes a login for every app that lists methods, installed or not. An app that is copied to a running device has no login until Bitcoin restarts: its service does not start, and its log says why. When an app's list changes, the login keeps the old list until Bitcoin restarts. An upgrade of MyNode restarts the device, so neither needs a step from the user. While developing, restart the device, not Bitcoin alone: a service that still logs in to Bitcoin with its cookie reads it only once, and Bitcoin makes a new cookie each time it starts.
 
-The service makes the credentials with one root step, after waiting on LND when the app has a macaroon. The wait scripts use the node's own credentials, so they run as root too. An app without the sandbox leaves out `mynode_root_step.sh` (see Sandbox):
+The service makes the credentials with one root step, after waiting on LND when the app has a macaroon. The wait scripts use the node's own credentials, so they run as root too. A Docker app, which is not in the sandbox, leaves out `mynode_root_step.sh` (see Sandbox):
 
 ```
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
@@ -293,7 +293,9 @@ Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker
 
 ## Sandbox
 
-An app that does not use Docker runs with only its own files. The template sets `"sandbox": {}` in the JSON, `app_sdk/create.py check` requires it of every new app with a service, and `mynode-manage-apps init` then links a second file of systemd settings, `/usr/share/mynode/mynode_app_sandbox.conf`, into the service's drop-in folder. An app that cannot work in it is listed in `APPS_WITHOUT_SANDBOX` in `create.py` with the reason. Removing the setting removes the link the next time apps are loaded. Either change takes effect when the app is next started.
+An app that does not use Docker runs with only its own files, without a setting for it: `mynode-manage-apps init` links a second file of systemd settings, `/usr/share/mynode/mynode_app_sandbox.conf`, into the drop-in folder of its service. The app needs its own `linux_user` with `"linux_user_in_bitcoin_group": false`, and one service named after the app. `app_sdk/create.py check <app>` reports what does not fit. An app that shares the `bitcoin` account or its group is left out on a device, and fails the check.
+
+An app that cannot work in the sandbox sets `"sandbox": false`. It also sets `"access_type": "exception"` and gives the reason in `access_note`, which App Permissions shows with full system access. Tailscale is the only one. Without that `access_type`, a device leaves the app in the sandbox. A change to `sandbox` is used when the app is next started after apps are loaded.
 
 What the app's service can use:
 
@@ -326,7 +328,7 @@ ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sampleapp
 ```
 
-The app needs its own `linux_user` with `"linux_user_in_bitcoin_group": false`, and one service named after the app. `app_sdk/create.py check <app>` reports what does not fit. The install and uninstall scripts run outside the sandbox. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
+The install and uninstall scripts run outside the sandbox. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
 
 To see whether the sandbox causes a problem on a device, turn it off for one app with a drop-in that is loaded after it, then undo it by deleting the file:
 
@@ -506,7 +508,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
 | <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |
 | <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container, for an app that leaves the docker run line to `mynode-app-docker` (see Docker Launcher). Not set for an app whose service file starts Docker itself. |
-| <sub>sandbox                            | <sub>null | <sub>Limits the app's service to the app's own files (see Sandbox). {} turns it on; "read_paths" and "write_paths" list files and folders of the data drive the app needs besides its own. Not for Docker apps. |
+| <sub>sandbox                            | <sub>null | <sub>What the app needs besides its own files: "read_paths" and "write_paths" list files and folders of the data drive (see Sandbox). An app that does not use Docker runs in the sandbox without setting this. false runs it without, and needs access_type "exception" and an access_note. Not for Docker apps. |
 | <sub>requires_electrs                   | <sub>false | <sub>This indicates a dependency on Electrum Server. If true, Electrum Server must be enabled and running before the app can be enabled and started. |
 | <sub>requires_lightning                 | <sub>true | <sub>This indicates a dependency on Lightning. If true, Lightning must be setup and running before the app can be enabled and started. |
 | <sub>show_on_marketplace_page           | <sub>true | <sub>This toggles whether or not the app is displayed on the Marketplace page. Defaults to show_on_application_page. |

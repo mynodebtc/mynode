@@ -1,5 +1,6 @@
-# The "sandbox" setting of an app: its service gets the settings in SANDBOX_FILE, and read_paths and
-# write_paths add files and folders of the data drive that the app needs besides its own. An app with
+# The sandbox: an app's service gets the settings in SANDBOX_FILE, so it runs with only the app's own
+# files. The "sandbox" setting of the app is false to run without it, or an object with read_paths and
+# write_paths, the files and folders of the data drive that the app needs besides its own. An app with
 # "plugdev" in linux_user_groups also gets the USB devices.
 import re
 
@@ -15,11 +16,36 @@ def is_valid_sandbox_path(path):
     return isinstance(path, str) and SANDBOX_PATH_REGEX.fullmatch(path) != None and \
         not any(part in [".", ".."] for part in path.split("/"))
 
+def has_own_account(app):
+    return app.get("linux_user", "bitcoin") not in ["bitcoin", "root", "admin"] and \
+        app.get("linux_user_in_bitcoin_group", True) == False
+
+def uses_docker(app):
+    return app.get("docker") != None or bool(app.get("requires_docker_image_installation"))
+
+# Returns the app's sandbox settings, or None for an app that runs without the sandbox. It takes an
+# app as written in its JSON file. An app that does not set "sandbox" is in it when it has its own
+# account. A Docker app never is: its container is what limits it. false counts only for an app that
+# App Permissions shows with full system access.
+def get_app_sandbox_settings(app):
+    settings = app.get("sandbox")
+    if uses_docker(app) or (settings is False and app.get("access_type") == "exception"):
+        return None
+    if settings == None and not has_own_account(app):
+        return None
+    return settings if isinstance(settings, dict) else {}
+
 # Returns the reasons the settings cannot be used, or an empty list
 def get_app_sandbox_errors(app):
     settings = app.get("sandbox")
+    if settings == None:
+        return []
+    if settings is False:
+        if app.get("access_type") != "exception" or not app.get("access_note"):
+            return ['"sandbox": false needs "access_type": "exception", and the reason in access_note']
+        return []
     if not isinstance(settings, dict):
-        return ["sandbox must be an object, such as {} or {\"read_paths\": [\"/mnt/hdd/mynode/settings/.example\"]}"]
+        return ["sandbox must be false or an object, such as {\"read_paths\": [\"/mnt/hdd/mynode/settings/.example\"]}"]
 
     errors = []
     for key in settings:
@@ -51,8 +77,8 @@ def get_sandbox_parent_folders(short_name, paths):
 # Returns the text of the app's own settings file, or None when it only needs SANDBOX_FILE.
 # Paths that cannot be used are left out.
 def get_app_sandbox_paths_config(app):
-    settings = app.get("sandbox")
-    if not isinstance(settings, dict):
+    settings = get_app_sandbox_settings(app)
+    if settings == None:
         return None
     lines = []
     used_paths = []

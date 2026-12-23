@@ -21,7 +21,6 @@
     ],
     "linux_user": "ckbunker",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": {},
     "linux_user_groups": [
         "plugdev",
         "debian-tor"

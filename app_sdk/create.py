@@ -22,7 +22,7 @@ from argparse import ArgumentParser
 # The device's own code makes and checks what the nginx and sandbox settings ask for
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_sandbox import get_app_sandbox_errors
+from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, has_own_account, uses_docker
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(REPO_DIR, "app_sdk/sampleapp")
@@ -222,11 +222,8 @@ def check_app(short_name, pins_are_errors=False):
 
     errors += check_app_docker(short_name, app_dir, app_data)
     errors += check_app_sandbox(short_name, app_dir, app_data)
-    if needs_sandbox(short_name, app_dir, app_data):
-        if short_name in APPS_WITHOUT_SANDBOX:
-            warnings.append("Not in the sandbox yet: {}".format(APPS_WITHOUT_SANDBOX[short_name]))
-        else:
-            errors.append('The app must set "sandbox": {}, or be in APPS_WITHOUT_SANDBOX in app_sdk/create.py with the reason (see Sandbox in doc/applications.md)')
+    if app_data.get("sandbox") is False and app_data.get("access_note"):
+        warnings.append("Not in the sandbox: {}".format(app_data.get("access_note")))
     warnings += check_compose_files(short_name, app_dir)
 
     # A service that starts Docker itself needs the flag, or it is treated as an app without Docker
@@ -332,7 +329,7 @@ def check_app_access(short_name, app_dir, app_data):
         return None, None
 
     # An app in the sandbox runs its root steps through ROOT_STEP_SCRIPT
-    root_step = ROOT_STEP_SCRIPT + " " if app_data.get("sandbox") != None else ""
+    root_step = ROOT_STEP_SCRIPT + " " if get_app_sandbox_settings(app_data) != None else ""
     credentials_line = "ExecStartPre=+{}/usr/bin/mynode_app_credentials.sh prepare {}".format(root_step, short_name)
     credentials_index, line = find("mynode_app_credentials.sh")
     if line != None and line != credentials_line:
@@ -368,39 +365,29 @@ def check_app_command(short_name, app_data):
 # Runs a root step of an app in the sandbox with the device's view of the files
 ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
 
-# Apps that do not set "sandbox", and why. An app is added only when it cannot work in it.
-APPS_WITHOUT_SANDBOX = {
-    "tailscale": "manages the device's network as root",
-}
-
-def needs_sandbox(short_name, app_dir, app_data):
-    # Every app with a service, except Docker apps: their container is what limits them
-    return app_data.get("sandbox") == None and app_data.get("docker") == None and \
-        not app_data.get("requires_docker_image_installation") and \
-        os.path.isfile(os.path.join(app_dir, "{}.service".format(short_name)))
-
 def check_app_sandbox(short_name, app_dir, app_data):
-    # An app that runs with only its own files (see Sandbox in doc/applications.md)
-    if app_data.get("sandbox") == None:
-        return []
+    # An app that does not use Docker runs with only its own files (see Sandbox in doc/applications.md)
+    settings = app_data.get("sandbox")
     errors = get_app_sandbox_errors(app_data)
-    if app_data.get("docker") != None or app_data.get("requires_docker_image_installation"):
-        errors.append("sandbox is not for Docker apps")
-    if app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"] or app_data.get("linux_user_in_bitcoin_group", True) != False:
-        errors.append("sandbox needs the app to have its own linux_user, with linux_user_in_bitcoin_group false")
-    if app_data.get("services", [short_name]) != [short_name]:
-        errors.append("sandbox needs the app to have one service, named {}".format(short_name))
+    if settings is False:
+        return errors
+    if uses_docker(app_data):
+        return errors + (["sandbox is not for Docker apps"] if settings != None else [])
 
     try:
         with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
             service_src = re.sub(r"\\\n", " ", f.read())
     except IOError:
-        return errors + ["sandbox is set, but {}.service is missing".format(short_name)]
+        return errors + (["sandbox is set, but {}.service is missing".format(short_name)] if settings != None else [])
+    if not has_own_account(app_data):
+        errors.append("The sandbox needs the app to have its own linux_user, with linux_user_in_bitcoin_group false")
+    if app_data.get("services", [short_name]) != [short_name]:
+        errors.append("The sandbox needs the app to have one service, named {}".format(short_name))
     for setting, command in re.findall(r"^(Exec\w+)\s*=\s*[-@:!]*\+[-@:!+]*\s*(.*)$", service_src, re.M):
         if not command.startswith(ROOT_STEP_SCRIPT + " /"):
-            errors.append("With sandbox set, a root step must go through {}: {}=+{} {}".format(ROOT_STEP_SCRIPT, setting, ROOT_STEP_SCRIPT, command))
+            errors.append("In the sandbox, a root step must go through {}: {}=+{} {}".format(ROOT_STEP_SCRIPT, setting, ROOT_STEP_SCRIPT, command))
     if re.search(r"^(StandardInput\s*=\s*tty|TTYPath\s*=)", service_src, re.M):
-        errors.append("The service uses a terminal device (StandardInput=tty or TTYPath), which is not there with sandbox set")
+        errors.append("The service uses a terminal device (StandardInput=tty or TTYPath), which is not there in the sandbox")
     return errors
 
 def load_docker_launcher():
@@ -766,7 +753,6 @@ def create():
     is_service = prompt_yes_no("Is this application a service (can be enabled/disabled and not a cli tool)?")
     if not is_service:
         os.remove(service_file)
-        remove_app_info(app_json_file, "sandbox")
         update_app_info(app_json_file, "hide_status_icon", True)
         update_app_info(app_json_file, "can_enable_disable", False)
 

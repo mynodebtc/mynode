@@ -19,7 +19,6 @@
     "short_description": "Multisig Tool",
     "linux_user": "caravan",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": {},
     "latest_version": "v0.6.2",
     "supported_archs": null,
     "download_type": "source",

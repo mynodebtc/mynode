@@ -16,7 +16,6 @@
     ],
     "linux_user": "wetty",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": {},
     "access_note": "Opens a terminal on this device. You sign in to it with your MyNode password.",
     "minimum_debian_version": 12,
     "latest_version": "v4.2.1",
