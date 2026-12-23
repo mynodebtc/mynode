@@ -554,6 +554,25 @@ cp -f /usr/share/mynode/netdata.conf /opt/mynode/netdata/netdata.conf
 mkdir -p /opt/mynode/lnbits
 # Folder needs to exist for service to run, other setup done in pre_lnbits.sh
 
+# Lily Wallet no longer runs. An upgrade does not delete its old files, so remove them before the
+# apps are set up. Its data stays, also after it is uninstalled.
+systemctl stop lilywallet || true
+systemctl disable lilywallet || true
+rm -f /etc/systemd/system/lilywallet.service || true
+rm -f /usr/share/mynode_apps/lilywallet/lilywallet.service || true
+rm -rf /usr/share/mynode_apps/lilywallet/app_data /usr/share/mynode_apps/lilywallet/nginx || true
+rm -f /usr/share/mynode_apps/lilywallet/scripts/pre_lilywallet.sh /usr/share/mynode_apps/lilywallet/scripts/post_lilywallet.sh || true
+rm -f /usr/bin/service_scripts/pre_lilywallet.sh /usr/bin/service_scripts/post_lilywallet.sh || true
+rm -f /etc/nginx/sites-enabled/https_lilywallet.conf /etc/torrc.d/lilywallet || true
+rm -f /mnt/hdd/mynode/settings/lilywallet_enabled /home/bitcoin/.mynode/.lilywallet_stopped || true
+# A config that was never set up is plain JSON. It no longer keeps the node's Lightning wallet.
+LILY_CONFIG=/mnt/hdd/mynode/lilywallet/lily-config-encrypted.txt
+if [ -s $LILY_CONFIG ] && jq -e '.lightning | length > 0' $LILY_CONFIG > /dev/null 2>&1; then
+    sudo -u bitcoin bash -c "umask 077; jq '.lightning = []' $LILY_CONFIG > $LILY_CONFIG.tmp && \
+        jq -e '.lightning == []' $LILY_CONFIG.tmp > /dev/null && mv -f $LILY_CONFIG.tmp $LILY_CONFIG" || true
+    rm -f $LILY_CONFIG.tmp || true
+fi
+
 # Initialize Dynamic Apps
 mynode-manage-apps init || true
 mynode-manage-apps openports || true

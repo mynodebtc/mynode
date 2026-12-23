@@ -74,7 +74,9 @@
 
                     {% if not app.is_installed %}
                         <!-- Install -->
-                        <button class="ui-button ui-widget ui-corner-all mynode_button app_page_button install_button" data-app-action="install" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Install</button>
+                        {% if app.is_supported %}
+                            <button class="ui-button ui-widget ui-corner-all mynode_button app_page_button install_button" data-app-action="install" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Install</button>
+                        {% endif %}
                     {% else %}
 
                         <!-- Open -->

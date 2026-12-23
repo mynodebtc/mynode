@@ -53,10 +53,9 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/btcrpcexplorer/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/specter/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/caravan/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lilywallet/lilywallet.png" alt="" height="48"><br><sub>Lily Wallet</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/joininbox.png" alt="" height="48"><br><sub>JoinMarket</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/joininbox.png" alt="" height="48"><br><sub>JoinMarket</sub></td>
     <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/jam.png"><img src="rootfs/standard/usr/share/mynode_apps/jam/jam.png" alt="" height="48"></picture><br><sub>Jam</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/ckbunker/ckbunker.png" alt="" height="48"><br><sub>CKBunker</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/canary/canary.png" alt="" height="48"><br><sub>Canary</sub></td>

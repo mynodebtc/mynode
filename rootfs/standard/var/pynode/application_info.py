@@ -198,7 +198,14 @@ def replace_app_info_variables(app_data, text):
     text = text.replace("{LOCAL_IP_ADDRESS}", get_local_ip())
     return text
 
+def is_app_removed(app):
+    return app["access_type"] == "removed"
+
 def get_app_not_supported_reason(app):
+    # Removed apps can only be uninstalled
+    if is_app_removed(app):
+        return "No longer available"
+
     # Check device architecture
     if app["supported_archs"] and get_device_arch() not in app["supported_archs"]:
         if get_device_bits() == 32:
@@ -269,7 +276,7 @@ def initialize_application_defaults(app):
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
-    # Read only for App Permissions: see the settings table in doc/applications.md
+    # For App Permissions: see the settings table in doc/applications.md
     if not "access_type" in app: app["access_type"] = ""        # command_line, exception or removed
     if not "access_uses" in app: app["access_uses"] = []        # Areas a command-line tool uses
     if not "access_from" in app: app["access_from"] = ""        # The app entry whose services are this app's
@@ -605,8 +612,8 @@ def get_application_status(short_name):
     # Get application
     app = get_application(short_name)
 
-    # Dojo and Whirlpool no longer run. Their tiles stay so they can be uninstalled.
-    if short_name in ["dojo", "whirlpool"]:
+    # Removed apps no longer run. Their tiles stay so they can be uninstalled.
+    if is_app_removed(app):
         return "No longer available"
 
     # An app this device can't run stays installed so it can be uninstalled
@@ -671,8 +678,8 @@ def get_application_status_color(short_name):
     if app["hide_status_icon"]:
         return "clear"
 
-    # Dojo and Whirlpool no longer run, and neither does an app this device can't run
-    if short_name in ["dojo", "whirlpool"] or get_app_block_reason(short_name) != "":
+    # Removed apps no longer run, and neither does an app this device can't run
+    if is_app_removed(app) or get_app_block_reason(short_name) != "":
         return "gray"
 
     # Check Disabled, Testnet, Lightning, Electrum requirements...

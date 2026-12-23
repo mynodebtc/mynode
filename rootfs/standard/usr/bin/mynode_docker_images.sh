@@ -37,14 +37,20 @@ stop_disabled_app_containers() {
     done
 }
 
-# Dojo no longer runs. Remove the containers it left, which Docker starts by itself when they
-# have a restart policy. Its data stays until Dojo is uninstalled.
-remove_dojo_containers() {
-    local containers
-    containers=$( { docker ps -a -q --filter label=com.docker.compose.project.working_dir=/mnt/hdd/mynode/dojo/docker/my-dojo
-                    docker ps -a -q --filter label=com.docker.compose.project=my-dojo; } | sort -u )
+# Remove the containers and networks left by an app that no longer runs. Docker starts containers
+# with a restart policy by itself. The app's data and images stay.
+remove_old_app_containers() {
+    local project="$1"
+    local folder="$2"
+    local containers networks
+    containers=$( { docker ps -a -q --filter label=com.docker.compose.project.working_dir=$folder
+                    docker ps -a -q --filter label=com.docker.compose.project=$project; } | sort -u )
     if [ -n "$containers" ]; then
         docker rm -f $containers
+    fi
+    networks=$(docker network ls -q --filter label=com.docker.compose.project=$project)
+    if [ -n "$networks" ]; then
+        docker network rm $networks
     fi
 }
 
@@ -81,7 +87,9 @@ install_apps_without_version() {
 # Drive should be mounted, let's still wait a bit
 sleep 10s
 
-remove_dojo_containers
+# Dojo and Lily Wallet no longer run
+remove_old_app_containers my-dojo /mnt/hdd/mynode/dojo/docker/my-dojo
+remove_old_app_containers lilywallet /opt/mynode/lilywallet
 
 (sleep 5m; stop_disabled_app_containers) &
 

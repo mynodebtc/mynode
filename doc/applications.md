@@ -127,7 +127,6 @@ Apps that follow this today:
 | Canary | 3005 / 3006 | 13005 |
 | Jam | 5020 / 5021 | 15020 |
 | JoinMarket orderbook | 62601 / 62602 | 26601 |
-| Lily Wallet | 5030 / 5031 | 15030 |
 | LndBoss | 8055 / 8056 | 18055 |
 | LNbits | 5000 / 5001 | 15000 |
 | LNDHub | 3000 / 3001 | 13000 |
@@ -201,7 +200,7 @@ server {
 - **Calls from the device:** scripts and services on the device that call the app use its localhost port, which has no login. If something can only call the public port, allow just that path from `127.0.0.1` in its own `location`, as DATUM does for `/NOTIFY`.
 - **Onion services made by the app:** if the app creates its own onion service, turn it off or point it at an nginx port. One pointed at the localhost port reaches the app without the login.
 
-Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, Lily Wallet, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY), Thunderhub and Warden Terminal.
+Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY), Thunderhub and Warden Terminal.
 
 ### Apps without the MyNode login
 
@@ -459,7 +458,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
 | <sub>loop_macaroon                      | <sub>false | <sub>Gives the app a copy of Loop's macaroon (see Bitcoin and Lightning Access). |
 | <sub>access_note                        | <sub>"" | <sub>One sentence shown under App Permissions on the app's page and when it is installed, for access the other settings do not describe. |
-| <sub>access_type                        | <sub>"" | <sub>How App Permissions shows an app the other settings do not describe. "command_line": a tool that runs only when started from a terminal; one with linux_user bitcoin is taken to be started as bitcoin by its launcher, any other runs as whoever starts it. "exception": an app that needs full system access, with the reason in access_note. "removed": an app that can only be uninstalled. Empty works it out from the settings above. |
+| <sub>access_type                        | <sub>"" | <sub>How App Permissions shows an app the other settings do not describe. "command_line": a tool that runs only when started from a terminal; one with linux_user bitcoin is taken to be started as bitcoin by its launcher, any other runs as whoever starts it. "exception": an app that needs full system access, with the reason in access_note. "removed": an app that no longer runs and can only be uninstalled; its tile says "No longer available". Empty works it out from the settings above. |
 | <sub>access_uses                        | <sub>[] | <sub>For a command-line tool that runs as whoever starts it, or an app with "access_type" "exception": the areas it uses, "Lightning" and "Bitcoin". Each gets a row under App Permissions; an exception also always gets a Device row that says it has full system access. |
 | <sub>access_from                        | <sub>"" | <sub>Built-in apps only: the short name of the app entry whose services are this app's, for App Permissions to show that entry's account and permissions. |
 | <sub>access_account                     | <sub>"" | <sub>Built-in apps only: the account the app's services run as, when it is not linux_user. Only App Permissions reads it; other parts of MyNode keep using linux_user. |
