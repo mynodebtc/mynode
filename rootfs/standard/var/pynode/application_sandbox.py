@@ -4,6 +4,7 @@ import re
 
 SANDBOX_FILE = "/usr/share/mynode/mynode_app_sandbox.conf"
 SANDBOX_SETTINGS = ["read_paths", "write_paths"]
+SANDBOX_DATA_DIR = "/mnt/hdd/mynode"
 SANDBOX_PATH_REGEX = re.compile(r"/mnt/hdd/mynode(/[A-Za-z0-9_.-]+)+")
 
 def is_valid_sandbox_path(path):
@@ -30,6 +31,19 @@ def get_app_sandbox_errors(app):
                 errors.append("sandbox {} has {}, which is not a plain path in /mnt/hdd/mynode/".format(key, repr(path)[0:100]))
     return errors
 
+# Returns the folders above the paths that the sandbox has to make: not the ones SANDBOX_FILE lists,
+# and not the ones in the app's own folder or in another of its paths
+def get_sandbox_parent_folders(short_name, paths):
+    present = [SANDBOX_DATA_DIR + "/settings", SANDBOX_DATA_DIR + "/" + short_name] + paths
+    folders = []
+    for path in paths:
+        names = path[len(SANDBOX_DATA_DIR) + 1:].split("/")
+        for i in range(1, len(names)):
+            folder = SANDBOX_DATA_DIR + "/" + "/".join(names[:i])
+            if folder not in folders and not any((folder + "/").startswith(p + "/") for p in present):
+                folders.append(folder)
+    return folders
+
 # Returns the text of the app's own settings file, or None when it only needs SANDBOX_FILE.
 # Paths that cannot be used are left out.
 def get_app_sandbox_paths_config(app):
@@ -37,11 +51,15 @@ def get_app_sandbox_paths_config(app):
     if not isinstance(settings, dict):
         return None
     lines = []
+    used_paths = []
     for key, directive in [("read_paths", "BindReadOnlyPaths"), ("write_paths", "BindPaths")]:
         paths = settings.get(key, [])
         for path in paths if isinstance(paths, list) else []:
             if is_valid_sandbox_path(path):
                 lines.append("{}=-{}".format(directive, path))
+                used_paths.append(path)
     if not lines:
         return None
+    for folder in reversed(get_sandbox_parent_folders(app.get("short_name", ""), used_paths)):
+        lines.insert(0, "TemporaryFileSystem={}:ro".format(folder))
     return "# Made by mynode-manage-apps init from \"sandbox\" in the app's JSON file\n[Service]\n" + "\n".join(lines) + "\n"

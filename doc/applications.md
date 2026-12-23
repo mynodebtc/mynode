@@ -301,7 +301,7 @@ What the app's service can use:
 |---|---|
 | `/mnt/hdd/mynode/<short_name>`, `/opt/mynode/<short_name>` and a `/tmp` of its own | Read and write |
 | `/var/lib/mynode/app_credentials/<short_name>` and the testnet setting (`$IS_TESTNET_ENABLED_FILE`) | Read |
-| The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there |
+| The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there. A folder above something the app can use, such as `/mnt/hdd/mynode/settings`, looks empty except for that |
 | `/home` and `/root`, the app user's own home folder included | No access |
 | The rest of the system, such as `/usr`, `/etc` and `/run` | Read, where the file permissions allow it |
 | Hardware devices, root privileges and system administration calls | None |
