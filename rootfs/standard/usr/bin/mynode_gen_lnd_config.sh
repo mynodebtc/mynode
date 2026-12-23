@@ -116,6 +116,31 @@ if [ -f /var/lib/tor/mynode_lnd/hostname ]; then
     echo "" >> /mnt/hdd/mynode/lnd/lnd.conf
 fi
 
+# LND only announces the router's address again if it is given another address to announce, so give
+# it the last ones (see update_lnd_announced_addresses in lightning_info.py). The router's last
+# address, or the Tor one with Tor off, is only given when there is no other.
+LND_ADDRESSES_FILE=$(dirname $LND_WALLET_FILE)/announced_addresses
+if [ "$IPV4_ENABLED" = 1 ] && [ -f $LND_ADDRESSES_FILE ] && \
+   ! grep -qiE "^\s*(externalip|externalhosts)\s*=" /mnt/hdd/mynode/lnd/lnd.conf && \
+   grep -iE "^\s*nat\s*=" /mnt/hdd/mynode/lnd/lnd.conf | tail -n 1 | grep -qiE "=\s*(true|1)\b"; then
+    TOR_ADDRESSES=$(grep -E "^[a-z2-7]{56}\.onion:[0-9]{1,5}$" $LND_ADDRESSES_FILE)
+    ROUTER_ADDRESSES=$(grep -E "^[0-9]{1,3}(\.[0-9]{1,3}){3}:9735$" $LND_ADDRESSES_FILE)
+    LAST_ADDRESSES=$(grep -E "^([0-9]{1,3}(\.[0-9]{1,3}){3}|\[[0-9a-fA-F:]+\]):[0-9]{1,5}$" $LND_ADDRESSES_FILE | \
+        grep -vE "^[0-9.]+:9735$")
+    if [ $TOR_ENABLED = 1 ] && [ -n "$TOR_ADDRESSES" ]; then
+        LAST_ADDRESSES=$(printf "%s\n%s" "$TOR_ADDRESSES" "$LAST_ADDRESSES")
+    fi
+    LAST_ADDRESSES=${LAST_ADDRESSES:-${ROUTER_ADDRESSES:-$TOR_ADDRESSES}}
+    if [ -n "$LAST_ADDRESSES" ]; then
+        # lightning_info.py has the first and last line too
+        echo "" >> /mnt/hdd/mynode/lnd/lnd.conf
+        echo "# LND's last addresses (MyNode adds these lines every time LND starts)" >> /mnt/hdd/mynode/lnd/lnd.conf
+        echo "[Application Options]" >> /mnt/hdd/mynode/lnd/lnd.conf
+        echo "$LAST_ADDRESSES" | sed "s/^/externalip=/" >> /mnt/hdd/mynode/lnd/lnd.conf
+        echo "# End of LND's last addresses" >> /mnt/hdd/mynode/lnd/lnd.conf
+    fi
+fi
+
 # Set Alias
 # LND refuses to start with an alias over 32 bytes or with invalid UTF-8, which earlier
 # versions of the alias form allowed. Cut it to whole characters within 32 bytes.

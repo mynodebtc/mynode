@@ -534,6 +534,69 @@ def get_lightning_watchtower_client_policy():
     policy = copy.deepcopy(lightning_watchtower_client_policy)
     return policy
 
+# LND saves the addresses it announces and keeps announcing them after its config or the home IP
+# address changes. This removes the ones the network settings no longer give, and stores the
+# others for mynode_gen_lnd_config.sh. Addresses the user sets in LND's config are left alone.
+def update_lnd_announced_addresses():
+    config = get_lnd_config()
+    extra_config = get_lnd_extra_config()
+    if config == "ERROR" or extra_config == "ERROR":
+        return
+    folder = os.path.dirname(get_lightning_wallet_file())
+    addresses_file = folder + "/announced_addresses"
+    cleaned_file = folder + "/clearnet_addresses_removed"
+
+    # With externalip, LND doesn't use its saved addresses. The TunnelSats app sets its own.
+    user_addresses = using_lnd_custom_config() or settings_file_exists("lnd_tunnelsats_enabled") or \
+        re.search(r"^\s*externalip\s*=", extra_config, re.M | re.I) != None
+    clearnet = re.search(r"^\s*nat\s*=\s*(true|1)\b", config, re.M | re.I) != None
+    if (user_addresses or clearnet) and os.path.isfile(cleaned_file):
+        delete_file(cleaned_file)
+    if user_addresses:
+        return
+
+    # LND adds addresses while it starts, so wait until that is done
+    if lnd_get("/state").get("state") != "SERVER_ACTIVE":
+        return
+    info = lnd_get("/getinfo")
+    if "uris" not in info:
+        return
+    addresses = [uri.split("@", 1)[1] for uri in info["uris"]]
+
+    # LND announces the router's IPv4 address with its own port
+    router_address = re.compile(r"[0-9.]+:9735$")
+    hosts = re.findall(r"^\s*externalhosts\s*=\s*(\S+)", extra_config, re.M | re.I)
+    old = []
+    cleaned = True
+    if clearnet:
+        # The router's address replaces the one mynode_gen_lnd_config.sh gave LND to start with
+        given = re.findall(r"^externalip=(\S+)", config, re.M)
+        if any(router_address.match(a) and a not in given for a in addresses):
+            tor = settings_file_exists("lnd_tor_enabled")
+            old = [a for a in addresses if a in given and
+                   (router_address.match(a) or (".onion:" in a and not tor))]
+    else:
+        # Do this once per config, so an address added with "lncli peers updatenodeannouncement"
+        # later is kept. LND looks up externalhosts itself, so tell their addresses by the port.
+        cleaned = os.path.isfile(cleaned_file) and to_string(get_file_contents(cleaned_file)).split() == hosts
+        if not cleaned:
+            ports = [host.rsplit(":", 1)[1] if ":" in host else "9735" for host in hosts]
+            old = [a for a in addresses if ".onion:" not in a and a.rsplit(":", 1)[1] not in ports]
+
+    if len(old) > 0:
+        args = ["peers", "updatenodeannouncement"] + ["--address_remove=" + a for a in old]
+        if run_lncli_command_args(args) == None:
+            return
+        log_message("Removed {} old address(es) from LND's announcement".format(len(old)))
+    if not cleaned:
+        set_file_contents(cleaned_file, "\n".join(hosts))
+
+    # Without any address left, keep the last ones
+    if len(hosts) == 0 and len(addresses) > 0:
+        current = [a for a in addresses if a not in old] or addresses
+        if to_string(get_file_contents(addresses_file)).split() != current:
+            set_file_contents(addresses_file, "\n".join(current) + "\n")
+
 def is_lnd_ready():
     global lnd_ready
     return lnd_ready
@@ -808,14 +871,18 @@ def get_lnd_custom_config():
 LND_BITCOIN_LOGIN_BEGIN = "# LND's own Bitcoin RPC login (MyNode adds these lines every time LND starts)"
 LND_BITCOIN_LOGIN_END = "# End of LND's own Bitcoin RPC login"
 
-def remove_lnd_bitcoin_login(config):
+# mynode_gen_lnd_config.sh has these two lines too
+LND_ADDRESSES_BEGIN = "# LND's last addresses (MyNode adds these lines every time LND starts)"
+LND_ADDRESSES_END = "# End of LND's last addresses"
+
+def remove_lnd_config_block(config, begin, end):
     kept = []
     block = None
     for line in config.splitlines(True):
         text = line.strip()
-        if block is None and text == LND_BITCOIN_LOGIN_BEGIN:
+        if block is None and text == begin:
             block = [line]
-        elif block is not None and text == LND_BITCOIN_LOGIN_END:
+        elif block is not None and text == end:
             block = None
         elif block is not None:
             block.append(line)
@@ -827,9 +894,11 @@ def remove_lnd_bitcoin_login(config):
     return "".join(kept)
 
 def set_lnd_custom_config(config):
+    config = remove_lnd_config_block(config, LND_BITCOIN_LOGIN_BEGIN, LND_BITCOIN_LOGIN_END)
+    config = remove_lnd_config_block(config, LND_ADDRESSES_BEGIN, LND_ADDRESSES_END)
     try:
         with open("/mnt/hdd/mynode/settings/lnd_custom.conf", "w") as f:
-            f.write(remove_lnd_bitcoin_login(config))
+            f.write(config)
         os.system("sync")
         return True
     except:
