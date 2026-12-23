@@ -259,12 +259,12 @@ The credentials are in `$APP_CREDENTIALS_DIR/<short_name>/` (`/var/lib/mynode/ap
 
 Bitcoin only reads logins when it starts, so each time it starts MyNode makes a login for every app that lists methods, installed or not. An app that is copied to a running device has no login until Bitcoin restarts: its service does not start, and its log says why. When an app's list changes, the login keeps the old list until Bitcoin restarts. An upgrade of MyNode restarts the device, so neither needs a step from the user. While developing, restart the device, not Bitcoin alone: a service that still logs in to Bitcoin with its cookie reads it only once, and Bitcoin makes a new cookie each time it starts.
 
-The service makes the credentials with one root step, after waiting on LND when the app has a macaroon. The wait scripts use the node's own credentials, so they run as root too:
+The service makes the credentials with one root step, after waiting on LND when the app has a macaroon. The wait scripts use the node's own credentials, so they run as root too. An app without the sandbox leaves out `mynode_root_step.sh` (see Sandbox):
 
 ```
-ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
-ExecStartPre=+/usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare sampleapp
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sampleapp
 ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_sampleapp.sh ]; then /bin/bash /usr/bin/service_scripts/pre_sampleapp.sh; fi'
 ```
 
@@ -290,7 +290,61 @@ MyNode keeps one file of systemd settings for the services of apps that do not u
 - `NoNewPrivileges=yes`: setuid and setgid programs such as `sudo` run without their extra rights.
 - `SystemCallFilter=~@debug`: no `ptrace` or other debugging calls.
 
-Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. A file a service loads with `EnvironmentFile=` has to be one MyNode writes as root: the app's `bitcoin_rpc.env`, or a file in `/run/mynode/` that a root step of the service writes. The check reports any other path. `Environment=` must not set `PATH`, which would apply to the root steps too: put `/usr/bin/env PATH=...` in front of the program on the `ExecStart=` line, as Specter does. An app with more than one service, or with a service not named after the app, lists them in `services`.
+Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted by these three settings. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. A file a service loads with `EnvironmentFile=` has to be one MyNode writes as root: the app's `bitcoin_rpc.env`, or a file in `/run/mynode/` that a root step of the service writes. The check reports any other path. `Environment=` must not set `PATH`, which would apply to the root steps too: put `/usr/bin/env PATH=...` in front of the program on the `ExecStart=` line, as Specter does. An app with more than one service, or with a service not named after the app, lists them in `services`.
+
+## Sandbox
+
+An app that does not use Docker runs with only its own files. The template sets `"sandbox": {}` in the JSON, `app_sdk/create.py check` requires it of every new app with a service, and `mynode-manage-apps init` then links a second file of systemd settings, `/usr/share/mynode/mynode_app_sandbox.conf`, into the service's drop-in folder. An app that cannot work in it, for example because it needs a USB device, is listed in `APPS_WITHOUT_SANDBOX` in `create.py` with the reason, like the older apps that do not use it yet. Removing the setting removes the link the next time apps are loaded. Either change takes effect when the app is next started.
+
+What the app's service can use:
+
+| Area | In the sandbox |
+|---|---|
+| `/mnt/hdd/mynode/<short_name>`, `/opt/mynode/<short_name>` and a `/tmp` of its own | Read and write |
+| `/var/lib/mynode/app_credentials/<short_name>` and the testnet setting (`$IS_TESTNET_ENABLED_FILE`) | Read |
+| The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there |
+| `/home` and `/root`, the app user's own home folder included | No access |
+| The rest of the system, such as `/usr`, `/etc` and `/run` | Read, where the file permissions allow it |
+| Hardware devices, root privileges and system administration calls | None |
+| The network | As without the sandbox |
+
+An app that needs more of the data drive lists it. The paths must be plain paths in `/mnt/hdd/mynode/`, and the file permissions still apply:
+
+```
+"sandbox": {
+    "read_paths": ["/mnt/hdd/mynode/settings/.myapp_setting"],
+    "write_paths": ["/mnt/hdd/mynode/myapp_backup"]
+}
+```
+
+A path that does not exist when the app starts is left out without an error, so an app that ignores one of its settings may be missing an entry here. A single file that is replaced while the app runs keeps its old contents for the app until the app restarts. An app that uses LND lists `/mnt/hdd/mynode/lnd/tls.cert` in `read_paths`; `create.py` adds it.
+
+The `+` lines of the service run as root, but they get the same view of the files as the app. MyNode's own steps need the device's view, so in a sandboxed app they go through `mynode_root_step.sh`:
+
+```
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sampleapp
+```
+
+The app needs its own `linux_user` with `"linux_user_in_bitcoin_group": false`, and one service named after the app. `app_sdk/create.py check <app>` reports what does not fit. The install and uninstall scripts run outside the sandbox. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
+
+To see whether the sandbox causes a problem on a device, turn it off for one app with a drop-in that is loaded after it, then undo it by deleting the file:
+
+```
+/etc/systemd/system/myapp.service.d/zz_no_sandbox.conf
+
+[Service]
+ProtectSystem=no
+ReadOnlyPaths=
+ProtectHome=no
+PrivateDevices=no
+TemporaryFileSystem=
+BindPaths=
+BindReadOnlyPaths=
+SystemCallFilter=
+```
+
+Run `systemctl daemon-reload` and restart the app after either step.
 
 ## Docker Launcher
 
@@ -434,6 +488,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
 | <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |
 | <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container, for an app that leaves the docker run line to `mynode-app-docker` (see Docker Launcher). Not set for an app whose service file starts Docker itself. |
+| <sub>sandbox                            | <sub>null | <sub>Limits the app's service to the app's own files (see Sandbox). {} turns it on; "read_paths" and "write_paths" list files and folders of the data drive the app needs besides its own. Not for Docker apps. |
 | <sub>requires_electrs                   | <sub>false | <sub>This indicates a dependency on Electrum Server. If true, Electrum Server must be enabled and running before the app can be enabled and started. |
 | <sub>requires_lightning                 | <sub>true | <sub>This indicates a dependency on Lightning. If true, Lightning must be setup and running before the app can be enabled and started. |
 | <sub>show_on_marketplace_page           | <sub>true | <sub>This toggles whether or not the app is displayed on the Marketplace page. Defaults to show_on_application_page. |

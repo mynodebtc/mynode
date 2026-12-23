@@ -10,6 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access, is_app_user_in_docker_group
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_sandbox import SANDBOX_FILE, get_app_sandbox_errors, get_app_sandbox_paths_config
 import copy
 import glob
 import re
@@ -275,6 +276,8 @@ def initialize_application_defaults(app):
     if not "access_account" in app: app["access_account"] = ""  # A built-in app's account, when not linux_user
     # How to start the app's container, for apps started by mynode-app-docker
     if not "docker" in app: app["docker"] = None
+    # Limits the app's service to the app's own files (see application_sandbox.py)
+    if not "sandbox" in app: app["sandbox"] = None
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
@@ -1268,6 +1271,8 @@ def register_dynamic_app_flask_blueprints(flask_app):
 
 SERVICE_RESTRICTIONS_FILE = "/usr/share/mynode/mynode_service_restrictions.conf"
 SERVICE_RESTRICTIONS_LINK = "mynode_restrictions.conf"
+SANDBOX_LINK = "mynode_sandbox.conf"
+SANDBOX_PATHS_FILE = "mynode_sandbox_paths.conf"
 SERVICE_NAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]+$")    # joinmarket-api, ob-watcher, seed_bitcoin_peers
 
 # The user a service runs as and whether it starts Docker itself. None if there is no such service.
@@ -1297,35 +1302,75 @@ def get_restricted_services(apps, systemd_dir="/etc/systemd/system"):
                 restricted.add(service)
     return sorted(restricted)
 
-# Link the restrictions file into each restricted service's drop-in folder, and take the link away
-# from every service it does not (or no longer) apply to. The file itself stays in one place.
+# Takes a settings file out of the drop-in folder of every service that is not listed
+def remove_service_settings(name, services, systemd_dir):
+    for path in glob.glob("{}/*.service.d/{}".format(systemd_dir, name)):
+        folder = os.path.dirname(path)
+        service = os.path.basename(folder)[:-len(".service.d")]
+        if service not in services:
+            log_message("  Removing {} from {}".format(name, service))
+            os.remove(path)
+            try:
+                os.rmdir(folder)    # only when nothing else is in it
+            except OSError:
+                pass
+
+# Link a settings file into the drop-in folder of each listed service, and take the link away from
+# every other service. The file itself stays in one place.
+def link_service_settings(settings_file, name, services, systemd_dir):
+    for service in services:
+        folder = "{}/{}.service.d".format(systemd_dir, service)
+        link = "{}/{}".format(folder, name)
+        if os.path.islink(link) and os.readlink(link) == settings_file:
+            continue
+        log_message("  Adding {} to {}".format(name, service))
+        os.makedirs(folder, exist_ok=True)
+        if os.path.lexists(link + ".new"):
+            os.remove(link + ".new")
+        os.symlink(settings_file, link + ".new")
+        os.rename(link + ".new", link)    # also replaces a plain file of that name
+    remove_service_settings(name, services, systemd_dir)
+
+# The restrictions file goes to every restricted service
 def update_service_restrictions(apps, systemd_dir="/etc/systemd/system", restrictions_file=SERVICE_RESTRICTIONS_FILE):
     if not os.path.isfile(restrictions_file):
         log_message("  ERROR: Missing {}".format(restrictions_file))
         return []
     restricted = get_restricted_services(apps, systemd_dir)
-    for service in restricted:
-        folder = "{}/{}.service.d".format(systemd_dir, service)
-        link = "{}/{}".format(folder, SERVICE_RESTRICTIONS_LINK)
-        if os.path.islink(link) and os.readlink(link) == restrictions_file:
-            continue
-        log_message("  Adding service restrictions for {}".format(service))
-        os.makedirs(folder, exist_ok=True)
-        if os.path.lexists(link + ".new"):
-            os.remove(link + ".new")
-        os.symlink(restrictions_file, link + ".new")
-        os.rename(link + ".new", link)    # also replaces a plain file of that name
-    for link in glob.glob("{}/*.service.d/{}".format(systemd_dir, SERVICE_RESTRICTIONS_LINK)):
-        folder = os.path.dirname(link)
-        service = os.path.basename(folder)[:-len(".service.d")]
-        if service not in restricted:
-            log_message("  Removing service restrictions for {}".format(service))
-            os.remove(link)
-            try:
-                os.rmdir(folder)    # only when nothing else is in it
-            except OSError:
-                pass
+    link_service_settings(restrictions_file, SERVICE_RESTRICTIONS_LINK, restricted, systemd_dir)
     return restricted
+
+# The sandbox file goes to the service of each app that sets "sandbox", when it is a restricted
+# service with the app's name. An app with read_paths or write_paths gets a second file with those.
+def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system", sandbox_file=SANDBOX_FILE):
+    if not os.path.isfile(sandbox_file):
+        log_message("  ERROR: Missing {}".format(sandbox_file))
+        return []
+    sandboxed = []
+    paths_configs = {}
+    for app in apps:
+        if app.get("sandbox") == None:
+            continue
+        service = app.get("short_name", "")
+        for error in get_app_sandbox_errors(app):
+            log_message("  ERROR: {}: {}".format(service, error))
+        if service not in restricted or service in sandboxed or not isinstance(app["sandbox"], dict):
+            log_message("  ERROR: Cannot use the sandbox for {}".format(service))
+            continue
+        sandboxed.append(service)
+        config = get_app_sandbox_paths_config(app)
+        if config != None:
+            paths_configs[service] = config
+
+    link_service_settings(sandbox_file, SANDBOX_LINK, sandboxed, systemd_dir)
+    for service, config in paths_configs.items():
+        path = "{}/{}.service.d/{}".format(systemd_dir, service, SANDBOX_PATHS_FILE)
+        with open(path + ".new", "w") as f:
+            f.write(config)
+        os.chmod(path + ".new", 0o644)
+        os.rename(path + ".new", path)
+    remove_service_settings(SANDBOX_PATHS_FILE, list(paths_configs), systemd_dir)
+    return sandboxed
 
 # Every app's definition as written in its JSON file: the built-in apps and the ones in /usr/share/mynode_apps
 def get_app_definitions():
@@ -1476,9 +1521,12 @@ def init_dynamic_apps(short_name="all", need_drive=True):
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
 
-    # Service restrictions for apps that do not use Docker (all apps, built-in ones included)
+    # Service restrictions for apps that do not use Docker (all apps, built-in ones included), and
+    # the sandbox for the apps that set it
     try:
-        update_service_restrictions(get_app_definitions())
+        app_definitions = get_app_definitions()
+        restricted = update_service_restrictions(app_definitions)
+        update_service_sandboxes(app_definitions, restricted)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 

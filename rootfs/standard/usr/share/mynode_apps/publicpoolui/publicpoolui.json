@@ -13,6 +13,7 @@
     "short_description": "Public Pool Web Dashboard",
     "linux_user": "publicpoolui",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": {},
     "description": [
         "Public Pool UI is a web-based dashboard for managing and monitoring your Public Pool Stratum Server."
     ],

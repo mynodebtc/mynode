@@ -18,6 +18,11 @@
     ],
     "linux_user": "btcrpcexplorer",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": {
+        "read_paths": [
+            "/mnt/hdd/mynode/settings/.btcrpcexplorer_disable_token"
+        ]
+    },
     "bitcoin_rpc_methods": [
         "estimatesmartfee",
         "getblock",
