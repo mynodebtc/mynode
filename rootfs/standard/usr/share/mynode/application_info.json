@@ -368,38 +368,6 @@
         "is_premium": true
     },
     {
-        "name": "LNbits",
-        "short_name": "lnbits",
-        "lnd_permissions": [
-            "uri:/lnrpc.Lightning/ChannelBalance",
-            "uri:/lnrpc.Lightning/AddInvoice",
-            "uri:/lnrpc.Lightning/LookupInvoice",
-            "uri:/lnrpc.Lightning/SubscribeInvoices",
-            "uri:/routerrpc.Router/SendPaymentV2",
-            "uri:/routerrpc.Router/TrackPaymentV2",
-            "uri:/invoicesrpc.Invoices/AddHoldInvoice",
-            "uri:/invoicesrpc.Invoices/SettleInvoice",
-            "uri:/invoicesrpc.Invoices/CancelInvoice"
-        ],
-        "http_port": 5000,
-        "https_port": 5001,
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/lnbits/info",
-        "login_username": "admin",
-        "short_description": "Lightning Wallet",
-        "author": {"name": "LNbits", "link": "https://lnbits.com"},
-        "website": {"name": "GitHub", "link": "https://github.com/lnbits/lnbits-legend"},
-        "description": "LNbits can run on top of any lightning-network funding source, currently there is support for LND, c-lightning, Spark, LNpay, OpenNode, lntxbot, with more being added regularly.",
-        "category": "lightning_app",
-        "can_uninstall": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 35,
-        "requires_lightning": true,
-        "requires_docker_image_installation": true,
-        "is_premium": true
-    },
-    {
         "name": "Netdata",
         "short_name": "netdata",
         "short_description": "Device Monitor",

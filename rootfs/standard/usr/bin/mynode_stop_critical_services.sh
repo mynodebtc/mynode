@@ -19,7 +19,7 @@ mynode-manage-apps stop
 date
 systemctl stop glances netdata
 date
-systemctl stop btcpayserver lnbits
+systemctl stop btcpayserver
 date
 systemctl stop mempool  
 date

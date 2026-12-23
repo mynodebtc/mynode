@@ -69,7 +69,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/thunderhub/thunderhub.png" alt="" height="48"><br><sub>Thunderhub</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lit_purple.png" alt="" height="48"><br><sub>Lightning Terminal</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/loop.png" alt="" height="48"><br><sub>Loop</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lnbits.png" alt="" height="48"><br><sub>LNbits</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lnbits/lnbits.png" alt="" height="48"><br><sub>LNbits</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lndg.png" alt="" height="48"><br><sub>LNDg</sub></td>
   </tr>
   <tr>

@@ -1020,6 +1020,11 @@ for TOOL in bos lntop noscl; do
     fi
 done
 
+# Install LNbits again when its image was not built by MyNode (older versions used LNbits' own)
+if should_install_app lnbits && [ ! -f /opt/mynode/lnbits/Dockerfile ]; then
+    rm -f /home/bitcoin/.mynode/lnbits_version /mnt/hdd/mynode/settings/lnbits_version
+fi
+
 # Upgrade Dynamic Applications
 mynode-manage-apps upgrade || true
 

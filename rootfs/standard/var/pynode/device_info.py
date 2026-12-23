@@ -12,7 +12,6 @@ import json
 import os
 import shutil
 import secrets
-import sqlite3
 import subprocess
 import random
 import string
@@ -1649,7 +1648,6 @@ def reset_docker():
     # Reset marker files
     os.system("rm -f /mnt/hdd/mynode/settings/mempool_version")
     os.system("rm -f /mnt/hdd/mynode/settings/dojo_version")
-    os.system("rm -f /home/bitcoin/.mynode/lnbits_version")
     # Apps outside the built-in list are installed again when they have no version
     try:
         from application_info import clear_docker_app_versions
@@ -1995,64 +1993,8 @@ def reset_lnbits_data():
     if is_service_enabled("lnbits"):
         restart_service("lnbits")
 
-LNBITS_DATABASE = "/mnt/hdd/mynode/lnbits/database.sqlite3"
-
-def open_lnbits_database_readonly():
-    return sqlite3.connect(f"file:{LNBITS_DATABASE}?mode=ro", uri=True)
-
-def is_lnbits_10(db):
-    """
-    Returns True if the LNbits database is version 1.0.x
-    (i.e., the "system_settings" table exists), otherwise False.
-    """
-    row = db.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'system_settings'"
-    ).fetchone()
-    return row is not None
-
-def fetch_super_user_info():
-    """
-    Retrieves the super_user id and username for both LNbits versions.
-
-    For LNbits 1.0.x:
-      - The super_user id is obtained from the "system_settings" table via:
-          SELECT value FROM system_settings WHERE id="super_user";
-
-    For LNbits 0.12.x:
-      - The super_user id is obtained from the "settings" table via:
-          SELECT super_user FROM settings;
-
-    In both cases, the account is then retrieved from the accounts table by its id.
-    """
-    try:
-        db = open_lnbits_database_readonly()
-        try:
-            if is_lnbits_10(db):
-                row = db.execute(
-                    "SELECT value FROM system_settings WHERE id = 'super_user'"
-                ).fetchone()
-            else:
-                row = db.execute("SELECT super_user FROM settings").fetchone()
-            # 1.0.x stores the id JSON-encoded, with surrounding quotes
-            super_user_id = str(row[0]).replace('"', '').strip() if row and row[0] else ""
-
-            if not super_user_id:
-                raise ValueError("Super_user ID not found in the database.")
-
-            # Use the super_user id to retrieve the username from the accounts table.
-            row = db.execute(
-                "SELECT username FROM accounts WHERE id = ?", (super_user_id,)
-            ).fetchone()
-            super_user_username = str(row[0]).strip() if row and row[0] else ""
-        finally:
-            db.close()
-
-        if not super_user_username:
-            raise ValueError(f"Username for super_user id {super_user_id} not found.")
-        return super_user_id, super_user_username
-    except Exception as e:
-        print(f"Error in fetch_super_user_info: {e}")
-        raise
+LNBITS_PASSWORD_TOOL = ["runuser", "-u", "lnbits", "--", "/usr/bin/mynode-python",
+                        "/usr/share/mynode_apps/lnbits/app_data/lnbits_password.py"]
 
 def reset_lnbits_super_user_pwd():
     """
@@ -2062,34 +2004,17 @@ def reset_lnbits_super_user_pwd():
     a fresh install gets one. Clearing the stored hash is what tells it to do so. The new
     password is shown on the LNbits app page.
     """
+    # Keyed on running, not enabled: the password is only replaced when pre_lnbits.sh runs
+    # again, so a running service has to be restarted either way
+    was_active = is_service_active("lnbits")
+    if was_active:
+        stop_service("lnbits")
     try:
-        super_user_id, super_user_username = fetch_super_user_info()
-        print("LNbits super_user password reset")
-        print(f"super_user ID: {super_user_id}")
-        print(f"super_user username: {super_user_username}")
-
-        # Keyed on running, not enabled: the password is only replaced when pre_lnbits.sh runs
-        # again, so a running service has to be restarted either way
-        was_active = is_service_active("lnbits")
-        if was_active:
-            stop_service("lnbits")
-
         delete_file("/mnt/hdd/mynode/lnbits/.app_password")
-
-        db = sqlite3.connect("/mnt/hdd/mynode/lnbits/database.sqlite3")
-        try:
-            db.execute(
-                "UPDATE accounts SET password_hash = NULL WHERE id = ?", (super_user_id,)
-            )
-            db.commit()
-        finally:
-            db.close()
-
+        subprocess.check_call(LNBITS_PASSWORD_TOOL + ["clear"])
+    finally:
         if was_active:
             start_service("lnbits")
-    except Exception as e:
-        print(f"Error in reset_lnbits_super_user_pwd: {e}")
-        raise
 
 #==================================
 # BTCPay Server Functions
@@ -2251,17 +2176,6 @@ def get_onion_url_electrs():
     try:
         if os.path.isfile("/var/lib/tor/mynode_electrs/hostname"):
             with open("/var/lib/tor/mynode_electrs/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
-
-def get_onion_url_lnbits():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_lnbits/hostname"):
-            with open("/var/lib/tor/mynode_lnbits/hostname") as f:
                 return f.read().strip()
     except:
         pass

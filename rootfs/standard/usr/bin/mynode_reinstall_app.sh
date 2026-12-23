@@ -21,9 +21,9 @@ APP="$1"
 rm -f /home/bitcoin/.mynode/${APP}_version || true
 rm -f /mnt/hdd/mynode/settings/${APP}_version || true
 
-# A reinstalled app gets a new generated login password on its next start. Alby Hub keeps its
-# data across a reinstall, and its password with it.
-if [ "$APP" != "albyhub" ]; then
+# A reinstalled app gets a new generated login password on its next start. Alby Hub and LNbits
+# keep their data across a reinstall, and their password with it.
+if [ "$APP" != "albyhub" ] && [ "$APP" != "lnbits" ]; then
     rm -f /mnt/hdd/mynode/${APP}/.app_password || true
 fi
 

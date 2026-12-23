@@ -950,7 +950,6 @@ touch /home/bitcoin/.mynode/install_mempool
 touch /home/bitcoin/.mynode/install_btcpayserver
 
 # SKIPPING SPECTER - OPTIONAL APP
-# SKIPPING LNBITS - OPTIONAL APP
 # SKIPPING CKBUNKER - OPTIONAL APP
 # SKIPPING SPHINX - OPTIONAL APP
 # SKIPPING BOS - OPTIONAL APP

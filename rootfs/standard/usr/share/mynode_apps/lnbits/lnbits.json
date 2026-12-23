@@ -1,0 +1,74 @@
+{
+    "name": "LNbits",
+    "short_name": "lnbits",
+    "author": {
+        "name": "LNbits",
+        "link": "https://lnbits.com"
+    },
+    "website": {
+        "name": "GitHub",
+        "link": "https://github.com/lnbits/lnbits-legend"
+    },
+    "category": "lightning_app",
+    "short_description": "Lightning Wallet",
+    "description": [
+        "LNbits can run on top of any lightning-network funding source, currently there is support for LND, c-lightning, Spark, LNpay, OpenNode, lntxbot, with more being added regularly."
+    ],
+    "linux_user": "lnbits",
+    "linux_user_in_bitcoin_group": false,
+    "lnd_permissions": [
+        "uri:/lnrpc.Lightning/ChannelBalance",
+        "uri:/lnrpc.Lightning/AddInvoice",
+        "uri:/lnrpc.Lightning/LookupInvoice",
+        "uri:/lnrpc.Lightning/SubscribeInvoices",
+        "uri:/routerrpc.Router/SendPaymentV2",
+        "uri:/routerrpc.Router/TrackPaymentV2",
+        "uri:/invoicesrpc.Invoices/AddHoldInvoice",
+        "uri:/invoicesrpc.Invoices/SettleInvoice",
+        "uri:/invoicesrpc.Invoices/CancelInvoice"
+    ],
+    "docker": {
+        "build": true,
+        "container_port": 5000,
+        "data_path": "/app/data",
+        "credentials_path": "/credentials",
+        "platform_files": { "lnd_tls_cert": "/app/tls.cert" },
+        "host_access": true,
+        "memory": "2g",
+        "setup": true
+    },
+    "latest_version": "v1.7.0",
+    "supported_archs": null,
+    "download_skip": true,
+    "download_type": "source",
+    "download_source_url": "not_required",
+    "install_env_vars": {
+        "IMAGE_DIGEST": "v1.7.0 sha256:9fc5157f31339968537beedc9517d22a91b5f2e171fcb42f1ca76f5305502df1"
+    },
+    "supports_testnet": false,
+    "http_port": 5000,
+    "https_port": 5001,
+    "extra_ports": [
+        5000,
+        5001
+    ],
+    "requires_bitcoin": false,
+    "requires_docker_image_installation": true,
+    "requires_electrs": false,
+    "requires_lightning": true,
+    "show_on_application_page": true,
+    "show_on_homepage": true,
+    "show_on_status_page": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/lnbits/info",
+    "app_page_show_open_button": true,
+    "login_username": "admin",
+    "can_uninstall": true,
+    "can_reinstall": true,
+    "can_enable_disable": true,
+    "is_premium": true,
+    "homepage_section": "apps",
+    "homepage_order": 35,
+    "app_type": "custom",
+    "sdk_version": 2
+}

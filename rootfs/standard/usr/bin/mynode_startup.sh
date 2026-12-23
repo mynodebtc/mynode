@@ -380,7 +380,6 @@ mkdir -p /mnt/hdd/mynode/docker
 mkdir -p /mnt/hdd/mynode/containerd
 mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
-mkdir -p /mnt/hdd/mynode/lnbits
 mkdir -p /mnt/hdd/mynode/joinmarket
 mkdir -p /mnt/hdd/mynode/mempool
 mkdir -p /mnt/hdd/mynode/tor_backup
@@ -550,10 +549,6 @@ cp -f /usr/share/mynode/netdata-compose.yml /opt/mynode/netdata/netdata-compose.
 echo "NETDATA_VERSION=${NETDATA_VERSION}" > /opt/mynode/netdata/.env
 cp -f /usr/share/mynode/netdata.conf /opt/mynode/netdata/netdata.conf
 
-# Setup lnbits
-mkdir -p /opt/mynode/lnbits
-# Folder needs to exist for service to run, other setup done in pre_lnbits.sh
-
 # Lily Wallet no longer runs. An upgrade does not delete its old files, so remove them before the
 # apps are set up. Its data stays, also after it is uninstalled.
 systemctl stop lilywallet || true
@@ -698,10 +693,6 @@ chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt
 USER=$(stat -c '%U' /mnt/hdd/mynode/whirlpool)
 if [ "$USER" != "bitcoin" ]; then
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/whirlpool
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lnbits)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lnbits
 fi
 # RTL's channel backups are outside its data folder
 if id -u rtl > /dev/null 2>&1; then
@@ -901,6 +892,7 @@ rm -f /etc/rsyslog.d/rtl.conf /usr/share/mynode/RTL-Config.json /usr/share/mynod
 rm -f /etc/rsyslog.d/btc_rpc_explorer.conf /usr/share/mynode/btcrpcexplorer_env || true
 rm -f /usr/share/mynode/specter.conf /usr/share/mynode/venvs/specter.in /usr/share/mynode/venvs/specter.lock /usr/share/mynode/patches/specter-v2.3.0.patch || true
 rm -f /usr/share/mynode/ckbunker_settings.yaml /usr/share/mynode/venvs/ckbunker.in /usr/share/mynode/venvs/ckbunker.lock || true
+rm -f /usr/share/mynode/lnbits.env /usr/share/mynode/lnbits_password.py || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true

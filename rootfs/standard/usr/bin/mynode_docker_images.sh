@@ -288,32 +288,6 @@ while true; do
     fi
     touch /run/mynode/need_application_refresh
 
-
-    # Upgrade LNbits
-    if should_install_app "lnbits" ; then
-        CURRENT=""
-        if [ -f $LNBITS_VERSION_FILE ]; then
-            CURRENT=$(cat $LNBITS_VERSION_FILE)
-        fi
-        if [ "$CURRENT" != "$LNBITS_VERSION" ]; then
-            remove_docker_images_by_name 'lnbits'
-
-            if [ ! -d "/opt/mynode/lnbits" ]; then
-                mkdir -p "/opt/mynode/lnbits"
-            fi
-
-            # Copy over config file
-            # Handled in pre_lnbits.sh
-
-            # Pull lnbits docker container
-            if pull_app_docker_image lnbits/lnbits "$LNBITS_VERSION" lnbits "$LNBITS_DIGEST"; then
-                docker tag lnbits/lnbits:$LNBITS_VERSION lnbits
-                echo $LNBITS_VERSION > $LNBITS_VERSION_FILE
-            fi
-        fi
-    fi
-    touch /run/mynode/need_application_refresh
-
     rm -f /run/mynode/installing_docker_images
     touch /run/mynode/installing_docker_images_completed_once
 

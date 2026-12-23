@@ -29,7 +29,6 @@ NETDATA_DIGEST netdata/netdata NETDATA_VERSION
 MEMPOOL_FRONTEND_DIGEST mempool/frontend MEMPOOL_VERSION
 MEMPOOL_BACKEND_DIGEST mempool/backend MEMPOOL_VERSION
 MARIADB_DIGEST mariadb 10.9.3
-LNBITS_DIGEST lnbits/lnbits LNBITS_VERSION
 NBXPLORER_DIGEST nicolasdorier/nbxplorer NBXPLORER_VERSION
 BTCPAYSERVER_GENERATOR_DIGEST btcpayserver/docker-compose-generator latest
 "
@@ -40,6 +39,7 @@ albyhub IMAGE_DIGEST ghcr.io/getalby/hub {VERSION}
 canary BACKEND_IMAGE_DIGEST schjonhaug/canary-backend {VERSION}
 canary FRONTEND_IMAGE_DIGEST schjonhaug/canary-frontend {VERSION}
 jam IMAGE_DIGEST ghcr.io/joinmarket-webui/jam-ui-only {VERSION}-clientserver-v0.9.11
+lnbits IMAGE_DIGEST lnbits/lnbits {VERSION}
 lndboss IMAGE_DIGEST niteshbalusu/lndboss {VERSION}
 nostrrsrelay RUST_IMAGE_DIGEST rust 1.99.1-bookworm
 "

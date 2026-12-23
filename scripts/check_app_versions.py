@@ -36,7 +36,6 @@ MARKETPLACE_DIR = os.path.join(ROOTFS, "usr/share/mynode_apps")
 BUILTIN_SOURCES = {
     "BTC":          {"github": "bitcoin/bitcoin"},
     "ELECTRS":      {"github": "romanz/electrs"},
-    "LNBITS":       {"github": "lnbits/lnbits"},
     "BTCPAYSERVER": {"github": "btcpayserver/btcpayserver"},
     "NBXPLORER":    {"github": "dgarage/NBXplorer"},
     "NETDATA":      {"github": "netdata/netdata"},
@@ -57,6 +56,7 @@ MARKETPLACE_SOURCES = {
     "bos":       {"npm": "balanceofsatoshis"},
     "canary":    {"github": "schjonhaug/canary"},
     "jam":       {"github": "joinmarket-webui/jam"},
+    "lnbits":    {"github": "lnbits/lnbits"},
     "lndmanage": {"github": "bitromortac/lndmanage"},
     "specter":   {"github": "cryptoadvance/specter-desktop"},
     "tailscale": {"github": "tailscale/tailscale"},
