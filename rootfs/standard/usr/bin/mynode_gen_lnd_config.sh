@@ -123,10 +123,11 @@ LND_ADDRESSES_FILE=$(dirname $LND_WALLET_FILE)/announced_addresses
 if [ "$IPV4_ENABLED" = 1 ] && [ -f $LND_ADDRESSES_FILE ] && \
    ! grep -qiE "^\s*(externalip|externalhosts)\s*=" /mnt/hdd/mynode/lnd/lnd.conf && \
    grep -iE "^\s*nat\s*=" /mnt/hdd/mynode/lnd/lnd.conf | tail -n 1 | grep -qiE "=\s*(true|1)\b"; then
-    TOR_ADDRESSES=$(grep -E "^[a-z2-7]{56}\.onion:[0-9]{1,5}$" $LND_ADDRESSES_FILE)
-    ROUTER_ADDRESSES=$(grep -E "^[0-9]{1,3}(\.[0-9]{1,3}){3}:9735$" $LND_ADDRESSES_FILE)
+    # mynode_startup.sh stops at the first command that fails, and grep fails without a match
+    TOR_ADDRESSES=$(grep -E "^[a-z2-7]{56}\.onion:[0-9]{1,5}$" $LND_ADDRESSES_FILE || true)
+    ROUTER_ADDRESSES=$(grep -E "^[0-9]{1,3}(\.[0-9]{1,3}){3}:9735$" $LND_ADDRESSES_FILE || true)
     LAST_ADDRESSES=$(grep -E "^([0-9]{1,3}(\.[0-9]{1,3}){3}|\[[0-9a-fA-F:]+\]):[0-9]{1,5}$" $LND_ADDRESSES_FILE | \
-        grep -vE "^[0-9.]+:9735$")
+        grep -vE "^[0-9.]+:9735$" || true)
     if [ $TOR_ENABLED = 1 ] && [ -n "$TOR_ADDRESSES" ]; then
         LAST_ADDRESSES=$(printf "%s\n%s" "$TOR_ADDRESSES" "$LAST_ADDRESSES")
     fi
