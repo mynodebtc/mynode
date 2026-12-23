@@ -709,6 +709,11 @@ for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub specter ckbunke
         chmod 700 /mnt/hdd/mynode/$APP_FOLDER
     fi
 done
+# Setting LndBoss's password used to give its login file to the bitcoin user
+if [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss 2> /dev/null)" = "lndboss" ] && \
+   [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss/auth.json 2> /dev/null)" = "bitcoin" ]; then
+    chown -h lndboss:lndboss /mnt/hdd/mynode/lndboss/auth.json || true
+fi
 # Sphinx Relay keeps its connection string with its program files
 if [ -d /opt/mynode/sphinxrelay ]; then
     chmod 700 /opt/mynode/sphinxrelay
