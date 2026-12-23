@@ -25,11 +25,6 @@ systemctl stop mempool
 date
 
 
-if [ "$(systemctl is-active docker)" = "active" ] && [ -f /mnt/hdd/mynode/dojo/docker/my-dojo/dojo.sh ]; then
-    /mnt/hdd/mynode/dojo/docker/my-dojo/dojo.sh stop || true
-fi
-
-
 # Stop core services
 date
 systemctl stop electrs loop pool lnd
