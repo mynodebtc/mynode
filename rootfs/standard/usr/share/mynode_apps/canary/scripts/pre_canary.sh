@@ -123,3 +123,11 @@ if ! write_env_file; then
     exit 1
 fi
 chmod 600 "$ADMIN_PASSWORD_FILE" "$JWT_SECRET_FILE" "$ENV_FILE"
+
+# The app page shows the login password from here
+if ! admin_password=$(cat "$ADMIN_PASSWORD_FILE"); then
+    echo "Failed to read the Canary password" >&2
+    exit 1
+fi
+save_app_default_password canary "$admin_password"
+unset admin_password

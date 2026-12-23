@@ -19,6 +19,7 @@ import time
 import subprocess
 import importlib
 import os
+import stat
 import tempfile
 
 # Globals
@@ -771,15 +772,30 @@ def reset_all_app_passwords():
     for short_name in APPS_WITH_GENERATED_PASSWORD:
         reset_app_password(short_name)
 
+APP_PASSWORD_MAX_LENGTH = 1024
+
 def get_application_password(short_name):
-    # Login password MyNode set for the app (see save_app_default_password in mynode_functions.sh)
+    # Login password MyNode set for the app (see save_app_default_password in mynode_functions.sh).
+    # Only a regular file of a sensible size counts as one.
     if not is_application_valid(short_name):
         return ""
+    password_fd = None
     try:
-        with open("/mnt/hdd/mynode/{}/.app_password".format(short_name), "r") as f:
-            return f.read().strip()
-    except:
+        password_fd = os.open("/mnt/hdd/mynode/{}/.app_password".format(short_name),
+                              os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(password_fd).st_mode):
+            return ""
+        with os.fdopen(password_fd, "r") as password_file:
+            password_fd = None
+            password = password_file.read(APP_PASSWORD_MAX_LENGTH + 1).strip()
+    except Exception:
         return ""
+    finally:
+        if password_fd is not None:
+            os.close(password_fd)
+    if len(password) > APP_PASSWORD_MAX_LENGTH:
+        return ""
+    return password
 
 # How the app page shows the login password: "" (none), "user_set", or "hidden" (shown on request)
 def get_application_password_state(short_name):

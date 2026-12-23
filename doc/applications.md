@@ -91,7 +91,7 @@ This script is optional. If present, it will run prior to launching the applicat
 This script is optional. If present, it will run after launching the application.
 
 ### www/python/sampleapp.py
-This file is optional, and the template does not include it. Every app gets the standard app page at "/app/sampleapp/info", built from the JSON file (`app_page_content`, `app_page_additional_buttons` and so on), with no code of its own. Add this file only when the app needs more than that page, such as its own routes, and set `"custom_app_page": true` in the JSON: without that setting the file is not loaded. It is a Flask blueprint named `mynode_sampleapp`, registered under "/app/sampleapp", and its "/info" route replaces the standard page. Canary and Sphinx Relay are examples.
+This file is optional, and the template does not include it. Every app gets the standard app page at "/app/sampleapp/info", built from the JSON file (`app_page_content`, `app_page_additional_buttons` and so on), with no code of its own. Add this file only when the app needs more than that page, such as its own routes, and set `"custom_app_page": true` in the JSON: without that setting the file is not loaded. It is a Flask blueprint named `mynode_sampleapp`, registered under "/app/sampleapp", and its "/info" route replaces the standard page. Sphinx Relay is an example.
 
 ### www/templates/
 This folder is optional, and holds the HTML / Jinja templates used by `www/python/sampleapp.py`. They are available to it as `/app/sampleapp/<file>.html`.
