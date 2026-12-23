@@ -51,6 +51,10 @@ else
     # Generate a default config
     cat /usr/share/mynode/bitcoin.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
     echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    if ! ip -6 addr show dev lo 2>/dev/null | grep -q "inet6 ::1"; then
+        # IPv6 is turned off. Knots does not start unless it can use every RPC address.
+        sed -i '/^rpcbind=\[::1\]$/d' /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    fi
     sync
 
     # Generate config based on RAM
