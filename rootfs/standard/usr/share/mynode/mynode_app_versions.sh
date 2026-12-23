@@ -129,6 +129,43 @@ function check_gpg_signer()
     return 1
 }
 
+# Save an apt signing key as <keyring>, if it is the key with <fingerprint>. Otherwise an existing
+# <keyring> is left as it is.
+function save_apt_key()
+{
+    local file=$1
+    local keyring=$2
+    local fingerprint=$3
+    local fingerprints
+
+    gpg --batch --yes --dearmor -o "$keyring.new" "$file" || true
+    fingerprints=$(gpg --show-keys --with-colons "$keyring.new" 2>/dev/null | awk -F: '$1 == "pub" {want = 1; next} $1 == "fpr" && want {print $10; want = 0}')
+    if [ "$fingerprints" != "$fingerprint" ]; then
+        echo "ERROR: unexpected key for $keyring: $fingerprints"
+        rm -f "$keyring.new"
+        return 1
+    fi
+    chmod 644 "$keyring.new"
+    mv -f "$keyring.new" "$keyring"
+}
+
+# Download an apt signing key and save it with save_apt_key
+function download_apt_key()
+{
+    local url=$1
+    local file
+    local rc=0
+    file=$(mktemp)
+    if curl -fsSL --connect-timeout 30 --max-time 120 -o "$file" "$url"; then
+        save_apt_key "$file" "$2" "$3" || rc=$?
+    else
+        echo "ERROR: could not download $url"
+        rc=1
+    fi
+    rm -f "$file"
+    return $rc
+}
+
 # Set up the NodeSource apt repo with NodeSource's setup script, from the copy in
 # /usr/share/mynode/nodesource (or <script_dir>). Versions chosen by the user
 # download the script. Either way, the repo is removed unless its key is
@@ -365,6 +402,11 @@ if [ "$DEBIAN_VERSION" -lt "11" ]; then
 fi
 NODE_JS_VERSION=$(get_app_version "$NODE_JS_VERSION" "nodejs")
 NODESOURCE_KEY_FINGERPRINT="6F71F525282841EEDAF851B42F59B5F99B1BE0B4"
+
+# Signing keys of the other apt repos (see download_apt_key)
+I2P_KEY_FINGERPRINT="951928BB317024EFD053D73C66F6C87B98EBCFE2"
+TOR_KEY_FINGERPRINT="A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89"
+DOCKER_KEY_FINGERPRINT="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
 
 RUST_VERSION="1.86.0"
 

@@ -269,10 +269,10 @@ fi
 # Import Keys
 # App release signing keys ship in the rootfs (see scripts/check_release_keys.sh)
 gpg --batch --import $TMP_INSTALL_PATH/usr/share/mynode/release_keys/*.asc || true
-wget -q https://deb.torproject.org/torproject.org/A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89.asc -O- | apt-key add - # Tor
+download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT
+apt-key add /usr/share/keyrings/tor.gpg
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 648ACFD622F3D138     # Debian Backports
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9     # Debian Backports
-apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 66F6C87B98EBCFE2   # I2P (R4SAS)
 
 # Update OS
 apt -y update # Needed to accept new repos
@@ -534,7 +534,7 @@ fi
 
 # Install docker
 mkdir -p /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --batch --yes --dearmor -o /etc/apt/keyrings/docker.gpg
+download_apt_key https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.gpg $DOCKER_KEY_FINGERPRINT
 echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
   $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null

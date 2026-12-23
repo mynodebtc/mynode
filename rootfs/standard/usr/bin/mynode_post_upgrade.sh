@@ -136,10 +136,9 @@ if ! skip_base_upgrades ; then
 
     # Import Keys (app release signing keys are imported from the rootfs above)
     set +e
-    wget -q https://deb.torproject.org/torproject.org/A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89.asc -O- | apt-key add - # Tor
+    download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT && apt-key add /usr/share/keyrings/tor.gpg
     apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 648ACFD622F3D138   # Debian Backports
     apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9   # Debian Backports
-    apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 66F6C87B98EBCFE2   # I2P (R4SAS)
     gpg --no-default-keyring --keyring /usr/share/keyrings/nodesource.gpg --keyserver keyserver.ubuntu.com --recv-keys 6F71F525282841EEDAF851B42F59B5F99B1BE0B4 # NodeJS
     set -e
 
@@ -462,7 +461,7 @@ if ! skip_base_upgrades ; then
     
     # Install Docker
     mkdir -p /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --batch --yes --dearmor -o /etc/apt/keyrings/docker.gpg
+    download_apt_key https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.gpg $DOCKER_KEY_FINGERPRINT || true
     echo \
         "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
         $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
