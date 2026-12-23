@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, redirect, flash
 from user_management import check_logged_in
 from device_info import read_ui_settings, get_onion_url_for_service, is_tor_remote_access_enabled
+from application_info import get_application
 from utilities import *
 from systemctl_info import *
 import time
@@ -33,6 +34,7 @@ def sphinxrelay_page():
         "sphinxrelay_status": sphinxrelay_status,
         "is_tor_remote_access_enabled": is_tor_remote_access_enabled(),
         "sphinxrelay_onion_url": get_onion_url_for_service("sphinx"),
+        "app": get_application("sphinxrelay"),
     }
     return render_template('/app/sphinxrelay/sphinxrelay.html', **templateData)
 

@@ -1,0 +1,11 @@
+{# App Permissions as a tile, for an app with its own page. The page passes the app in as `app`. #}
+{% if app and app.access %}
+<div class="app_tile_row">
+    <div class="info_tile app_access_tile">
+        <div class="info_tile_header">App Permissions</div>
+        <div class="info_tile_contents">
+            {% include 'includes/app_access.html' %}
+        </div>
+    </div>
+</div>
+{% endif %}

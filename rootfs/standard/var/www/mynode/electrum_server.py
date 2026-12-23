@@ -4,6 +4,7 @@ from bitcoin_info import *
 from device_info import get_local_ip, skipped_product_key, get_onion_url_electrs, read_ui_settings, restart_electrs, is_testnet_enabled, is_tor_remote_access_enabled
 from user_management import check_logged_in
 from electrum_info import *
+from application_info import get_application
 import json
 import time
 
@@ -55,6 +56,7 @@ def electrum_server_page():
         "is_tor_remote_access_enabled": is_tor_remote_access_enabled(),
         "electrs_onion_hostname": electrs_onion_hostname,
         "electrs_onion_command": electrs_onion_command,
+        "app": get_application("electrs"),
         "ui_settings": read_ui_settings()
     }
     return render_template('electrum_server.html', **templateData)

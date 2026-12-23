@@ -72,6 +72,7 @@ def joininbox_page():
         "ob_https_port": 62602,
         "ob_tor_address": get_onion_url_for_service("obwatcher") if is_tor_remote_access_enabled() else "NA",
         "wallets": get_jm_wallets(),
+        "app": get_application("joininbox"),
         "ui_settings": read_ui_settings(),
     }
     return render_template('joinmarket.html', **templateData)

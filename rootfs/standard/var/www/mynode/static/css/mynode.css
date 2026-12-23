@@ -2454,6 +2454,17 @@ html:has(.mn_section_nav) {
 .ui-dialog .app_access_note {
     margin-left: 0;
 }
+/* App Permissions as a tile, on the pages of apps that have their own page */
+.app_access_tile {
+    max-width: 600px;
+}
+.app_access_tile .info_tile_contents {
+    text-align: left;
+}
+.app_access_tile .app_access_table,
+.app_access_tile .app_access_note {
+    margin-left: 0;
+}
 .app_access_heading {
     margin: 0 0 4px 0;
     font-weight: 500;
