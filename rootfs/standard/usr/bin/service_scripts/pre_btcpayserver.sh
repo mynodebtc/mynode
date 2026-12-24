@@ -53,11 +53,15 @@ set_btcpay_env NOREVERSEPROXY_HTTP_PORT 127.0.0.1:61392
 LND_CERT_THUMBPRINT=$(openssl x509 -in /mnt/hdd/mynode/lnd/tls.cert -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')
 set_btcpay_env LND_CERT_THUMBPRINT "$LND_CERT_THUMBPRINT"
 
-# Compose files generated before these mounts changed still list the old ones. A new BTCPay
-# version is generated from the updated fragments.
+# Compose files generated before these mounts changed still list the old ones, and the LND
+# entries of BTCPay's Services page that lnd.custom.yml no longer has. A new BTCPay version is
+# generated from the updated fragments.
 GENERATED_COMPOSE=/mnt/hdd/mynode/btcpayserver/btcpayserver-docker/Generated/docker-compose.generated.yml
 if [ -f "$GENERATED_COMPOSE" ]; then
     sed -i -e '\#^[[:space:]]*-[[:space:]]*"\?/mnt/hdd/mynode/bitcoin:/root/\.bitcoin"\?[[:space:]]*$#d' \
            -e 's#"\?/mnt/hdd/mynode/lnd:/etc/lnd_bitcoin"\?[[:space:]]*$#"/mnt/hdd/mynode/btcpayserver/lnd:/etc/lnd_bitcoin:ro"#' \
+           -e '/^[[:space:]]*BTCPAY_BTCEXTERNALLNDGRPC:/d' \
+           -e '/^[[:space:]]*BTCPAY_BTCEXTERNALLNDREST:/d' \
+           -e '/^[[:space:]]*BTCPAY_BTCEXTERNALLNDSEEDBACKUP:/d' \
            "$GENERATED_COMPOSE"
 fi
