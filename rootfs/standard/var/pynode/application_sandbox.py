@@ -1,15 +1,19 @@
 # The sandbox: an app's service gets the settings in SANDBOX_FILE, so it runs with only the app's own
 # files. The "sandbox" setting of the app is false to run without it, or an object with read_paths and
 # write_paths, the files and folders of the data drive that the app needs besides its own. An app with
-# "plugdev" in linux_user_groups also gets the USB devices.
+# "plugdev" in linux_user_groups also gets the USB devices and the USB serial ports.
 import re
 
 SANDBOX_FILE = "/usr/share/mynode/mynode_app_sandbox.conf"
 SANDBOX_SETTINGS = ["read_paths", "write_paths"]
 SANDBOX_DATA_DIR = "/mnt/hdd/mynode"
-# The sandbox has its own /dev, without USB devices. /dev/bus has only them, and the folder itself is
-# added, so a device plugged in later is there too.
-SANDBOX_USB_LINES = ["DeviceAllow=char-usb_device rw", "BindPaths=-/dev/bus"]
+# The sandbox has its own /dev, where a device plugged in later never shows up. An app with USB
+# devices gets the device's /dev instead, and of the devices in it only the USB devices and the USB
+# serial ports, which some wallets are. The file permissions still decide which of those it can open
+# (see /etc/udev/rules.d). The serial ports are given by number, 166 for ttyACM and 188 for ttyUSB:
+# systemd only knows a name once the driver is loaded, which may be after the app has started.
+SANDBOX_USB_LINES = ["PrivateDevices=no", "DevicePolicy=closed", "DeviceAllow=char-usb_device rw",
+                     "DeviceAllow=char-166 rw", "DeviceAllow=char-188 rw"]
 SANDBOX_PATH_REGEX = re.compile(r"/mnt/hdd/mynode(/[A-Za-z0-9_.-]+)+")
 
 def is_valid_sandbox_path(path):

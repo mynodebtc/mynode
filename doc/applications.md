@@ -306,7 +306,7 @@ What the app's service can use:
 | The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there. A folder above something the app can use, such as `/mnt/hdd/mynode/settings`, looks empty except for that |
 | `/home` and `/root`, the app user's own home folder included | No access |
 | The rest of the system, such as `/usr`, `/etc` and `/run` | Read, where the file permissions allow it |
-| USB devices (`/dev/bus/usb`) | Only with `"linux_user_groups": ["plugdev"]`, where the rules in `/etc/udev/rules.d` allow it. Also the ones plugged in later. An app gets them through libusb: `/dev/hidraw*` and serial ports are not there |
+| USB devices (`/dev/bus/usb`) and USB serial ports (`/dev/ttyACM*`, `/dev/ttyUSB*`) | Only with `"linux_user_groups": ["plugdev"]`, where the rules in `/etc/udev/rules.d` allow it. Also the ones plugged in later. Such an app sees the names in the device's `/dev`, but of the devices there it can open only these: `/dev/hidraw*` is refused, so an app uses libusb for a HID device |
 | Other hardware devices, root privileges and system administration calls | None |
 | The network | As without the sandbox |
 
@@ -340,6 +340,7 @@ ProtectSystem=no
 ReadOnlyPaths=
 ProtectHome=no
 PrivateDevices=no
+DevicePolicy=auto
 DeviceAllow=
 TemporaryFileSystem=
 BindPaths=
