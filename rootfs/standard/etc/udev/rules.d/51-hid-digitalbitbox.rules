@@ -1,1 +1,2 @@
-SUBSYSTEM=="usb", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="dbb%n", ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="2402"
+# Digital BitBox (BitBox01)
+SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="2402", GROUP="plugdev", MODE="0660", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="dbb%n"

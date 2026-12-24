@@ -1,0 +1,2 @@
+# Specter-DIY, a serial port. ModemManager would send modem commands to it.
+KERNEL=="ttyACM*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="f055", ATTRS{idProduct}=="9800|9801|9802", GROUP="plugdev", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="specter-diy%n"
