@@ -253,9 +253,18 @@ def get_bitcoin_login_detail(app):
         return []
     return ["Its own Bitcoin login covers " + count_text(methods, "RPC call", "RPC calls") + ": " + ", ".join(methods)]
 
+# The same for a Lightning macaroon of its own
+def get_lightning_login_detail(app):
+    details = get_lightning_access(app.get("lnd_permissions", []))["details"]
+    if not details:
+        return []
+    return ["Its own Lightning login covers " + "; ".join(details)]
+
 def make_full_row(app, name, details):
     if name == "Bitcoin":
         details = details + get_bitcoin_login_detail(app)
+    if name == "Lightning":
+        details = details + get_lightning_login_detail(app)
     return {"name": name, "granted": True, "summary": [], "details": details}
 
 # An app that needs full system access, for the reason in its access_note: a row for each area it

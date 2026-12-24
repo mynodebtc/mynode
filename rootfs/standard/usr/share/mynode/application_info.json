@@ -150,6 +150,24 @@
             "validateaddress",
             "verifytxoutproof"
         ],
+        "lnd_permissions": [
+            "uri:/lnrpc.Lightning/GetInfo",
+            "uri:/lnrpc.Lightning/WalletBalance",
+            "uri:/lnrpc.Lightning/ChannelBalance",
+            "uri:/lnrpc.Lightning/ListChannels",
+            "uri:/lnrpc.Lightning/PendingChannels",
+            "uri:/lnrpc.Lightning/AddInvoice",
+            "uri:/lnrpc.Lightning/LookupInvoice",
+            "uri:/lnrpc.Lightning/ListInvoices",
+            "uri:/lnrpc.Lightning/SubscribeInvoices",
+            "uri:/invoicesrpc.Invoices/CancelInvoice",
+            "uri:/lnrpc.Lightning/ListPayments",
+            "uri:/routerrpc.Router/SendPaymentV2",
+            "uri:/routerrpc.Router/TrackPaymentV2",
+            "uri:/lnrpc.Lightning/NewAddress",
+            "uri:/lnrpc.Lightning/ConnectPeer",
+            "uri:/lnrpc.Lightning/OpenChannelSync"
+        ],
         "internal_port": 61392,
         "https_port": 49393,
         "app_page_content": [

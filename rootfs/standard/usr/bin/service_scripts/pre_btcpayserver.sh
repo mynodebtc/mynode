@@ -14,22 +14,23 @@ echo "NBXPLORER_BTCRPCUSER=btcpayserver"      > $NBXPLORER_VARIABLES_FILE
 echo "NBXPLORER_BTCRPCPASSWORD=$BTCRPCPW"    >> $NBXPLORER_VARIABLES_FILE
 set -x
 
-# BTCPay reads only these macaroons from LND's folder, so give it copies in a folder of its own
-# (mounted at /etc/lnd_bitcoin by lnd.custom.yml). Refreshed on every start.
-LND_MACAROON_DIR=/mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet
+# BTCPay has its own LND macaroon, for the permissions in lnd_permissions of its app JSON. It
+# reads it from a folder of its own (mounted at /etc/lnd_bitcoin by lnd.custom.yml), where it is
+# named admin.macaroon, whatever the name says. Every start makes a new one, so it is copied on
+# every start. BTCPay reads the file again for each call.
 BTCPAY_LND_DIR=/mnt/hdd/mynode/btcpayserver/lnd
 BTCPAY_MACAROON_DIR=$BTCPAY_LND_DIR/data/chain/bitcoin/mainnet
 mkdir -p $BTCPAY_MACAROON_DIR
 chown -R root:root $BTCPAY_LND_DIR
 chmod 700 $BTCPAY_LND_DIR
-for macaroon in admin.macaroon readonly.macaroon invoice.macaroon; do
-    if [ -f "$LND_MACAROON_DIR/$macaroon" ] && [ ! -L "$LND_MACAROON_DIR/$macaroon" ]; then
-        install -m 600 -o root -g root "$LND_MACAROON_DIR/$macaroon" "$BTCPAY_MACAROON_DIR/$macaroon.tmp"
-        mv -f "$BTCPAY_MACAROON_DIR/$macaroon.tmp" "$BTCPAY_MACAROON_DIR/$macaroon"
-    else
-        rm -f "$BTCPAY_MACAROON_DIR/$macaroon"
-    fi
-done
+# Older versions kept copies of LND's own macaroons here
+rm -f "$BTCPAY_MACAROON_DIR/readonly.macaroon" "$BTCPAY_MACAROON_DIR/invoice.macaroon"
+if ! install -m 600 -o root -g root "$APP_CREDENTIALS_DIR/btcpayserver/lnd.macaroon" "$BTCPAY_MACAROON_DIR/admin.macaroon.tmp"; then
+    rm -f "$BTCPAY_MACAROON_DIR/admin.macaroon" "$BTCPAY_MACAROON_DIR/admin.macaroon.tmp"
+    echo "ERROR: BTCPay Server has no LND macaroon"
+    exit 1
+fi
+mv -f "$BTCPAY_MACAROON_DIR/admin.macaroon.tmp" "$BTCPAY_MACAROON_DIR/admin.macaroon"
 
 # Set a value in BTCPay's .env, which its compose file reads. btcpay-setup.sh writes that file
 # again on every install, so these are set on every start.

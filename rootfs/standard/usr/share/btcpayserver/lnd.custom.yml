@@ -1,5 +1,7 @@
 version: "3"
 
+# admin.macaroon is BTCPay's own macaroon, for the permissions in lnd_permissions of its app JSON,
+# whatever the name says. pre_btcpayserver.sh puts it in the folder mounted below.
 services:
   btcpayserver:
     environment:
