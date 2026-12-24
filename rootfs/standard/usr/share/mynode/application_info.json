@@ -177,6 +177,13 @@
                     "BTCPay Server asks for an email and password. MyNode created the administrator account shown in the App Default Credentials section on this page, so that nobody else could claim it first.",
                     "You can change the email and password inside BTCPay, under My Settings. MyNode notices when the password is no longer the one it set and stops showing it here. If you lose it, the BTCPay Server section of Settings can set a new one."
                 ]
+            },
+            {
+                "heading": "Lightning Payments",
+                "content": [
+                    "BTCPay Server is already connected to this device's Lightning node, so there is nothing to copy or paste. You only turn Lightning on once for each store.",
+                    "Create a store in BTCPay, then click \"Set up a Lightning node\" on the store's dashboard. Leave \"Use internal node\" selected and click Save."
+                ]
             }
         ],
         "tor_service_name": "btcpay",
