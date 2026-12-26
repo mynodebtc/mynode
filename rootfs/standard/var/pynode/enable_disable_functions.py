@@ -38,6 +38,10 @@ def disable_actions(short_name):
     if short_name == "tailscale":
         # Leave the tailnet only when the app is turned off, not on every stop or reboot
         os.system("/usr/bin/tailscale down")
+    if short_name == "tunnelsats" and settings_file_exists("lnd_tunnelsats_enabled"):
+        # Give LND its other network settings back before the app stops
+        delete_settings_file("lnd_tunnelsats_enabled")
+        os.system("systemctl restart lnd lnd_admin --no-block --no-pager")
 
 # Function to start/stop/restart service
 def start_service(short_name):

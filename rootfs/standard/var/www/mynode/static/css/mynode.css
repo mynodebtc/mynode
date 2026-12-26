@@ -2149,6 +2149,13 @@ body .ui-tooltip.ui-widget {
     justify-items: center;
     gap: 8px 4px;
 }
+.mn_network_matrix_wide {
+    grid-template-columns: auto repeat(3, 64px) 76px;
+}
+.mn_network_matrix input:disabled + .slider {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
 .mn_network_matrix .mn_label:first-child,
 .mn_network_matrix_row {
     justify-self: start;

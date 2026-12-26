@@ -63,6 +63,7 @@ def page_settings():
     local_ip = get_local_ip()
 
     logout_time_days, logout_time_hours = get_flask_session_timeout()
+    lnd_tunnelsats_block_reason = get_lnd_tunnelsats_block_reason()
 
     templateData = {
         "title": "Settings",
@@ -136,6 +137,9 @@ def page_settings():
         "is_btc_i2p_enabled": settings_file_exists("btc_i2p_enabled"),
         "is_lnd_ipv4_enabled": settings_file_exists("lnd_ipv4_enabled"),
         "is_lnd_tor_enabled": settings_file_exists("lnd_tor_enabled"),
+        "is_lnd_tunnelsats_enabled": settings_file_exists("lnd_tunnelsats_enabled") and lnd_tunnelsats_block_reason == "",
+        "lnd_tunnelsats_block_reason": lnd_tunnelsats_block_reason,
+        "tunnelsats_installed": is_installed("tunnelsats"),
         "is_tor_remote_access_enabled": is_tor_remote_access_enabled(),
         "is_tor_repo_enabled": not settings_file_exists("tor_repo_disabled"),
         "is_streamisolation_tor_enabled": not settings_file_exists("streamisolation_tor_disabled"),
@@ -1082,11 +1086,16 @@ def page_save_network_settings():
 
     check_and_mark_reboot_action("save_network_settings")
 
-    network_settings = ["btc_ipv4", "btc_tor", "btc_i2p", "lnd_ipv4", "lnd_tor"]
+    network_settings = ["btc_ipv4", "btc_tor", "btc_i2p", "lnd_tunnelsats"]
+    if not request.form.get("lnd_tunnelsats_checkbox"):
+        # TunnelSats replaces these, so they keep their values while it is on
+        network_settings += ["lnd_ipv4", "lnd_tor"]
     for s in network_settings:
         delete_settings_file(s + "_enabled")
 
     for s in network_settings:
+        if s == "lnd_tunnelsats" and get_lnd_tunnelsats_block_reason() != "":
+            continue
         if request.form.get(s + "_checkbox"):
             create_settings_file(s + "_enabled")
 
