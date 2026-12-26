@@ -8,7 +8,7 @@
     "description": [
         "Lite GUI web interface to analyze lnd data and manage your node with automation."
     ],
-    "latest_version": "v1.11.1",
+    "latest_version": "v1.11.1.mynode1",
     "supported_archs": ["aarch64", "x86_64"],
     "linux_user": "lndg",
     "linux_user_in_bitcoin_group": false,
@@ -29,8 +29,8 @@
         "signer:generate",
         "signer:read"
     ],
-    "download_source_url": "https://github.com/cryptosharks131/lndg/archive/refs/tags/{VERSION}.tar.gz",
-    "download_source_sha256": "v1.11.1 1084e56d0d3325e58bb6eb846c24914d71398796e6043dfe7c4861cf33e99b1d",
+    "download_source_url": "https://github.com/cryptosharks131/lndg/archive/fe62609c395e89e8f03a19ac2074aa2152215baf.tar.gz",
+    "download_source_sha256": "v1.11.1.mynode1 08f76514b5b24082922c3a8899a282c49ff18b4aa4e3d68ccfd8ff153dd0c365",
     "install_env_vars": {"var1":"val2", "var2": "val2"},
     "http_port": "8889",
     "https_port": "8890",
