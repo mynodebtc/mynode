@@ -327,6 +327,9 @@ if [ "$(findmnt -no FSTYPE /mnt/hdd)" = "btrfs" ]; then
     fi
 fi
 
+# The drive can come from another device or an older version
+/usr/bin/mynode_set_folder_owners.sh
+
 # Check USB drivers again now that the drive's settings can be read. A reboot here comes before the
 # network choice and the rest of setup.
 /usr/bin/mynode-python /usr/bin/mynode_usb_driver_check.py
@@ -384,6 +387,15 @@ mkdir -p /mnt/hdd/mynode/joinmarket
 mkdir -p /mnt/hdd/mynode/tor_backup
 mkdir -p /run/mynode/flask_uploads
 
+# The bitcoin user's folders
+for FOLDER in .config bitcoin lnd loop pool faraday lit whirlpool; do
+    if [ "$(stat -c '%U' /mnt/hdd/mynode/$FOLDER)" != "bitcoin" ]; then
+        chown -R bitcoin:bitcoin /mnt/hdd/mynode/$FOLDER
+    fi
+done
+# Loop, Pool, Faraday and LiT keep their macaroons and databases here, for bitcoin only
+chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit
+
 # Migrate any containerd data left on the OS drive to the external drive
 # (config.toml now points containerd's root at /mnt/hdd/mynode/containerd, but
 # older installs may still have data sitting at the default /var/lib/containerd)
@@ -402,13 +414,8 @@ rm -rf $MYNODE_DIR/.mynode_bitcoin_synced
 # Sync product key (SD preferred)
 for f in /home/bitcoin/.mynode/.product_key*; do cp -f "$f" /mnt/hdd/mynode/settings/ || true; done
 for f in /mnt/hdd/mynode/settings/.product_key*; do cp -f "$f" /home/bitcoin/.mynode/ || true; done
-for f in /home/bitcoin/.mynode/.product_key /mnt/hdd/mynode/settings/.product_key \
-         /home/bitcoin/.mynode/.premium_plus_token /mnt/hdd/mynode/settings/.premium_plus_token; do
-    if [ -f "$f" ]; then
-        chown bitcoin:bitcoin "$f"
-        chmod 600 "$f"
-    fi
-done
+set_private_settings_owner /home/bitcoin/.mynode
+set_private_settings_owner /mnt/hdd/mynode/settings
 # Upgrade logs written by older versions hold the product key
 if [ -d /home/admin/upgrade_logs ]; then
     chmod 700 /home/admin/upgrade_logs
@@ -441,9 +448,8 @@ while [ ! -f /mnt/hdd/mynode/settings/.btcrpcpw ] || [ ! -s /mnt/hdd/mynode/sett
 do
     # Write random pw to .btcrpcpw
     sleep 10s
+    install -m 600 -o root -g root /dev/null /mnt/hdd/mynode/settings/.btcrpcpw
     < /dev/urandom tr -dc A-Za-z0-9 | head -c${1:-24} > /mnt/hdd/mynode/settings/.btcrpcpw
-    chown bitcoin:bitcoin /mnt/hdd/mynode/settings/.btcrpcpw
-    chmod 600 /mnt/hdd/mynode/settings/.btcrpcpw
 done
 
 
@@ -486,7 +492,7 @@ for u in $users; do
             if [ -d /home/$u/.$s ]; then
                 mv /home/$u/.$s /home/$u/.${s}_backup || true # Backup just in case
             fi
-            sudo -u $u ln -s /mnt/hdd/mynode/$s /home/$u/.$s
+            ln -s /mnt/hdd/mynode/$s /home/$u/.$s
         fi
     done
 done
@@ -608,16 +614,13 @@ fi
 
 BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
 # Services installed before no longer read the password from this file, but may still load it
-install -m 600 -o bitcoin -g bitcoin /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
+install -m 600 -o root -g root /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
 # Upgrade logs written by older versions can hold the RPC password
 if [ -n "$BTCRPCPW" ] && [ -d /home/admin/upgrade_logs ]; then
     # The password is passed on stdin, never in a command line
     grep -lFf <(printf '%s\n' "$BTCRPCPW") /home/admin/upgrade_logs/* 2>/dev/null | while read -r f; do
         printf 's/%s/<hidden>/g\n' "$BTCRPCPW" | sed -i -f - "$f"
     done || true
-fi
-if [ -f /mnt/hdd/mynode/bitcoin/bitcoin.conf ]; then
-    sed -i "s/rpcauth=.*/$RPCAUTH/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
 fi
 # Dojo no longer runs, so its config no longer gets the RPC password
 for DOJO_CONF in docker-bitcoind.conf docker-bitcoind.conf.tpl; do
@@ -635,59 +638,11 @@ echo "BITCOIN_UID=$BITCOIN_UID" >> /mnt/hdd/mynode/settings/.btcrpc_environment
 echo "BITCOIN_GID=$BITCOIN_GID" >> /mnt/hdd/mynode/settings/.btcrpc_environment
 
 
-# Reset BTCARGS
-echo "BTCARGS=" > /mnt/hdd/mynode/bitcoin/env
+# Bitcoin has no environment file any more, and Loop's and Pool's are in /run/mynode
+rm -f /mnt/hdd/mynode/bitcoin/env /mnt/hdd/mynode/loop/env /mnt/hdd/mynode/pool/env
 
 
-# Set proper permissions on drive
-USER=$(stat -c '%U' /mnt/hdd/mynode/settings)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/settings
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/.config)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/.config
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/bitcoin)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/bitcoin
-fi
-USER=$(stat -c '%U' /home/bitcoin)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R --no-dereference bitcoin:bitcoin /home/bitcoin
-fi
-USER=$(stat -c '%U' /home/bitcoin/.mynode)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /home/bitcoin/.mynode
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lnd)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lnd
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/loop)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/loop
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/pool)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/pool
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/faraday)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/faraday
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lit)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lit
-fi
-# Loop, Pool, Faraday, LiT and LiT's tapd keep their macaroons and databases here, for bitcoin only
-mkdir -p /home/bitcoin/.tapd
-chown bitcoin:bitcoin /home/bitcoin/.tapd
-chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit /home/bitcoin/.tapd
-USER=$(stat -c '%U' /mnt/hdd/mynode/whirlpool)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/whirlpool
-fi
+# Set proper permissions on drive (the bitcoin user's folders are done above)
 # RTL's channel backups are outside its data folder
 if id -u rtl > /dev/null 2>&1; then
     USER=$(stat -c '%U' /mnt/hdd/mynode/rtl_backup)
@@ -732,10 +687,6 @@ chown -R redis:redis /etc/redis/
 #    chown -R mongodb:mongodb /mnt/hdd/mynode/mongodb
 #fi
 # The owners in /mnt/hdd/mynode/electrs are set by pre_electrs.sh
-chown bitcoin:bitcoin /mnt/hdd/
-chown bitcoin:bitcoin /mnt/hdd/mynode/
-mkdir -p $LND_BACKUP_FOLDER
-chown -R bitcoin:bitcoin $LND_BACKUP_FOLDER
 
 
 # Setup swap on new HDD
@@ -911,7 +862,6 @@ systemctl daemon-reload || true
 if [ -f /usr/share/joininbox/menu.update.sh ] && [ -f /home/joinmarket/menu.update.sh ]; then
     sudo -u joinmarket cp -f /usr/share/joininbox/menu.update.sh /home/joinmarket/menu.update.sh
 fi
-chown bitcoin:bitcoin /mnt/hdd/mynode/settings/.lndpw || true
 
 # Custom startup hook - post-startup
 if [ -f /usr/local/bin/mynode_hook_post_startup.sh ]; then

@@ -20,6 +20,18 @@ function settings_file_exists {
     return 1
 }
 
+# Settings that services running as the bitcoin user read, and other users do not. Takes the settings
+# folder they are in.
+function set_private_settings_owner {
+    local name
+    for name in .product_key .premium_plus_token .lndpw .litpw; do
+        if [ -f "$1/$name" ]; then
+            chown root:$MYNODE_PRIVATE_GROUP "$1/$name"
+            chmod 640 "$1/$name"
+        fi
+    done
+}
+
 function is_service_enabled {
     systemctl is-enabled "$1" > /dev/null 2>&1
 }

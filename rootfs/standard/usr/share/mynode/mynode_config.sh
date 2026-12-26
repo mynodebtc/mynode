@@ -25,6 +25,9 @@ PRODUCT_KEY_FILE="/home/bitcoin/.mynode/.product_key"
 IS_TESTNET_ENABLED_FILE="/mnt/hdd/mynode/settings/.testnet_enabled"
 # Credentials MyNode makes for apps (mynode_app_credentials.sh)
 APP_CREDENTIALS_DIR="/var/lib/mynode/app_credentials"
+# Reads the settings in set_private_settings_owner (mynode_functions.sh). Only the bitcoin user is in
+# it. utilities.py has this name too.
+MYNODE_PRIVATE_GROUP="mynode_private"
 
 if [ -f $IS_TESTNET_ENABLED_FILE ]; then
     LND_WALLET_FILE="/mnt/hdd/mynode/lnd/data/chain/bitcoin/testnet/wallet.db"

@@ -589,13 +589,13 @@ def update_lnd_announced_addresses():
             return
         log_message("Removed {} old address(es) from LND's announcement".format(len(old)))
     if not cleaned:
-        set_file_contents(cleaned_file, "\n".join(hosts))
+        set_file_contents_as_user(cleaned_file, "\n".join(hosts), "bitcoin")
 
     # Without any address left, keep the last ones
     if len(hosts) == 0 and len(addresses) > 0:
         current = [a for a in addresses if a not in old] or addresses
         if to_string(get_file_contents(addresses_file)).split() != current:
-            set_file_contents(addresses_file, "\n".join(current) + "\n")
+            set_file_contents_as_user(addresses_file, "\n".join(current) + "\n", "bitcoin")
 
 def is_lnd_ready():
     global lnd_ready

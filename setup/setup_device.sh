@@ -233,11 +233,6 @@ useradd -p $(openssl passwd -1 bolt) -m -s /bin/bash admin || true
 # Initialize Users
 /bin/bash $TMP_INSTALL_PATH/usr/bin/mynode_initialize_users.sh
 
-# Setup bitcoin user folders
-mkdir -p /home/bitcoin/.mynode/
-chown bitcoin:bitcoin /home/bitcoin
-chown -R bitcoin:bitcoin /home/bitcoin/.mynode/
-
 # Update host info
 echo "mynode" > /etc/hostname
 sed -i 's/rock64/mynode/g' /etc/hosts
@@ -635,10 +630,10 @@ if [ "$CURRENT" != "$BTC_VERSION" ]; then
     install -m 0755 -o root -g root -t /usr/local/bin bitcoin/bin/*
     
     if [ ! -L /home/bitcoin/.bitcoin ]; then
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/bitcoin /home/bitcoin/.bitcoin
+        ln -s /mnt/hdd/mynode/bitcoin /home/bitcoin/.bitcoin
     fi
     if [ ! -L /home/bitcoin/.lnd ]; then
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/lnd /home/bitcoin/.lnd
+        ln -s /mnt/hdd/mynode/lnd /home/bitcoin/.lnd
     fi
     mkdir -p /home/admin/.bitcoin
     echo $BTC_VERSION > $BTC_VERSION_FILE
@@ -869,7 +864,6 @@ cd ~
 
 # Setup "install" location for some apps
 mkdir -p /opt/mynode
-chown -R bitcoin:bitcoin /opt/mynode
 
 
 # Install LND Hub

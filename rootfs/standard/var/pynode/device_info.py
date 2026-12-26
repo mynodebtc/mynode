@@ -1787,9 +1787,6 @@ def get_bitcoin_log_file():
         return "/mnt/hdd/mynode/bitcoin/testnet3/debug.log"
     return "/mnt/hdd/mynode/bitcoin/debug.log"
 
-def reset_bitcoin_env_file():
-    os.system("echo 'BTCARGS=' > "+BITCOIN_ENV_FILE)
-
 def request_bitcoin_reindex(reindex_type):
     # mynode_gen_bitcoin_config.sh adds the option to bitcoin.conf for the next start only, so it
     # applies however long Bitcoin takes to stop

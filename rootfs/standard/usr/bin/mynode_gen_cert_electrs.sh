@@ -135,9 +135,9 @@ if [ $DRIVE_MOUNTED = 1 ]; then
     dirs="$dirs $HDD_DIR"
 fi
 for dir in $dirs; do
-    install -m 600 -o bitcoin -g bitcoin $TMP_DIR/key $dir/$domain.key.new
-    install -m 644 -o bitcoin -g bitcoin $TMP_DIR/crt $dir/$domain.crt.new
-    install -m 600 -o bitcoin -g bitcoin $TMP_DIR/pem $dir/$domain.pem.new
+    install -m 600 $TMP_DIR/key $dir/$domain.key.new
+    install -m 644 $TMP_DIR/crt $dir/$domain.crt.new
+    install -m 600 $TMP_DIR/pem $dir/$domain.pem.new
     mv -f $dir/$domain.key.new $dir/$domain.key
     mv -f $dir/$domain.crt.new $dir/$domain.crt
     mv -f $dir/$domain.pem.new $dir/$domain.pem

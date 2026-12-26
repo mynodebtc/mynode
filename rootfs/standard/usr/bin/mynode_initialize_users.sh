@@ -10,8 +10,7 @@ useradd -m -s /bin/bash joinmarket || true
 id -u electrs > /dev/null 2>&1 || useradd -s /bin/bash electrs || true
 
 # Setup bitcoin user folders
-mkdir -p /home/bitcoin/.mynode/
-chown -R bitcoin:bitcoin /home/bitcoin/.mynode/
+"$(dirname "$0")/mynode_set_folder_owners.sh"
 
 # Add users to groups
 bitcoin_users="admin"

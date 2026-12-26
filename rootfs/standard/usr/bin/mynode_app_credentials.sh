@@ -20,14 +20,14 @@
 # Usage, as root:
 #   mynode_app_credentials.sh prepare <app>       Before the app starts (ExecStartPre=+ in its service)
 #   mynode_app_credentials.sh remove <app>        When the app is uninstalled
-#   mynode_app_credentials.sh bitcoin_rpc_config  When Bitcoin starts: writes every app's login to
-#                                                 a file and makes bitcoin.conf include it
+#   mynode_app_credentials.sh bitcoin_rpc_config <file>  When Bitcoin starts: writes every app's
+#                                                 login to a file and makes <file>, the new
+#                                                 bitcoin.conf, include it
 
 source /usr/share/mynode/mynode_config.sh
 
 APPS_DIR=/usr/share/mynode_apps
 BUILTIN_APPS_FILE=/usr/share/mynode/application_info.json
-BITCOIN_CONF=/mnt/hdd/mynode/bitcoin/bitcoin.conf
 # The Bitcoin RPC logins of apps (mynode_gen_bitcoin_config.sh has this path too)
 BITCOIN_APP_RPC_CONF=/var/lib/mynode/bitcoin_app_rpc.conf
 # Apps outside the built-in list that may ask for every Bitcoin RPC method
@@ -259,7 +259,7 @@ bitcoin_rpc_file_ok() {
     return 0
 }
 
-# Writes the Bitcoin RPC logins of every app to their own file and makes bitcoin.conf include
+# Writes the Bitcoin RPC logins of every app to their own file and makes BITCOIN_CONF include
 # it. Every app that asks for a login gets one, installed or not, since bitcoind only reads
 # logins when it starts. bitcoind does not start when an included file is missing or has a
 # login it cannot read, so the file is checked before it replaces the one before, and the
@@ -301,9 +301,8 @@ bitcoin_rpc_config() {
                 fi
             done < <(bitcoin_rpc_apps)
         } > "$tmp"
-        # The owner and mode are those of bitcoin.conf, so whoever reads that can read this too
-        if bitcoin_rpc_file_ok "$tmp" && \
-           chown --reference="$BITCOIN_CONF" "$tmp" && chmod --reference="$BITCOIN_CONF" "$tmp"; then
+        # The mode is that of bitcoin.conf, so whoever reads that can read this too
+        if bitcoin_rpc_file_ok "$tmp" && chmod 644 "$tmp"; then
             mv -fT "$tmp" "$BITCOIN_APP_RPC_CONF"
         else
             echo "The Bitcoin RPC logins of apps could not be written" >&2
@@ -465,10 +464,11 @@ case "$1" in
         remove "$2" || exit 1
         ;;
     bitcoin_rpc_config)
+        BITCOIN_CONF="$2"
         bitcoin_rpc_config || exit 1
         ;;
     *)
-        echo "Usage: mynode_app_credentials.sh prepare <app> | remove <app> | bitcoin_rpc_config" >&2
+        echo "Usage: mynode_app_credentials.sh prepare <app> | remove <app> | bitcoin_rpc_config <file>" >&2
         exit 1
         ;;
 esac

@@ -1642,11 +1642,11 @@ def upgrade_dynamic_apps(short_name="all"):
                             if app_data["install_env_vars"]:
                                 for key in app_data["install_env_vars"]:
                                     my_env[key] = app_data["install_env_vars"][key]
-                            # Home dir needs to be set to user so it doesn't inherit root home (causes docker issues).
-                            # App users have no home folder, so tools like npm use the install folder instead.
-                            home_folder = "/home/{}".format(app_data["linux_user"])
-                            if app_data["linux_user"] != "root" and not os.path.isdir(home_folder):
-                                home_folder = app_data["install_folder"]
+                            # Home dir can't be root's (causes docker issues), and app users have no home folder, so
+                            # tools like npm use the install folder instead.
+                            home_folder = app_data["install_folder"]
+                            if app_data["linux_user"] == "root":
+                                home_folder = "/home/root"
                             subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME={} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], home_folder, app_name), shell=True, env=my_env)
 
                             # Get the image of an app whose container MyNode starts. The install

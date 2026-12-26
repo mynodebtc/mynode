@@ -10,7 +10,7 @@ After=lnd.service
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/usr/bin/wait_on_lnd.sh
 ExecStartPre=+/usr/bin/mynode_gen_loop_config.sh
-EnvironmentFile=-/mnt/hdd/mynode/loop/env
+EnvironmentFile=-/run/mynode/loop.env
 ExecStart=/usr/local/bin/loopd --network=${NETWORK} --loopdir=/mnt/hdd/mynode/loop --lnd.macaroonpath=${LND_ADMIN_MACAROON_PATH}
 
 User=bitcoin

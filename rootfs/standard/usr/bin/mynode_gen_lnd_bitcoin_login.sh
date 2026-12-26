@@ -1,17 +1,19 @@
 #!/bin/bash
 
 # Makes LND log in to Bitcoin with its own RPC login (see mynode_app_credentials.sh) by adding a
-# few lines to the lnd.conf that mynode_gen_lnd_config.sh has just written. The password is not
-# one of them: LND reads it from BTC_RPC_PASSWORD, which lnd.service loads from the login's
-# environment file.
+# few lines to the lnd.conf that mynode_gen_lnd_config.sh is making. The password is not one of
+# them: LND reads it from BTC_RPC_PASSWORD, which lnd.service loads from the login's environment
+# file.
 #
 # LND does not start with only some of the lines, or with a login Bitcoin refuses. So they are
 # added only when Bitcoin accepts the login right now, and a config that has Bitcoin RPC settings
 # of its own is left as it is. In every other case LND reads Bitcoin's cookie, as before.
+#
+# Usage: mynode_gen_lnd_bitcoin_login.sh <lnd.conf>
 
 source /usr/share/mynode/mynode_config.sh
 
-LND_CONF=/mnt/hdd/mynode/lnd/lnd.conf
+LND_CONF="$1"
 BITCOIN_CONF=/mnt/hdd/mynode/bitcoin/bitcoin.conf
 LOGIN_ENV=$APP_CREDENTIALS_DIR/lnd/bitcoin_rpc.env
 # lightning_info.py has these two lines too

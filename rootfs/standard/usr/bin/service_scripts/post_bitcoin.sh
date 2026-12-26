@@ -12,14 +12,15 @@ fi
 sleep 60s
 
 # Give admin a copy of the BTC cookie
-chmod 600 /mnt/hdd/mynode/bitcoin/.cookie
-install -m 600 -o admin -g admin /mnt/hdd/mynode/bitcoin/.cookie /home/admin/.bitcoin/.cookie
+if [ -f /mnt/hdd/mynode/bitcoin/.cookie ]; then
+    runuser -u bitcoin -- chmod 600 /mnt/hdd/mynode/bitcoin/.cookie
+    runuser -u bitcoin -- cat /mnt/hdd/mynode/bitcoin/.cookie | install -m 600 -o admin -g admin /dev/stdin /home/admin/.bitcoin/.cookie
+fi
 
 if [ -f /mnt/hdd/mynode/bitcoin/testnet3/.cookie ]; then
-    mkdir -p /mnt/hdd/mynode/bitcoin/testnet3
-    chmod 600 /mnt/hdd/mynode/bitcoin/testnet3/.cookie
+    runuser -u bitcoin -- chmod 600 /mnt/hdd/mynode/bitcoin/testnet3/.cookie
     mkdir -p /home/admin/.bitcoin/testnet3
-    install -m 600 -o admin -g admin /mnt/hdd/mynode/bitcoin/testnet3/.cookie /home/admin/.bitcoin/testnet3/.cookie
+    runuser -u bitcoin -- cat /mnt/hdd/mynode/bitcoin/testnet3/.cookie | install -m 600 -o admin -g admin /dev/stdin /home/admin/.bitcoin/testnet3/.cookie
     chown admin:admin /home/admin/.bitcoin/testnet3
 fi
 
