@@ -57,10 +57,10 @@
                 "data_folder": "mysql/data",
                 "env": {
                     "MYSQL_DATABASE": "mempool",
-                    "MYSQL_USER": "mempool",
-                    "MYSQL_PASSWORD": "mempool",
-                    "MYSQL_ROOT_PASSWORD": "admin"
+                    "MYSQL_USER": "mempool"
                 },
+                "env_file": "database.env",
+                "command": ["--init-file=/var/lib/mysql/passwords.sql"],
                 "tmpfs": [
                     "/tmp",
                     "/run/mysqld"
@@ -86,10 +86,10 @@
                     "DATABASE_HOST": "db",
                     "DATABASE_DATABASE": "mempool",
                     "DATABASE_USERNAME": "mempool",
-                    "DATABASE_PASSWORD": "mempool",
                     "DATABASE_PID_DIR": "/tmp",
                     "STATISTICS_ENABLED": "true"
                 },
+                "env_file": "database.env",
                 "memory": "4g",
                 "stop_timeout": 60
             },

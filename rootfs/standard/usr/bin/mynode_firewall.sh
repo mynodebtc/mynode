@@ -17,6 +17,24 @@ update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy || true
 IP_OPTIONS_RULE=(PREROUTING -p tcp -m u32 --u32 "0>>24&0xF=6:15" -j DROP)
 iptables -w -t raw -C "${IP_OPTIONS_RULE[@]}" || iptables -w -t raw -I "${IP_OPTIONS_RULE[@]}" || true
 
+# Local ports that only some accounts connect to: Tailscale's page, which nginx serves, and the
+# JoinMarket daemon, which takes one of the next ports when its own is in use. ufw leaves the chain
+# alone, so it stays through a ufw reload.
+{
+    echo "*filter"
+    echo ":MYNODE_LOCAL - [0:0]"
+    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -m owner --uid-owner root -j RETURN"
+    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -m owner --uid-owner www-data -j RETURN"
+    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -j REJECT --reject-with tcp-reset"
+    if id joinmarket > /dev/null 2>&1; then
+        echo "-A MYNODE_LOCAL -p tcp --dport 27183:27283 -m owner --uid-owner joinmarket -j RETURN"
+        echo "-A MYNODE_LOCAL -p tcp --dport 27183:27283 -j REJECT --reject-with tcp-reset"
+    fi
+    echo "COMMIT"
+} | iptables-restore -w --noflush || true
+LOCAL_PORTS_RULE=(OUTPUT -o lo -p tcp --syn -j MYNODE_LOCAL)
+iptables -w -C "${LOCAL_PORTS_RULE[@]}" || iptables -w -I "${LOCAL_PORTS_RULE[@]}" || true
+
 # ufw can lose rules when two ufw commands change them at the same time, so MyNode's firewall
 # changes take this lock and run one at a time ("mynode-manage-apps openports" takes it itself)
 exec 9> /run/mynode_firewall.lock
