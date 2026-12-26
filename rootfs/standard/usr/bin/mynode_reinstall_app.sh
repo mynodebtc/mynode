@@ -21,9 +21,9 @@ APP="$1"
 rm -f /home/bitcoin/.mynode/${APP}_version || true
 rm -f /mnt/hdd/mynode/settings/${APP}_version || true
 
-# A reinstalled app gets a new generated login password on its next start. Alby Hub and LNbits
-# keep their data across a reinstall, and their password with it.
-if [ "$APP" != "albyhub" ] && [ "$APP" != "lnbits" ]; then
+# A reinstalled app gets a new generated login password on its next start. Alby Hub, BTCPay Server
+# and LNbits keep their data across a reinstall, and their password with it.
+if [ "$APP" != "albyhub" ] && [ "$APP" != "btcpayserver" ] && [ "$APP" != "lnbits" ]; then
     rm -f /mnt/hdd/mynode/${APP}/.app_password || true
 fi
 
@@ -54,8 +54,13 @@ if [ "$APP" = "btcpayserver" ]; then
     rm -rf /usr/local/bin/btcpay-*
     rm -rf /usr/local/bin/changedomain.sh
 
-    # Finally remove main folder
-    rm -rf /mnt/hdd/mynode/btcpayserver
+    # Finally remove main folder. The saved login stays with the database it belongs to, which is
+    # kept in a Docker volume.
+    if docker volume inspect generated_postgres_datadir >/dev/null 2>&1; then
+        find /mnt/hdd/mynode/btcpayserver -mindepth 1 -maxdepth 1 ! -name .app_password -exec rm -rf {} +
+    else
+        rm -rf /mnt/hdd/mynode/btcpayserver
+    fi
 elif [ "$APP" = "docker" ]; then
     apt-get install --reinstall docker-ce
 elif [ "$APP" = "tor" ]; then
