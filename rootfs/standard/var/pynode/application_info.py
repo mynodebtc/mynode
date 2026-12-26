@@ -1375,8 +1375,8 @@ def update_service_restrictions(apps, systemd_dir="/etc/systemd/system", restric
     link_service_settings(restrictions_file, SERVICE_RESTRICTIONS_LINK, restricted, systemd_dir)
     return restricted
 
-# The sandbox file goes to the service of each app that runs in the sandbox, when it is a restricted
-# service with the app's name. An app with read_paths or write_paths gets a second file with those.
+# The sandbox file goes to the services of each app that runs in the sandbox, when they are restricted
+# services. A service that needs more than that file, such as an app's read_paths, gets a second one.
 def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system", sandbox_file=SANDBOX_FILE):
     if not os.path.isfile(sandbox_file):
         log_message("  ERROR: Missing {}".format(sandbox_file))
@@ -1384,18 +1384,22 @@ def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system"
     sandboxed = []
     paths_configs = {}
     for app in apps:
-        service = app.get("short_name", "")
-        if get_app_sandbox_settings(app) == None or not os.path.isfile("{}/{}.service".format(systemd_dir, service)):
+        if get_app_sandbox_settings(app) == None:
+            continue
+        name = app.get("short_name", "")
+        services = [s for s in app.get("services", [name]) if os.path.isfile("{}/{}.service".format(systemd_dir, s))]
+        if not services:
             continue
         for error in get_app_sandbox_errors(app):
-            log_message("  ERROR: {}: {}".format(service, error))
-        if service not in restricted or service in sandboxed:
-            log_message("  ERROR: Cannot use the sandbox for {}".format(service))
-            continue
-        sandboxed.append(service)
-        config = get_app_sandbox_paths_config(app)
-        if config != None:
-            paths_configs[service] = config
+            log_message("  ERROR: {}: {}".format(name, error))
+        for service in services:
+            if service not in restricted or service in sandboxed:
+                log_message("  ERROR: Cannot use the sandbox for {}".format(service))
+                continue
+            sandboxed.append(service)
+            config = get_app_sandbox_paths_config(app, service)
+            if config != None:
+                paths_configs[service] = config
 
     link_service_settings(sandbox_file, SANDBOX_LINK, sandboxed, systemd_dir)
     for service, config in paths_configs.items():

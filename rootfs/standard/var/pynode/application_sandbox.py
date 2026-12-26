@@ -3,7 +3,8 @@
 # write_paths, the files and folders of the data drive that the app needs besides its own, and
 # tasks_max, for an app that needs more processes and threads than SANDBOX_FILE allows. An app with
 # "plugdev" in linux_user_groups also gets the USB devices and the USB serial ports. A built-in app is
-# only in the sandbox when it has the setting.
+# only in the sandbox when it has the setting. read_paths can also have the home folder of the app's
+# own account, for an app that is installed there.
 import re
 
 SANDBOX_FILE = "/usr/share/mynode/mynode_app_sandbox.conf"
@@ -17,6 +18,11 @@ SANDBOX_DATA_DIR = "/mnt/hdd/mynode"
 # systemd only knows a name once the driver is loaded, which may be after the app has started.
 SANDBOX_USB_LINES = ["PrivateDevices=no", "DevicePolicy=closed", "DeviceAllow=char-usb_device rw",
                      "DeviceAllow=char-166 rw", "DeviceAllow=char-188 rw"]
+# An app that is installed in the home folder of its account sees that folder, read-only, and none of
+# the others. On Debian 10, systemd shows them all when ProtectSystem is strict, so these lines make
+# the same files read-only without it.
+SANDBOX_HOME_LINES = ["ProtectHome=no", "ProtectSystem=full", "ReadOnlyPaths=/", "ReadWritePaths=/dev /proc /sys",
+                      "TemporaryFileSystem=/home:ro /root:ro /run/user:ro"]
 SANDBOX_PATH_REGEX = re.compile(r"/mnt/hdd/mynode(/[A-Za-z0-9_.-]+)+")
 
 def is_valid_sandbox_path(path):
@@ -29,6 +35,10 @@ def is_valid_tasks_max(tasks_max):
 def has_own_account(app):
     return app.get("linux_user", "bitcoin") not in ["bitcoin", "root", "admin"] and \
         app.get("linux_user_in_bitcoin_group", True) == False
+
+def is_own_home(app, path):
+    return has_own_account(app) and isinstance(path, str) and \
+        re.fullmatch(r"/home/[a-z_][a-z0-9_-]*", path) != None and path == "/home/{}".format(app["linux_user"])
 
 def uses_docker(app):
     return app.get("docker") != None or bool(app.get("requires_docker_image_installation"))
@@ -69,6 +79,8 @@ def get_app_sandbox_errors(app):
             errors.append("sandbox {} must be a list of paths".format(key))
             continue
         for path in paths:
+            if key == "read_paths" and is_own_home(app, path):
+                continue
             if not is_valid_sandbox_path(path):
                 errors.append("sandbox {} has {}, which is not a plain path in /mnt/hdd/mynode/".format(key, repr(path)[0:100]))
     return errors
@@ -86,18 +98,25 @@ def get_sandbox_parent_folders(short_name, paths):
                 folders.append(folder)
     return folders
 
-# Returns the text of the app's own settings file, or None when it only needs SANDBOX_FILE.
-# Paths that cannot be used are left out.
-def get_app_sandbox_paths_config(app):
+# Returns the text of the settings file for one of the app's services, or None when it only needs
+# SANDBOX_FILE. Paths that cannot be used are left out.
+def get_app_sandbox_paths_config(app, service=None):
     settings = get_app_sandbox_settings(app)
     if settings == None:
         return None
     lines = []
     used_paths = []
+    short_name = app.get("short_name", "")
+    # SANDBOX_FILE finds the app's folders by the name of its service
+    if service != None and service != short_name and is_valid_sandbox_path(SANDBOX_DATA_DIR + "/" + short_name):
+        lines.append("BindPaths=-{}/{} -/opt/mynode/{}".format(SANDBOX_DATA_DIR, short_name, short_name))
+        lines.append("BindReadOnlyPaths=-/var/lib/mynode/app_credentials/{}".format(short_name))
     for key, directive in [("read_paths", "BindReadOnlyPaths"), ("write_paths", "BindPaths")]:
         paths = settings.get(key, [])
         for path in paths if isinstance(paths, list) else []:
-            if is_valid_sandbox_path(path):
+            if key == "read_paths" and is_own_home(app, path):
+                lines += SANDBOX_HOME_LINES + ["BindReadOnlyPaths=-{}".format(path)]
+            elif is_valid_sandbox_path(path):
                 lines.append("{}=-{}".format(directive, path))
                 used_paths.append(path)
     groups = app.get("linux_user_groups")
@@ -107,6 +126,6 @@ def get_app_sandbox_paths_config(app):
         lines.append("TasksMax={}".format(settings["tasks_max"]))
     if not lines:
         return None
-    for folder in reversed(get_sandbox_parent_folders(app.get("short_name", ""), used_paths)):
+    for folder in reversed(get_sandbox_parent_folders(short_name, used_paths)):
         lines.insert(0, "TemporaryFileSystem={}:ro".format(folder))
     return "# Made by mynode-manage-apps init from the app's JSON file\n[Service]\n" + "\n".join(lines) + "\n"

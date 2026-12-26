@@ -320,6 +320,11 @@
         "linux_user_in_bitcoin_group": false,
         "linux_user_groups": ["debian-tor"],
         "linux_user": "joinmarket",
+        "sandbox": {
+            "read_paths": [
+                "/home/joinmarket"
+            ]
+        },
         "bitcoin_rpc_methods": [
             "createwallet",
             "estimatesmartfee",
