@@ -1,11 +1,14 @@
 # The sandbox: an app's service gets the settings in SANDBOX_FILE, so it runs with only the app's own
 # files. The "sandbox" setting of the app is false to run without it, or an object with read_paths and
-# write_paths, the files and folders of the data drive that the app needs besides its own. An app with
-# "plugdev" in linux_user_groups also gets the USB devices and the USB serial ports.
+# write_paths, the files and folders of the data drive that the app needs besides its own, and
+# tasks_max, for an app that needs more processes and threads than SANDBOX_FILE allows. An app with
+# "plugdev" in linux_user_groups also gets the USB devices and the USB serial ports. A built-in app is
+# only in the sandbox when it has the setting.
 import re
 
 SANDBOX_FILE = "/usr/share/mynode/mynode_app_sandbox.conf"
-SANDBOX_SETTINGS = ["read_paths", "write_paths"]
+SANDBOX_PATH_SETTINGS = ["read_paths", "write_paths"]
+SANDBOX_SETTINGS = SANDBOX_PATH_SETTINGS + ["tasks_max"]
 SANDBOX_DATA_DIR = "/mnt/hdd/mynode"
 # The sandbox has its own /dev, where a device plugged in later never shows up. An app with USB
 # devices gets the device's /dev instead, and of the devices in it only the USB devices and the USB
@@ -19,6 +22,9 @@ SANDBOX_PATH_REGEX = re.compile(r"/mnt/hdd/mynode(/[A-Za-z0-9_.-]+)+")
 def is_valid_sandbox_path(path):
     return isinstance(path, str) and SANDBOX_PATH_REGEX.fullmatch(path) != None and \
         not any(part in [".", ".."] for part in path.split("/"))
+
+def is_valid_tasks_max(tasks_max):
+    return type(tasks_max) == int and 0 < tasks_max <= 65536
 
 def has_own_account(app):
     return app.get("linux_user", "bitcoin") not in ["bitcoin", "root", "admin"] and \
@@ -55,7 +61,9 @@ def get_app_sandbox_errors(app):
     for key in settings:
         if key not in SANDBOX_SETTINGS:
             errors.append("sandbox has unknown setting {}".format(key))
-    for key in SANDBOX_SETTINGS:
+    if "tasks_max" in settings and not is_valid_tasks_max(settings["tasks_max"]):
+        errors.append("sandbox tasks_max must be a number from 1 to 65536")
+    for key in SANDBOX_PATH_SETTINGS:
         paths = settings.get(key, [])
         if not isinstance(paths, list):
             errors.append("sandbox {} must be a list of paths".format(key))
@@ -95,6 +103,8 @@ def get_app_sandbox_paths_config(app):
     groups = app.get("linux_user_groups")
     if isinstance(groups, list) and "plugdev" in groups:
         lines += SANDBOX_USB_LINES
+    if is_valid_tasks_max(settings.get("tasks_max")):
+        lines.append("TasksMax={}".format(settings["tasks_max"]))
     if not lines:
         return None
     for folder in reversed(get_sandbox_parent_folders(app.get("short_name", ""), used_paths)):

@@ -1561,11 +1561,12 @@ def init_dynamic_apps(short_name="all", need_drive=True):
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
 
     # Service restrictions for apps that do not use Docker (all apps, built-in ones included), and
-    # the sandbox (dynamic apps only)
+    # the sandbox (dynamic apps, and the built-in apps that set "sandbox")
     try:
+        builtin_apps = get_builtin_app_definitions()
         dynamic_apps = get_dynamic_app_definitions()
-        restricted = update_service_restrictions(get_builtin_app_definitions() + dynamic_apps)
-        update_service_sandboxes(dynamic_apps, restricted)
+        restricted = update_service_restrictions(builtin_apps + dynamic_apps)
+        update_service_sandboxes([app for app in builtin_apps if app.get("sandbox") != None] + dynamic_apps, restricted)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 

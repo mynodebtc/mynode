@@ -319,6 +319,8 @@ An app that needs more of the data drive lists it. The paths must be plain paths
 }
 ```
 
+An app can have 512 processes and threads. One that needs more, such as a server with a thread for each client, sets the number in `sandbox` as `"tasks_max": 4096`, up to 65536.
+
 A path that does not exist when the app starts is left out without an error, so an app that ignores one of its settings may be missing an entry here. A single file that is replaced while the app runs keeps its old contents for the app until the app restarts. An app that uses LND lists `/mnt/hdd/mynode/lnd/tls.cert` in `read_paths`; `create.py` adds it.
 
 The `+` lines of the service run as root, but they get the same view of the files as the app. MyNode's own steps need the device's view, so in a sandboxed app they go through `mynode_root_step.sh`:
@@ -329,6 +331,8 @@ ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh pr
 ```
 
 The install and uninstall scripts run outside the sandbox. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
+
+The built-in apps in `application_info.json` are not in the sandbox by default. One joins by setting `sandbox` there, as Electrum Server does, with the same rules.
 
 To see whether the sandbox causes a problem on a device, turn it off for one app with a drop-in that is loaded after it, then undo it by deleting the file:
 
@@ -509,7 +513,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
 | <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |
 | <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container, for an app that leaves the docker run line to `mynode-app-docker` (see Docker Launcher). Not set for an app whose service file starts Docker itself. |
-| <sub>sandbox                            | <sub>null | <sub>What the app needs besides its own files: "read_paths" and "write_paths" list files and folders of the data drive (see Sandbox). An app that does not use Docker runs in the sandbox without setting this. false runs it without, and needs access_type "exception" and an access_note. Not for Docker apps. |
+| <sub>sandbox                            | <sub>null | <sub>What the app needs besides its own files: "read_paths" and "write_paths" list files and folders of the data drive, and "tasks_max" allows more than 512 processes and threads (see Sandbox). An app that does not use Docker runs in the sandbox without setting this. false runs it without, and needs access_type "exception" and an access_note. Not for Docker apps. |
 | <sub>requires_electrs                   | <sub>false | <sub>This indicates a dependency on Electrum Server. If true, Electrum Server must be enabled and running before the app can be enabled and started. |
 | <sub>requires_lightning                 | <sub>true | <sub>This indicates a dependency on Lightning. If true, Lightning must be setup and running before the app can be enabled and started. |
 | <sub>show_on_marketplace_page           | <sub>true | <sub>This toggles whether or not the app is displayed on the Marketplace page. Defaults to show_on_application_page. |

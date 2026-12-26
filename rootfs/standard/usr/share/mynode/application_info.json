@@ -87,6 +87,14 @@
         "short_name": "electrs",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "electrs",
+        "comment": "===== In sandbox: the index folders can be links to another drive, and electrs has a thread for each client (LimitNOFILE in its service) =====",
+        "sandbox": {
+            "write_paths": [
+                "/mnt/hdd/mynode/electrs/bitcoin",
+                "/mnt/hdd/mynode/electrs/testnet"
+            ],
+            "tasks_max": 65536
+        },
         "bitcoin_rpc_methods": [
             "estimatesmartfee",
             "getblock",
