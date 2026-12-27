@@ -28,6 +28,13 @@ docker_users="admin"
 for docker_user in $docker_users; do
     adduser $docker_user docker
 done
+# Older versions also had these in the docker group. Root starts the containers of apps.
+old_docker_users="bitcoin mempool"
+for old_docker_user in $old_docker_users; do
+    if id -nG $old_docker_user 2> /dev/null | tr ' ' '\n' | grep -qx docker; then
+        deluser $old_docker_user docker
+    fi
+done
 sudo_users="admin"
 for sudo_user in $sudo_users; do
     adduser $sudo_user sudo

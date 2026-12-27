@@ -114,6 +114,8 @@
                             {% if app.is_installed and app.can_uninstall %}
                                 <!-- Installed before the device stopped supporting it -->
                                 <button class="ui-button ui-widget ui-corner-all mynode_button marketplace_app_page_button uninstall_button" data-app-action="uninstall" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}" data-return-page="marketplace_app">Uninstall</button>
+                            {% elif not app.is_installed and app.is_manually_added %}
+                                <button class="ui-button ui-widget ui-corner-all mynode_button marketplace_app_page_button uninstall_button" data-app-action="remove_from_device" data-name="{{ app.name }}" data-short-name="{{ app.short_name }}">Remove from Device</button>
                             {% endif %}
                         {% endif %}
                     {% else %}

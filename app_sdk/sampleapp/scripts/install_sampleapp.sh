@@ -15,12 +15,7 @@ echo "==================== INSTALLING APP ===================="
 
 # TODO: Perform installation steps here
 
-# Docker apps: pull the image by a pinned "<tag> <digest>" value instead of downloading source.
-# Get the pin by adding the image to MARKETPLACE_DOCKER_IMAGES in the MyNode repo's
-# scripts/print_app_download_hashes.sh and running it.
-#remove_docker_images_by_name '<image>'
-#IMAGE_DIGEST="v0.0.1 sha256:<digest>"
-#pull_app_docker_image <image> "$VERSION" sampleapp "$IMAGE_DIGEST"
-#docker tag <image>:$VERSION sampleapp
+# Docker apps: MyNode gets the image once this script has run (see Docker Launcher in
+# doc/applications.md). This script runs as the app's user, which cannot use Docker.
 
 echo "================== DONE INSTALLING APP ================="

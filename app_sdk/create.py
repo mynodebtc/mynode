@@ -21,6 +21,7 @@ from argparse import ArgumentParser
 
 # The device's own code makes and checks what the nginx and sandbox settings ask for
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
+from application_access import is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
 from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, has_own_account, uses_docker
 
@@ -406,6 +407,8 @@ DOCKER_HELPER_REGEX = re.compile(r"^[^#\n]*\b(?:pull_app_docker_image|remove_doc
 
 def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
+    if is_docker_app_without_root(app_data):
+        return ['A Docker app needs the "docker" setting, or linux_user "root", which App Permissions shows as full access. MyNode does not run it otherwise']
     if app_data.get("docker") == None:
         return []
     launcher = load_docker_launcher()
@@ -766,17 +769,11 @@ def create():
                 break
             print("The HTTP port must be 55535 or lower, so the app's localhost port (HTTP port plus 10000) is valid.")
         https_port = prompt_integer("Enter the HTTPS port for the application?", (http_port+1))
-        local_port = http_port + 10000
         update_app_info(app_json_file, "http_port", http_port)
         update_app_info(app_json_file, "https_port", https_port)
-        # Replace 18000 first: it contains 8000
-        if os.path.isfile(service_file):
-            replace_string_in_file(service_file, "18000", "LOCAL_PORT_PLACEHOLDER")
-            replace_string_in_file(service_file, "8000", http_port)
-            replace_string_in_file(service_file, "8001", https_port)
-            replace_string_in_file(service_file, "LOCAL_PORT_PLACEHOLDER", local_port)
-        print("The app must listen on 127.0.0.1:{} (a Docker app publishes it there).".format(local_port))
+        print("The app must listen on 127.0.0.1:{} (MyNode publishes the port of a Docker app there).".format(http_port + 10000))
     else:
+        http_port = None
         # Remove web template items
         remove_app_info(app_json_file, "nginx")
         update_app_info(app_json_file, "http_port", None)
@@ -802,10 +799,20 @@ def create():
             update_app_info(app_json_file, "requires_bitcoin", False)
             update_app_info(app_json_file, "category", "uncategorized")
 
-    # Process application (does it depend on docker?)
-    uses_docker = prompt_yes_no("Does this application depend on Docker?", default_val="n")
-    if uses_docker:
-        # Docker apps pull a pinned image in their install script instead of downloading source
+    # Process application (does it run in docker?)
+    runs_in_docker = is_service and prompt_yes_no("Does this application run in Docker?", default_val="n")
+    if runs_in_docker:
+        # MyNode pulls a pinned image instead of downloading source, and starts its container
+        docker_settings = {"pull": prompt_string("Enter the Docker image, with {VERSION} in its tag (Ex. myorg/myapp:{VERSION})")}
+        if http_port != None:
+            docker_settings["container_port"] = prompt_integer("Enter the port the application uses inside the container?")
+        docker_settings["data_path"] = "/data"
+        update_app_info(app_json_file, "docker", docker_settings)
+        update_app_info(app_json_file, "install_env_vars", {"IMAGE_DIGEST": "v0.0.1 FILL_IN_DIGEST"})
+        replace_string_in_file(service_file, "ExecStart=FILL_IN_EXECSTART\n", "")
+        replace_string_in_file(service_file, "#ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED\n", "")
+        for step in ["ExecStart=+/usr/bin/mynode-app-docker", "ExecStop=+/usr/bin/mynode-app-docker"]:
+            replace_string_in_file(service_file, "#" + step, step)
         update_app_info(app_json_file, "requires_docker_image_installation", True)
         update_app_info(app_json_file, "download_skip", True)
         update_app_info(app_json_file, "download_source_url", "not_required")
@@ -864,7 +871,8 @@ def create():
     print(" - Add app screenshots in the screenshots folder")
     if added_to_hashes:
         print(" - Added {} to MARKETPLACE_APPS in {}".format(short_name, HASHES_SCRIPT))
-    if uses_docker:
+    if runs_in_docker:
+        print(" - Set the image and its other settings in \"docker\" (see Docker Launcher in doc/applications.md)")
         print(" - Add your image to MARKETPLACE_DOCKER_IMAGES in {}".format(HASHES_SCRIPT))
     if "wait_on_bitcoin.sh" in wait_scripts:
         print(" - List the Bitcoin RPC methods the app calls in bitcoin_rpc_methods")
@@ -872,9 +880,9 @@ def create():
     if "wait_on_lnd.sh" in wait_scripts:
         print(" - List the LND permissions the app uses in lnd_permissions")
         print("   (see Bitcoin and Lightning Access in doc/applications.md)")
-    if downloads_source or uses_docker:
+    if downloads_source or runs_in_docker:
         print(" - Pin your download: run {} {}".format(HASHES_SCRIPT, short_name))
-        print("   and paste the printed value into your app's JSON or install script")
+        print("   and paste the printed value into your app's JSON")
     print(" - Check your app: app_sdk/create.py check {}".format(short_name))
     print(" - Test it on a device (see doc/applications.md)")
 

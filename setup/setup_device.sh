@@ -559,7 +559,6 @@ systemctl -f enable docker.service
 
 groupadd docker || true
 usermod -aG docker admin
-usermod -aG docker bitcoin
 usermod -aG docker root
 
 # Install Log2Ram

@@ -198,10 +198,10 @@ PERMISSION_SETTINGS = ["linux_user", "linux_user_in_bitcoin_group", "linux_user_
 def get_app_account(app):
     return app.get("access_account") or app.get("linux_user", "bitcoin")
 
-# A Docker app whose service starts Docker itself does it as the app's user, which needs the
-# docker group for it. MyNode starts the container of an app with "docker" set, so its user does not.
-def is_app_user_in_docker_group(app):
-    return bool(app.get("requires_docker_image_installation")) and not app.get("docker")
+# MyNode starts the container of an app with "docker" set. Any other Docker app starts Docker itself,
+# which only root can do, so one that runs as another user is not run.
+def is_docker_app_without_root(app):
+    return bool(app.get("requires_docker_image_installation")) and not app.get("docker") and get_app_account(app) != "root"
 
 def uses_host_monitor(app):
     block = app.get("docker") or {}
@@ -211,7 +211,7 @@ def get_app_access_level(app):
     user = get_app_account(app)
     if user == "root":
         return ACCESS_FULL
-    if user == "bitcoin" or app.get("linux_user_in_bitcoin_group", True) or is_app_user_in_docker_group(app):
+    if user == "bitcoin" or app.get("linux_user_in_bitcoin_group", True) or is_docker_app_without_root(app):
         return ACCESS_SHARED
     return ACCESS_LIMITED
 
@@ -241,8 +241,8 @@ def get_legacy_reason(app):
         return "Runs as root"
     if user == "bitcoin":
         return "Runs as the account Bitcoin and Lightning run as"
-    if is_app_user_in_docker_group(app):
-        return "Its account can start Docker containers"
+    if is_docker_app_without_root(app):
+        return "Starts Docker containers itself, so MyNode does not run it"
     return "Its account is in the group of the account Bitcoin and Lightning run as"
 
 # A Bitcoin login of its own does not hold back an app that can reach Bitcoin's files, but the
@@ -283,7 +283,7 @@ def get_exception_rows(app):
 # reach the rest of the device as well
 def get_legacy_rows(app, first_detail=LEGACY_DETAIL):
     user = get_app_account(app)
-    whole_device = user in ["root", "bitcoin"] or is_app_user_in_docker_group(app)
+    whole_device = user in ["root", "bitcoin"] or is_docker_app_without_root(app)
     rows = []
     for name, text in AREAS:
         if name == "Device" and not whole_device:

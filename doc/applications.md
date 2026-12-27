@@ -25,7 +25,7 @@ The check looks for missing files, leftover `FILL_IN` placeholders, and an unpin
 Every download must be pinned to a hash, and the pin must be updated whenever `latest_version` changes. Installs fail if a download does not match its pin.
 
 - **Source downloads:** the app is listed in `MARKETPLACE_APPS` in `scripts/print_app_download_hashes.sh`. Run `scripts/print_app_download_hashes.sh <short name>` and paste the printed value into `download_source_sha256` in the app's JSON file.
-- **Docker images:** add the image to `MARKETPLACE_DOCKER_IMAGES` in the same script, run it, and paste the printed value into `IMAGE_DIGEST` in the app's install script. A pin can instead go in `install_env_vars` in the app's JSON, so a version bump only changes the JSON; keep the literal tag in the value, not `{VERSION}`. An app that sets `docker` (see Docker Launcher) names the image in `docker.pull` and keeps the pin in `install_env_vars`; its install script does not pull anything.
+- **Docker images:** name the image in `docker.pull` (see Docker Launcher) and add it to `MARKETPLACE_DOCKER_IMAGES` in the same script. Run it, and paste the printed value into `IMAGE_DIGEST` under `install_env_vars` in the app's JSON. Keep the literal tag in the value, not `{VERSION}`. The install script does not pull anything.
 
 ## Testing on a Device
 
@@ -79,7 +79,7 @@ This is the systemd service file that will launch your application. It can be cu
 All PNG files within the screenshots folder will be copied to the proper MyNode folders to be displayed on the Marketplace page for the app.
 
 ### scripts/install_sampleapp.sh
-This script is required. The script will be executed from within the application install directory. The install tarball will have already been downloaded, checked against `download_source_sha256`, and extracted, so files will be present in the current folder. Any steps to install the application must be performed in this script. Docker apps pull their image here with `pull_app_docker_image` and a pinned digest; a commented example is included.
+This script is required. The script will be executed from within the application install directory. The install tarball will have already been downloaded, checked against `download_source_sha256`, and extracted, so files will be present in the current folder. Any steps to install the application must be performed in this script. It runs as the app's user, which cannot use Docker: MyNode gets the image of a Docker app once this script has run (see Docker Launcher).
 
 ### scripts/uninstall_sampleapp.sh
 This script must be present, but content is optional. By default, during uninstall will remove the app installation folder. This script will be run prior to deletion in case any special steps need to be performed.
@@ -108,7 +108,7 @@ For anything else, such as an app without the MyNode login, more than one locati
 
 A web app listens only on localhost, and nginx serves it on the app's public ports:
 
-- The app listens on `127.0.0.1:<internal_port>`, which defaults to `http_port + 10000`. A Docker app publishes that port on localhost only: `--publish 127.0.0.1:18000:<container port>`, or `- "127.0.0.1:18000:<container port>"` in a compose file. Never publish on all interfaces (`-p 8000:8000`).
+- The app listens on `127.0.0.1:<internal_port>`, which defaults to `http_port + 10000`. MyNode publishes the port of a Docker app there (see Docker Launcher). An app that starts Docker itself publishes on localhost only: `--publish 127.0.0.1:18000:<container port>`, never on all interfaces (`-p 8000:8000`).
 - nginx listens on `http_port` (plain HTTP) and `https_port` (HTTPS) and proxies both to the localhost port. The `http_port` and `https_port` values in the JSON are these public ports, and tiles, Tor and the firewall all use them.
 - Scripts on the device that call the app's own API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 
@@ -356,7 +356,7 @@ Run `systemctl daemon-reload` and restart the app after either step.
 
 ## Docker Launcher
 
-An app that runs in Docker can describe its container in the `docker` setting and leave the `docker run` line to MyNode (for more than one, see Several containers below). The service file then starts and stops it with:
+An app that runs in Docker describes its container in the `docker` setting, and MyNode starts it (for more than one, see Several containers below). The service file starts and stops it with:
 
 ```
 User=myapp
@@ -400,7 +400,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
 | <sub>`setup` | <sub>false | <sub>For an app that must be set up before its port is published (see below). Needs `container_port`. |
 
-Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more keeps its own `docker run` line. The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
+Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
 
 **Several containers.** An app that needs more than one lists them in `containers`, each with a `name` and the settings above, and has nothing else in `docker`:
 
@@ -415,6 +415,8 @@ Every container started this way runs as the app's user with no capabilities and
 
 On the device they are named `<app>-<name>`, and so are their images. They share the app's network and reach each other by `name`. They start in the order they are listed, each once the one before it runs (which does not mean it is ready to answer), and stop in reverse. When one ends, the others are stopped and the service starts all of them again. Only one can have `container_port`, `setup` is not available, and the data folder of one cannot be inside another's. The digest of an image from `pull` goes in `<NAME>_IMAGE_DIGEST`, such as `DB_IMAGE_DIGEST`, and `build` uses the folder with the container's name in the install folder. Mempool and Canary are examples.
 
+**Apps that start Docker themselves.** Only root and `admin` can use Docker. An app that sets `requires_docker_image_installation` without `docker` needs `"linux_user": "root"`, and App Permissions shows it with full access. MyNode does not run one with any other user: it turns the app off when it loads the apps, and the app's tile and Marketplace page show "Needs an update to use Docker". The app's data stays, and the app can be enabled again once an update moves it to `docker`.
+
 **Setup before the port is published.** An app whose first start must be finished by MyNode, such as Alby Hub, which MyNode sets up with a generated password, sets `setup`. Until the app has a saved password (`.app_password` in its data folder, see `save_app_default_password`), MyNode first starts a copy of the container named `<app>-setup` that publishes no port, and writes its address, `http://<ip>:<container_port>` on the app's network, to `/run/mynode/<app>_setup_address`. The app's pre-start script reads that file and sets the app up, then the copy is stopped and the app starts as usual. An app that needs a file in place before the copy starts, such as LNbits and its `.env`, writes it in a step above `setup`. The service file has three more lines around the pre-start script:
 
 ```
@@ -426,7 +428,7 @@ ExecStop=+/usr/bin/mynode-app-docker stop myapp
 ExecStopPost=+/usr/bin/mynode-app-docker setup-stop myapp
 ```
 
-The app's user is not in the `docker` group, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
+The app's user cannot use Docker, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
 
 `app_sdk/create.py check <app>` checks the setting and the service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
 
@@ -477,7 +479,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>category                           | <sub>lightning_app | <sub>This defines the section the app appears within the Marketplace. Options are bitcoin_app, lightning_app, communication, networking, device_management, and uncategorized. |
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
-| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed. It is added to the docker group for a Docker app whose service file starts Docker itself, and not for one that sets `docker`. Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed. It cannot use Docker, unless it is root (see Docker Launcher). Must match User= in the service file. Defaults to bitcoin if not set. |
 | <sub>linux_user_in_bitcoin_group        | <sub>true | <sub>Whether linux_user is added to the bitcoin group. The template sets false, and the app lists what it uses in bitcoin_rpc_methods and lnd_permissions instead (see Bitcoin and Lightning Access). When an installed app changes this to false, its install and data folders are handed from the bitcoin user to linux_user the next time apps are loaded. |
 | <sub>linux_user_groups                  | <sub>[] | <sub>Other groups for the app's own user: "plugdev" to reach USB hardware wallets, "debian-tor" to use Tor's control port. Any other group is ignored. A group left out is taken away again. |
 | <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, which MyNode accepts from LND and Specter only. |
@@ -496,7 +498,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |
 | <sub>installed_app_dependencies         | <sub>[] | <sub>A list of app short names that must be installed before this app can be installed. |
-| <sub>download_skip                      | <sub>false | <sub>This defines whether or not a download is required to install the app. Docker apps typically set this to true and pull their image in the install script. |
+| <sub>download_skip                      | <sub>false | <sub>This defines whether or not a download is required to install the app. Docker apps that name their image in `docker.pull` set this to true. |
 | <sub>download_type                      | <sub>"source" | <sub>This defines the type of content being downloaded. It can be "source" or "binary". |
 | <sub>download_source_url                | <sub>Sample Data | <sub>This is the URL to download the application and is typically a link to the GitHub source tar.gz file for a tag or release. It will be extracted and installed prior to running the apps install script. |
 | <sub>download_source_sha256             | <sub>"v0.0.1 FILL_IN_SHA256" | <sub>The pinned "&lt;version&gt; &lt;sha256&gt;" of the source download. Installs fail if the download does not match. Generate it with scripts/print_app_download_hashes.sh in the MyNode repo and update it with every version change. |
@@ -511,8 +513,8 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>extra_ports                        | <sub>[] | <sub>A list of additional ports to open in the firewall and on the app's onion address. The onion address serves http_port and https_port as 80 and 443; list them here too if something uses them there by their own numbers. |
 | <sub>tor_service_name                  | <sub>myapp | <sub>The name of the app's Tor hidden service folder under /var/lib/tor, without the "mynode_" prefix. Only needed when it differs from the app's short name. |
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |
-| <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs as a Docker container and is installed by the docker image install script. |
-| <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container, for an app that leaves the docker run line to `mynode-app-docker` (see Docker Launcher). Not set for an app whose service file starts Docker itself. |
+| <sub>requires_docker_image_installation | <sub>false | <sub>This indicates a dependency on Docker. If true, the app runs in Docker. Needs `docker` as well, unless `linux_user` is root. |
+| <sub>docker                             | <sub>null | <sub>How MyNode starts the app's container (see Docker Launcher). |
 | <sub>sandbox                            | <sub>null | <sub>What the app needs besides its own files: "read_paths" and "write_paths" list files and folders of the data drive, and "tasks_max" allows more than 512 processes and threads (see Sandbox). An app that does not use Docker runs in the sandbox without setting this. false runs it without, and needs access_type "exception" and an access_note. Not for Docker apps. |
 | <sub>requires_electrs                   | <sub>false | <sub>This indicates a dependency on Electrum Server. If true, Electrum Server must be enabled and running before the app can be enabled and started. |
 | <sub>requires_lightning                 | <sub>true | <sub>This indicates a dependency on Lightning. If true, Lightning must be setup and running before the app can be enabled and started. |

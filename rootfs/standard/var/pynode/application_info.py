@@ -8,7 +8,7 @@ from systemctl_info import *
 from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
-from application_access import get_application_access, is_app_user_in_docker_group
+from application_access import get_application_access, is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
 from application_sandbox import SANDBOX_FILE, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings
 import copy
@@ -25,6 +25,7 @@ import tempfile
 # Globals
 DYNAMIC_APPLICATIONS_FOLDER = "/usr/share/mynode_apps"
 BLOCKED_APPLICATIONS_FOLDER = "/var/lib/mynode/blocked_apps"
+DOCKER_APP_BLOCK_REASON = "Needs an update to use Docker"
 
 # Cached data
 JSON_APPLICATION_CACHE_FILE = "/run/mynode/app_cache.json"
@@ -207,6 +208,9 @@ def get_app_not_supported_reason(app):
     if is_app_removed(app):
         return "No longer available"
 
+    if is_docker_app_without_root(app):
+        return DOCKER_APP_BLOCK_REASON
+
     # Check device architecture
     if app["supported_archs"] and get_device_arch() not in app["supported_archs"]:
         if get_device_bits() == 32:
@@ -230,7 +234,8 @@ def is_app_supported(app):
 
 def get_app_block_reason(short_name):
     # Startup leaves a file here for an app that can't run on this device, holding the reason.
-    # The app's service has a condition on the same file.
+    # The app's service has a condition on the same file. Loading the apps leaves one for an app
+    # that starts Docker without being root (see update_application_block).
     try:
         with open(os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)) as f:
             reason = f.readline().strip()
@@ -918,10 +923,8 @@ def create_application_user(app_data):
         else:
             remove_user_from_group(username, "bitcoin")
 
-    # If docker app, add them to docker
-    if is_app_user_in_docker_group(app_data):
-        add_user_to_group(username, "docker")
-    elif username not in ["bitcoin", "root", "admin"]:
+    # Root starts the containers of apps, so the app's user is not in the docker group
+    if username not in ["root", "admin"]:
         remove_user_from_group(username, "docker")
 
     # Other groups an app's own user can ask for with linux_user_groups
@@ -936,6 +939,19 @@ def create_application_user(app_data):
         for group in app_data["linux_user_groups"]:
             if group not in APP_USER_GROUPS:
                 log_message("  ERROR: linux_user_groups of {} has unknown group {}".format(app_data["short_name"], group))
+
+def update_application_block(app_data):
+    # Turn off a Docker app that MyNode does not run, and leave the reason for the web interface.
+    # It can be enabled again once an update of the app sets "docker" (or runs it as root).
+    short_name = app_data["short_name"]
+    block_file = os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)
+    if is_docker_app_without_root(app_data):
+        log_message("  ERROR: {} starts Docker itself but does not run as root (see Docker Launcher in doc/applications.md)".format(short_name))
+        os.makedirs(BLOCKED_APPLICATIONS_FOLDER, exist_ok=True)
+        set_file_contents(block_file, DOCKER_APP_BLOCK_REASON + "\n")
+        disable_service(short_name)
+    elif get_app_block_reason(short_name) == DOCKER_APP_BLOCK_REASON:
+        delete_file(block_file)
 
 def update_application_folder_owner(app_data):
     # Folders of an app that moved from the bitcoin user to its own user, or back, keep their old
@@ -1472,6 +1488,8 @@ def init_dynamic_app(app_info):
         return
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
     log_message(" Loading " + app_name + "...")
+    # Stops the app while its user can still stop its container
+    update_application_block(app_info)
     # Create user if necessary
     create_application_user(app_info)
     take_over_built_in_install(app_info)

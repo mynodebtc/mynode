@@ -491,8 +491,8 @@ if ! skip_base_upgrades ; then
 
     groupadd docker || true
     usermod -aG docker admin
-    usermod -aG docker bitcoin
     usermod -aG docker root
+    rm -rf /home/bitcoin/.docker
 
 
     # Install node packages
