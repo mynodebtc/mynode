@@ -2447,7 +2447,7 @@
                         <select name="reinstall_app" id="reinstall_app">
                             <option value="none" selected="selected">Choose...</option>
                             {% for app in apps %}
-                                {% if app.can_reinstall %}
+                                {% if app.can_reinstall and (app.is_installed or not app.can_uninstall) %}
                                     <option value="{{app.short_name}}">{{app.name}}</option>
                                 {% endif %}
                             {% endfor %}
