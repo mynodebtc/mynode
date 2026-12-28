@@ -23,7 +23,7 @@ done
 
 # Bitcoin Core 30 and newer cannot load legacy (BDB) wallets. Move JoinMarket's old watch-only wallet
 # aside; MyNode creates a descriptor wallet with the same name once Bitcoin is synced.
-BTC_MAJOR_VERSION=$(runuser -u bitcoin -- /usr/local/bin/bitcoind --version 2>/dev/null | head -1 | grep -o "v[0-9][0-9]*" | head -1 | tr -d v)
+BTC_MAJOR_VERSION=$(runuser -u bitcoin -- env HOME=/home/bitcoin /usr/local/bin/bitcoind --version 2>/dev/null | head -1 | grep -o "v[0-9][0-9]*" | head -1 | tr -d v)
 if [ "${BTC_MAJOR_VERSION:-0}" -ge 30 ]; then
     for wallet in /mnt/hdd/mynode/bitcoin/joinmarket_wallet.dat /mnt/hdd/mynode/bitcoin/testnet3/wallets/joinmarket_wallet.dat; do
         wallet_file="$wallet"

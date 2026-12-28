@@ -211,7 +211,7 @@ fi
 case $- in *x*) GEN_BITCOIN_CONFIG_XTRACE=1 ;; *) GEN_BITCOIN_CONFIG_XTRACE=0 ;; esac
 set +x
 PW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-RPCAUTH=$(printf '%s\n' "$PW" | gen_rpcauth.py mynode -)
+RPCAUTH=$(printf '%s\n' "$PW" | python3 -I /usr/bin/gen_rpcauth.py mynode -)
 unset PW
 if [ $GEN_BITCOIN_CONFIG_XTRACE = 1 ]; then set -x; fi
 #sed -i "s/rpcpassword=.*/rpcpassword=$PW/g" $NEW_BITCOIN_CONF

@@ -215,7 +215,7 @@ bitcoin_rpc_lines() {
     make_app_dir "$app" || return 1
     make_bitcoin_rpc_password "$app" || return 1
     # The password is read from stdin, never from the command line
-    auth=$(/usr/bin/gen_rpcauth.py "$app" - < "$(app_dir "$app")/bitcoin_rpc_password")
+    auth=$(python3 -I /usr/bin/gen_rpcauth.py "$app" - < "$(app_dir "$app")/bitcoin_rpc_password")
     if [[ ! "$auth" =~ ^rpcauth=$app:[0-9a-f]{32}\$[0-9a-f]{64}$ ]]; then
         return 1
     fi
