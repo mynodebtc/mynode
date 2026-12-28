@@ -566,6 +566,12 @@ if [ -s $LILY_CONFIG ] && jq -e '.lightning | length > 0' $LILY_CONFIG > /dev/nu
     rm -f $LILY_CONFIG.tmp || true
 fi
 
+# Warden Terminal no longer runs either
+rm -f /usr/bin/mynode-warden-terminal /etc/nginx/sites-enabled/https_wardenterminal.conf || true
+rm -f /usr/share/mynode/venvs/wardenterminal.in /usr/share/mynode/venvs/wardenterminal.lock || true
+rm -rf /usr/share/mynode_apps/wardenterminal/app_data /usr/share/mynode_apps/wardenterminal/screenshots || true
+rm -f /usr/share/mynode/wardenterminal.ini /var/www/mynode/wardenterminal.py /var/www/mynode/templates/wardenterminal.html || true
+
 # Initialize Dynamic Apps
 mynode-manage-apps init || true
 mynode-manage-apps openports || true

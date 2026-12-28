@@ -59,7 +59,6 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/jam.png"><img src="rootfs/standard/usr/share/mynode_apps/jam/jam.png" alt="" height="48"></picture><br><sub>Jam</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/ckbunker/ckbunker.png" alt="" height="48"><br><sub>CKBunker</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/canary/canary.png" alt="" height="48"><br><sub>Canary</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/wardenterminal/wardenterminal.png" alt="" height="48"><br><sub>Warden Terminal</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/pyblock/pyblock.png" alt="" height="48"><br><sub>PyBlock</sub></td>
   </tr>
   <tr><th colspan="7" align="left">Lightning</th></tr>

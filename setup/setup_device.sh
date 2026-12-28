@@ -947,7 +947,6 @@ touch /home/bitcoin/.mynode/install_btcpayserver
 # SKIPPING SPHINX - OPTIONAL APP
 # SKIPPING BOS - OPTIONAL APP
 # SKIPPING PYBLOCK - OPTIONAL APP
-# SKIPPING WARDEN - OPTIONAL APP
 
 
 # Make sure we are using legacy iptables

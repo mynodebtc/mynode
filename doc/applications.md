@@ -200,7 +200,7 @@ server {
 - **Calls from the device:** scripts and services on the device that call the app use its localhost port, which has no login. If something can only call the public port, allow just that path from `127.0.0.1` in its own `location`, as DATUM does for `/NOTIFY`.
 - **Onion services made by the app:** if the app creates its own onion service, turn it off or point it at an nginx port. One pointed at the localhost port reaches the app without the login.
 
-Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY), Thunderhub and Warden Terminal.
+Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY) and Thunderhub.
 
 ### Apps without the MyNode login
 

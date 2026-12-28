@@ -1063,8 +1063,6 @@ def get_session_login_ports():
 LOGIN_BUILTIN_APP_NAMES = {
     "3002": "BTC RPC Explorer",
     "3003": "BTC RPC Explorer",
-    "5010": "Warden Terminal",
-    "5011": "Warden Terminal",
     "8443": "Lightning Terminal",
     "61208": "Glances",
     "61209": "Glances",

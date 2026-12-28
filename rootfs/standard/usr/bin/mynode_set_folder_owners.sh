@@ -44,9 +44,9 @@ set_top_folder_owner $BITCOIN_HOME
 mkdir -p $BITCOIN_HOME/.mynode
 set_settings_folder_owner $BITCOIN_HOME/.mynode
 
-# Folders the bitcoin user's programs keep files in: LiT (.tapd), Warden Terminal (warden), the
-# channel backup (lnd_backup), and tools in general
-for name in .cache .config .local .tapd warden lnd_backup; do
+# Folders the bitcoin user's programs keep files in: LiT (.tapd), the channel backup
+# (lnd_backup), and tools in general
+for name in .cache .config .local .tapd lnd_backup; do
     if [ ! -e "$BITCOIN_HOME/$name" ] && [ ! -L "$BITCOIN_HOME/$name" ]; then
         install -d -m 755 -o bitcoin -g bitcoin "$BITCOIN_HOME/$name"
     fi

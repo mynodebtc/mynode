@@ -21,7 +21,7 @@ MARKETPLACE_DIR=rootfs/standard/usr/share/mynode_apps
 APPS="CORSPROXY JOININBOX LOG2RAM"
 
 # Marketplace app short names, using latest_version and download_source_url from their JSON
-MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui pyblock rtl sphinxrelay thunderhub wardenterminal wetty"
+MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui pyblock rtl sphinxrelay thunderhub wetty"
 
 # Docker images pulled by mynode_docker_images.sh: <pin variable> <image> <version variable, or a fixed tag>
 DOCKER_IMAGES="
