@@ -199,11 +199,13 @@
                 <span id="lnd_total_balance" style="font-size: 12px; margin-top: 5px;">{{lnd_balance_info['total_balance']}} sats</span>
                 <div id="lnd_closing_balance" style="font-size: 10px;" {% if lnd_balance_info['closing_balance'] == "0" %}hidden{% endif %}>Includes <span id="lnd_closing_balance_amount">{{lnd_balance_info['closing_balance']}}</span> sats in closing channels</div>
 
+                {% if lnd_deposit_address != "ERROR" %}
                 <br/><br/>
                 <b>Deposit</b><br/>
                 <img style='width: 160px; height: 160px; margin: auto; margin-top: 5px; margin-bottom: 5px;' src='/api/get_qr_code_image?url={{ lnd_deposit_address }}' title="{{ lnd_deposit_address }}"/>
                 <br/>
                 <span style="font-size: 10px;">{{lnd_deposit_address}}</span>
+                {% endif %}
             </div>
             
             <div>

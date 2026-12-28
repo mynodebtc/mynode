@@ -157,13 +157,24 @@ def get_lnd_deposit_address():
     if os.path.isfile("/run/mynode/lnd_deposit_address"):
         addr = get_file_contents("/run/mynode/lnd_deposit_address")
     else:
-        addr = get_new_lnd_deposit_address()
+        addr = get_unused_lnd_deposit_address(timeout=3)
     return to_string(addr)
 
-def get_new_lnd_deposit_address():
+# LND can need many seconds for a wallet with thousands of addresses. That is too long for a page,
+# so this runs in the background.
+def update_lnd_deposit_address():
+    if not os.path.isfile("/run/mynode/lnd_deposit_address"):
+        get_unused_lnd_deposit_address(timeout=120)
+
+# Gets an address LND already made and that was never paid, if there is one. Many unused addresses
+# in a row can hide later ones when a wallet is restored from its seed.
+def get_unused_lnd_deposit_address(timeout):
+    return get_new_lnd_deposit_address("UNUSED_WITNESS_PUBKEY_HASH", timeout)
+
+def get_new_lnd_deposit_address(address_type="WITNESS_PUBKEY_HASH", timeout=10):
     address = "NEW_ADDR"
     try:
-        addressdata = lnd_get("/newaddress")
+        addressdata = lnd_get("/newaddress", timeout=timeout, params={"type": address_type})
         address = addressdata["address"]
         set_file_contents("/run/mynode/lnd_deposit_address", address)
     except:

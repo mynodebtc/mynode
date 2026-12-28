@@ -158,3 +158,6 @@ rm -f $LND_CONF_TMP
 
 /usr/bin/mynode_write_as_user.sh lnd 644 /mnt/hdd/mynode/lnd/lnd.conf < $NEW_LND_CONF || true
 rm -f $NEW_LND_CONF
+
+# The wallet may have changed, so ask LND for the deposit address again
+rm -f /run/mynode/lnd_deposit_address
