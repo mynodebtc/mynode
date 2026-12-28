@@ -10,7 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access, is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_sandbox import SANDBOX_FILE, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings
+from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside
 import copy
 import glob
 import re
@@ -1433,6 +1433,20 @@ def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system"
     remove_service_settings(SANDBOX_PATHS_FILE, list(paths_configs), systemd_dir)
     return sandboxed
 
+# The built-in apps that run in the sandbox: the ones that set "sandbox". When the owner's own settings
+# for LND or Lightning Terminal name a file that is not in it, LND, Loop, Pool and Lightning Terminal
+# all run without it, so LND still starts. Saving those settings reboots the device, which comes here.
+def get_sandboxed_builtin_apps(apps):
+    apps = [app for app in apps if app.get("sandbox") != None]
+    try:
+        outside = get_custom_config_paths_outside(apps)
+    except Exception as e:
+        outside = ["a file that could not be read ({})".format(str(e))]
+    if outside:
+        log_message("  LND, Loop, Pool and Lightning Terminal run without the sandbox. A custom config names: {}".format(", ".join(outside)))
+        apps = [app for app in apps if app.get("linux_user") != SANDBOX_LND_USER]
+    return apps
+
 # The definitions of the built-in apps
 def get_builtin_app_definitions():
     try:
@@ -1594,7 +1608,7 @@ def init_dynamic_apps(short_name="all", need_drive=True):
         builtin_apps = get_builtin_app_definitions()
         dynamic_apps = get_dynamic_app_definitions()
         restricted = update_service_restrictions(builtin_apps + dynamic_apps)
-        update_service_sandboxes([app for app in builtin_apps if app.get("sandbox") != None] + dynamic_apps, restricted)
+        update_service_sandboxes(get_sandboxed_builtin_apps(builtin_apps) + dynamic_apps, restricted)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 

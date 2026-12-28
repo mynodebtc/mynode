@@ -651,8 +651,8 @@ def restart_lnd_actual():
 
 def restart_lnd_with_new_cert():
     restart_lnd_actual()
-    # BTCPay Server looks up LND's certificate when it starts
-    os.system("systemctl try-restart --no-block btcpayserver")
+    # These read LND's certificate when they start
+    os.system("systemctl try-restart --no-block btcpayserver loop pool lit")
 
 def restart_lnd_when_synced():
     # LND does not stop until it has synced to the chain, so wait for that first

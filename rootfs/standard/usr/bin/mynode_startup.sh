@@ -394,9 +394,9 @@ for FOLDER in .config bitcoin whirlpool; do
         chown -R bitcoin:bitcoin /mnt/hdd/mynode/$FOLDER
     fi
 done
-# The lnd user's folders. A folder can be a link to another drive.
+# The lnd user's folders. A folder can be a link to another drive, LND's data folder too.
 /usr/bin/mynode_move_tapd.sh || true
-for FOLDER in /mnt/hdd/mynode/{lnd,loop,pool,faraday,lit,tapd} /home/bitcoin/.tapd* /home/bitcoin/lnd_backup; do
+for FOLDER in /mnt/hdd/mynode/{lnd,lnd/data,loop,pool,faraday,lit,tapd} /home/bitcoin/.tapd* /home/bitcoin/lnd_backup; do
     set_lnd_folder_owner $FOLDER
 done
 # Loop, Pool, Faraday, LiT and LiT's tapd keep their macaroons and databases here, for the lnd user only

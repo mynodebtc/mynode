@@ -16,6 +16,20 @@
         "short_name": "lnd",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "lnd",
+        "comment": "===== In sandbox: the last two read_paths are for LND's wallet password and the channel backup's settings, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/home/lnd",
+                "/mnt/hdd/mynode/settings/.lndpw",
+                "/home/bitcoin/.mynode"
+            ],
+            "write_paths": [
+                "/mnt/hdd/mynode/lnd/data",
+                "/home/bitcoin/.lnd",
+                "/home/bitcoin/lnd_backup"
+            ],
+            "tasks_max": 16384
+        },
         "bitcoin_rpc_methods": ["*"],
         "services": ["lnd", "lnd_backup"],
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
@@ -31,6 +45,14 @@
         "short_name": "loop",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "lnd",
+        "comment": "===== In sandbox: reads LND's certificate and macaroon, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data"
+            ],
+            "tasks_max": 16384
+        },
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/loop"},
         "description": [
@@ -50,6 +72,14 @@
         "short_name": "pool",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "lnd",
+        "comment": "===== In sandbox: reads LND's certificate and macaroon, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data"
+            ],
+            "tasks_max": 16384
+        },
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/pool"},
         "description": [
@@ -66,6 +96,28 @@
         "short_name": "lit",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "lnd",
+        "comment": "===== In sandbox: makes Loop's and Pool's folders when it starts, runs Faraday and Taproot Assets, and a custom config can name the folders in /home/bitcoin =====",
+        "sandbox": {
+            "read_paths": [
+                "/home/lnd",
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data",
+                "/mnt/hdd/mynode/settings/.litpw",
+                "/home/bitcoin/.lnd"
+            ],
+            "write_paths": [
+                "/mnt/hdd/mynode/loop",
+                "/mnt/hdd/mynode/pool",
+                "/mnt/hdd/mynode/faraday",
+                "/home/bitcoin/.loop",
+                "/home/bitcoin/.pool",
+                "/home/bitcoin/.lit",
+                "/home/bitcoin/.faraday",
+                "/home/bitcoin/.tapd",
+                "/home/bitcoin/lnd_backup"
+            ],
+            "tasks_max": 16384
+        },
         "bitcoin_rpc_methods": [
             "getrawtransaction"
         ],
