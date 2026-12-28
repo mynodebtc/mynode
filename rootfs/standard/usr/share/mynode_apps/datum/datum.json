@@ -33,6 +33,7 @@
     "supports_testnet": false,
     "http_port": 21000,
     "https_port": 21001,
+    "nginx": {"local_paths": ["/NOTIFY"]},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

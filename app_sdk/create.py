@@ -22,7 +22,6 @@ from argparse import ArgumentParser
 
 # The device's own code makes and checks what the nginx and sandbox settings ask for
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
-from application_nginx import get_app_nginx_config, get_app_nginx_errors
 from application_package import APP_NAME_REGEX, RESERVED_PORTS, get_app_package_errors, is_reserved_app_name
 from application_sandbox import get_app_sandbox_settings, has_own_account, uses_docker
 
@@ -615,43 +614,6 @@ def check_app_ports(short_name, app_dir, app_data):
             errors.append("{} publishes 127.0.0.1:{} but internal_port is not set".format(path, parts[1]))
         elif int(parts[1]) != internal_port:
             errors.append("{} publishes 127.0.0.1:{} but internal_port is {}".format(path, parts[1], internal_port))
-
-    nginx_file = "nginx/https_{}.conf".format(short_name)
-    try:
-        with open(os.path.join(app_dir, nginx_file)) as f:
-            nginx_conf = f.read()
-    except IOError:
-        nginx_conf = ""
-    # An app that sets nginx gets its config made by MyNode, from the same code the device runs
-    if app_data.get("nginx") != None:
-        if nginx_conf != "":
-            errors.append("{} and the nginx setting are both present; keep one".format(nginx_file))
-        nginx_app_data = dict(app_data)
-        nginx_app_data["internal_port"] = internal_port
-        for e in get_app_nginx_errors(nginx_app_data):
-            errors.append(e)
-        nginx_file = "the nginx setting"
-        nginx_conf = get_app_nginx_config(nginx_app_data) or ""
-    nginx_ports = [int(p) for p in re.findall(r'^\s*listen\s+(?:\S+:)?(\d+)', nginx_conf, re.M)]
-    for port in nginx_ports:
-        if port not in public_ports:
-            errors.append("{} listens on {}, which is not http_port, https_port or in extra_ports".format(nginx_file, port))
-    # Ports of every other app
-    other_apps_ports = {}
-    for name, other in load_all_apps().items():
-        if name != short_name:
-            other_internal = get_internal_port(other)
-            other_apps_ports[name] = set(get_public_ports(other) + ([other_internal] if other_internal != None else []))
-
-    for port in sorted(set(re.findall(r'proxy_pass\s+https?://(?:127\.0\.0\.1|localhost):(\d+)', nginx_conf))):
-        # Apps without an internal port, nginx proxying to its own server blocks, and routes to
-        # another app's ports (an API the app depends on) are fine
-        port = int(port)
-        if internal_port == None or port == internal_port or port in nginx_ports:
-            continue
-        if any(port in ports for ports in other_apps_ports.values()):
-            continue
-        warnings.append("{} proxies to port {}, not internal_port {}".format(nginx_file, port, internal_port))
 
     return errors, warnings
 

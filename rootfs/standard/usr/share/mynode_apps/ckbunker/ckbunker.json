@@ -36,6 +36,7 @@
     "supports_testnet": true,
     "http_port": 9823,
     "https_port": 9824,
+    "nginx": {},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

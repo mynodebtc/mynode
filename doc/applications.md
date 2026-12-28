@@ -118,13 +118,8 @@ This script is optional. If present, it will run after launching the application
 ### The app page
 Every app gets the standard app page at "/app/sampleapp/info", made from the JSON file: `app_page_content`, `app_page_additional_buttons`, `app_page_secret`, `data_manageable` and so on. An app has no page code of its own.
 
-### nginx/https_sampleapp.conf
-This file is optional, and the template does not include it. A web app made from the template sets `"nginx": {}` in its JSON instead, and MyNode makes the nginx config for it: `http_port` and `https_port` both require the MyNode login and go to the app on `127.0.0.1:<internal_port>`. Two settings change it:
-
-- `"nginx": {"websocket": true}` passes WebSocket upgrades to the app.
-- `"nginx": {"root": "build"}` serves static files from that folder of the app's install folder instead of proxying.
-
-For anything else, such as an app without the MyNode login, more than one location, or extra proxy settings, remove the `nginx` setting and write this file by hand. It holds the nginx server blocks for the app's HTTP and HTTPS ports; see Ports and MyNode Login below. An app has one or the other, never both.
+### Web pages
+MyNode makes the nginx config of a web app from `nginx` in its JSON, so an app has no nginx file of its own. The template sets `"nginx": {}`, which fits most apps; see nginx Settings below for the others.
 
 ## Ports
 
@@ -134,11 +129,11 @@ A web app listens only on localhost, and nginx serves it on the app's public por
 - nginx listens on `http_port` (plain HTTP) and `https_port` (HTTPS) and proxies both to the localhost port. The `http_port` and `https_port` values in the JSON are these public ports, and tiles, Tor and the firewall all use them.
 - Scripts on the device that call the app's own API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 
-Set `internal_port` in the app JSON only when the app does not use the default (for example when it has no `http_port`), or to `null` for an app that does not follow this. `app_sdk/create.py check <app>` checks that every port the app publishes is `127.0.0.1:<internal_port>`, that its nginx file listens only on the app's ports and proxies to `internal_port`, and that no other app uses any of its ports.
+Set `internal_port` in the app JSON only when the app does not use the default (for example when it has no `http_port`), or to `null` for an app that does not follow this. `app_sdk/create.py check <app>` checks that every port the app publishes is `127.0.0.1:<internal_port>`, that the `nginx` setting can be used, and that no other app uses any of its ports.
 
 For example, with `http_port` 8000 and `https_port` 8001, the app listens on `127.0.0.1:18000`, and nginx serves 8000 and 8001, both proxied to 18000.
 
-This keeps nginx the only listener on an app's public ports, so the firewall rules, TLS and shared nginx settings apply to every app the same way, and onion ports reach the app through nginx too. Add WebSocket upgrade headers to both server blocks if the app uses WebSockets.
+This keeps nginx the only listener on an app's public ports, so the firewall rules, TLS and shared nginx settings apply to every app the same way, and onion ports reach the app through nginx too.
 
 Apps that follow this today:
 
@@ -160,73 +155,37 @@ Apps that follow this today:
 
 Before picking ports for a new app, check that neither the public ports nor the localhost port are in use (`grep -rn '<port>' rootfs/standard`).
 
+### nginx Settings
+
+With `"nginx": {}`, `http_port` and `https_port` both require the MyNode login and go to the app on `127.0.0.1:<internal_port>`. An app with only one of the two ports is served on that one. WebSockets work, uploads can be up to 32 MB (5 MB for an app without the login), and an answer can take up to 10 minutes (1 minute without the login). The app gets the address of the visitor in `X-Real-IP` and `X-Forwarded-For`, and the host name they used in `Host` and `X-Forwarded-Host`.
+
+| Setting | Example | What it does |
+|---|---|---|
+| `root` | `"build"` | Serves the static files in this folder of the app's install folder, instead of an app on localhost. A path without a file gets the start page, and so does a link. |
+| `login` | `false` | Opens the app without the MyNode login (see Apps without the MyNode login). |
+| `paths` | `{"/api/": 3334}` | Sends the paths that start with this to another port. That is one of the app's own ports, from `extra_ports` or `internal_port`, or one in the `extra_ports` of an app listed in `installed_app_dependencies`. |
+| `local_paths` | `["/NOTIFY"]` | Paths that programs on the device can open on `http_port` without the login. Tor connects from the device too, so list only paths that are harmless for anyone with the app's onion address. |
+| `closed_paths` | `["/info"]` | Paths that nobody can open through nginx. |
+
+`websocket` was needed for WebSockets before. It does nothing now.
+
 ## MyNode Login
 
 Apps that manage the node, such as wallets, Lightning tools, terminals and dashboards, require the MyNode web login on every port that serves them: the HTTP port, the HTTPS port and their onion addresses. nginx checks for a MyNode session before a request reaches the app. An app's own login, if it has one, comes after that.
 
-### Requiring the login
-
-An app that sets `nginx` in its JSON already has this: the config MyNode makes for it is the one below. In a hand-written `nginx/https_sampleapp.conf`, include `mynode_session_auth.conf` in both server blocks, HTTP and HTTPS, and add `auth_request /mynode_auth_check;` to every location that proxies to or serves the app:
-
-```nginx
-# HTTP
-server {
-    listen 8000;
-    server_name sampleapphttp;
-
-    include /etc/nginx/mynode/mynode_session_auth.conf;
-
-    location / {
-        auth_request /mynode_auth_check;
-        proxy_pass http://127.0.0.1:18000;
-
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header Cookie $mynode_proxy_cookie;
-    }
-}
-
-# HTTPS
-server {
-    listen 8001 ssl;
-    server_name sampleapp;
-
-    include /etc/nginx/mynode/mynode_ssl_params.conf;
-    include /etc/nginx/mynode/mynode_ssl_cert_key.conf;
-
-    include /etc/nginx/mynode/mynode_session_auth.conf;
-
-    location / {
-        auth_request /mynode_auth_check;
-        proxy_pass http://127.0.0.1:18000;
-
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-
-        include /etc/nginx/mynode/mynode_ssl_proxy_params.conf;
-    }
-}
-```
+Every app that sets `nginx` in its JSON has this. The app itself has nothing to do for it, except that:
 
 - **Login page:** without a session, a request is redirected to `/mynode_ui/login` on the same host and port, the same over an onion address, and returns to the requested page after logging in. The page names the app from the `name` in its JSON, matched by `http_port` or `https_port`. Services that are not in the app list are named in `LOGIN_BUILTIN_APP_NAMES` in `mynode.py`.
-- **Reserved paths:** the include serves `/mynode_ui/login` and `/mynode_ui/static/` from the MyNode web UI. The app must not use any path under `/mynode_ui/`.
-- **Cookies:** `proxy_set_header Cookie $mynode_proxy_cookie;` passes the app its own cookies but not the MyNode session cookie. `mynode_ssl_proxy_params.conf` sets the same header for the HTTPS block.
-- **WebSockets:** keep the three upgrade lines in both blocks if the app uses WebSockets. `$connection_upgrade` is defined in `nginx.conf`.
-- **Static sites:** when nginx serves the app's files itself, use `root` and `auth_request` in both blocks. Don't proxy the HTTPS block to the HTTP port: the proxied request has no session cookie, so the HTTP block's login check refuses it.
-- **Calls from the device:** scripts and services on the device that call the app use its localhost port, which has no login. If something can only call the public port, allow just that path from `127.0.0.1` in its own `location`, as DATUM does for `/NOTIFY`.
+- **Reserved paths:** nginx serves `/mynode_ui/login` and `/mynode_ui/static/` on the app's ports from the MyNode web UI. The app must not use any path under `/mynode_ui/`.
+- **Cookies:** the app gets its own cookies but not the MyNode session cookie.
+- **Calls from the device:** scripts and services on the device that call the app use its localhost port, which has no login. If something can only call the public port, list that path in `local_paths`, as DATUM does for `/NOTIFY`.
 - **Onion services made by the app:** if the app creates its own onion service, turn it off or point it at an nginx port. One pointed at the localhost port reaches the app without the login.
 
 Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY) and Thunderhub.
 
 ### Apps without the MyNode login
 
-These apps are meant to be used by other people or by other software, and keep their own logins or accounts:
+An app that is meant to be used by other people or by other software sets `"login": false` in `nginx`, and keeps its own logins or accounts. App Permissions then says that it can be opened without the MyNode login. These are the apps that do, and the parts of MyNode that work the same way:
 
 | App | Who uses it |
 |---|---|
@@ -239,19 +198,9 @@ These apps are meant to be used by other people or by other software, and keep t
 | JoinMarket orderbook | JoinMarket users reading the public orderbook. |
 | Sphinx Relay | The Sphinx phone app, which uses its own token. |
 
-These apps answer only to the host names the MyNode web interface accepts: IP addresses, `.onion` names, MyNode's built-in names such as `mynode.local`, and the names added in Settings under Allowed Host Names. Any other name gets `421`. Include `mynode_host_check.conf` in both server blocks, HTTP and HTTPS:
+These apps answer only to the host names the MyNode web interface accepts: IP addresses, `.onion` names, MyNode's built-in names such as `mynode.local`, and the names added in Settings under Allowed Host Names. Any other name gets `421`.
 
-```nginx
-server {
-    listen 8000;
-    server_name sampleapphttp;
-
-    include /etc/nginx/mynode/mynode_host_check.conf;
-    ...
-}
-```
-
-Someone who opens an app by their own domain name, for example a BTCPay store behind a port forward, adds that name under Allowed Host Names. Docker containers can reach these apps on the host as `host.docker.internal`. Apps that require the MyNode login do not need the include: the login check already refuses names the web interface does not accept.
+Someone who opens an app by their own domain name, for example a BTCPay store behind a port forward, adds that name under Allowed Host Names. Docker containers can reach these apps on the host as `host.docker.internal`. For apps that require the MyNode login, the login check already refuses names the web interface does not accept.
 
 Services without a web interface, such as Electrum Server, Bitcoin RPC, LND's gRPC and REST APIs, and Public Pool's Stratum ports, are used by their own clients with their own credentials. nginx is not in front of them.
 
@@ -536,7 +485,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>http_port                          | <sub>8000 | <sub>Indicates the HTTP port to be used by the application. This should be set for all web apps. The port will be automatically opened. nginx serves this port; the app itself listens on localhost (see Ports). |
 | <sub>https_port                         | <sub>8001 | <sub>Indicates the HTTPS port to be used by the application. Typically, the HTTP port plus one. Served by nginx (see Ports). |
 | <sub>internal_port                      | <sub>http_port + 10000 | <sub>The port the app listens on at 127.0.0.1, behind nginx (see Ports). Defaults to the HTTP port plus 10000; set it when the app has no http_port, or to null if the app does not follow this. |
-| <sub>nginx                              | <sub>{} | <sub>Has MyNode make the app's nginx config: http_port and https_port require the MyNode login and go to the app on internal_port. Settings: "websocket" (true passes WebSocket upgrades) and "root" (a folder of the install folder to serve as static files instead). Leave it out to write nginx/https_sampleapp.conf by hand, or for an app with no web interface. |
+| <sub>nginx                              | <sub>{} | <sub>Needed by every app with an http_port or https_port. MyNode makes the app's nginx config from it: both ports require the MyNode login and go to the app on internal_port. Settings: "root", "login", "paths", "local_paths" and "closed_paths" (see nginx Settings). Leave it out for an app without a web page. |
 | <sub>extra_ports                        | <sub>[] | <sub>A list of additional ports to open in the firewall and on the app's onion address. The onion address serves http_port and https_port as 80 and 443; list them here too if something uses them there by their own numbers. |
 | <sub>tor_service_name                  | <sub>myapp | <sub>The name of the app's Tor hidden service folder under /var/lib/tor, without the "mynode_" prefix. Only needed when it differs from the app's short name. |
 | <sub>requires_bitcoin                   | <sub>true | <sub>This indicates a dependency on Bitcoin. If true, Bitcoin must be running before the application will start. This should be true for most apps. Some device management apps may set this to false. |

@@ -25,6 +25,7 @@
     "http_port": null,
     "https_port": 25441,
     "internal_port": 25442,
+    "nginx": {},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

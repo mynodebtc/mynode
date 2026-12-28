@@ -7,6 +7,7 @@ import re
 import stat
 
 from application_access import is_docker_app_without_root
+from application_nginx import get_app_nginx_errors, to_port
 from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, uses_docker
 
 ENV_NAME_REGEX = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -184,11 +185,36 @@ def is_app_port(value):
 # The ports the app uses: the ones it can be opened at, then the ones only the device itself reaches
 def get_app_ports(app):
     ports = [app.get("http_port"), app.get("https_port")] + list(app.get("extra_ports") or [])
-    if "internal_port" in app:
-        ports.append(app["internal_port"])
-    elif is_app_port(app.get("http_port")):
-        ports.append(int(app["http_port"]) + 10000)     # The default, see get_default_internal_port()
+    ports.append(app["internal_port"] if "internal_port" in app else get_app_internal_port(app))
     return [int(p) if is_app_port(p) else p for p in ports if p not in [None, ""]]
+
+# The port the app listens on, behind nginx
+def get_app_internal_port(app):
+    if "internal_port" in app:
+        return to_port(app["internal_port"])
+    http_port = to_port(app.get("http_port"))
+    return http_port + 10000 if http_port != None else None     # See get_default_internal_port()
+
+# Returns the reasons the nginx setting cannot be used, or an empty list
+def get_app_nginx_setting_errors(app, other_apps):
+    if app.get("nginx") == None:
+        if app.get("http_port") in [None, ""] and app.get("https_port") in [None, ""]:
+            return []
+        return ["http_port and https_port need the nginx setting, such as \"nginx\": {}"]
+    errors = get_app_nginx_errors(dict(app, internal_port=get_app_internal_port(app)))
+    if errors:
+        return errors
+    # A path can go to a port of the app, or to one that an app it depends on opens itself
+    for path, port in app["nginx"].get("paths", {}).items():
+        port = to_port(port)
+        users = [other for other in other_apps if port in get_app_ports(other)]
+        if port in get_app_ports(app) and not users:
+            continue
+        if len(users) == 1 and users[0]["short_name"] in (app.get("installed_app_dependencies") or []) and port in (users[0].get("extra_ports") or []) \
+                and port not in [to_port(users[0].get("http_port")), to_port(users[0].get("https_port"))]:
+            continue
+        errors.append("nginx path {} goes to port {}, which is not a port of the app or one an app it depends on has in extra_ports".format(path, port))
+    return errors
 
 # Returns the reasons the app's settings cannot be used, or an empty list. other_apps has the settings
 # of the apps whose names and ports are taken. shipped is whether the app comes with MyNode.
@@ -232,6 +258,8 @@ def get_app_settings_errors(app, other_apps, shipped):
     elif (tor_name != name and is_reserved_app_name(tor_name)) or \
             any(tor_name in [other["short_name"], other.get("tor_service_name")] for other in other_apps):
         errors.append("The tor_service_name {} is taken".format(tor_name))
+
+    errors += get_app_nginx_setting_errors(app, other_apps)
 
     # Installing the app takes this folder over
     if app.get("previous_install_folder") != None and not shipped:
@@ -374,6 +402,9 @@ def get_app_package_errors(app, app_dir, other_apps, shipped=True):
         if errors:
             return errors
         errors = get_app_settings_errors(app, other_apps, shipped)
+        # An upgrade can leave the files of older versions in the folder of an app that comes with MyNode
+        if app.get("nginx") == None and not shipped and os.path.isdir(app_dir + "/nginx"):
+            errors.append("It has its own nginx file. MyNode makes that file from the nginx setting")
         path = "{}/{}.service".format(app_dir, app["short_name"])
         if os.path.isfile(path):
             with open(path, "r") as f:

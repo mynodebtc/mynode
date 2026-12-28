@@ -114,6 +114,7 @@
     },
     "http_port": 4080,
     "https_port": 4081,
+    "nginx": {"login": false},
     "requires_docker_image_installation": true,
     "supports_testnet": true,
     "show_on_homepage": true,

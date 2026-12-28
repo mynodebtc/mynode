@@ -47,6 +47,7 @@
     "download_source_sha256": "v2.5.3 264fe2fd6b734a5744d3cdab22afe3858a88b798e3de9a94a8bb20bb0777e354",
     "supports_testnet": false,
     "http_port": 53001,
+    "nginx": {"login": false, "closed_paths": ["/info"]},
     "extra_ports": [
         53001
     ],

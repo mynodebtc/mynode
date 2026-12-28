@@ -36,6 +36,7 @@
     "supports_testnet": false,
     "http_port": 3000,
     "https_port": 3001,
+    "nginx": {"login": false},
     "extra_ports": [
         3000,
         3001

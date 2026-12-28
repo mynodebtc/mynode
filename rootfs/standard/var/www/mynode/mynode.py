@@ -1060,8 +1060,6 @@ def get_session_login_ports():
 
 # Services behind the web UI login that are not in the app list, by port
 LOGIN_BUILTIN_APP_NAMES = {
-    "3002": "BTC RPC Explorer",
-    "3003": "BTC RPC Explorer",
     "8443": "Lightning Terminal",
     "61208": "Glances",
     "61209": "Glances",
@@ -1082,7 +1080,6 @@ def get_login_app_name(app_port):
 
 # The HTTPS port of the same nginx server, for the services above that are not in the app list
 LOGIN_BUILTIN_HTTPS_PORTS = {
-    "3002": "3003",
     "5010": "5011",
     "61208": "61209",
 }

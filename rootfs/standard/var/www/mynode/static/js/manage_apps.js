@@ -88,7 +88,7 @@ function install(name, short_name) {
             if (app.access.rows.length > 0) {
                 contents.append( make_access_table(app.access) );
             }
-            $.each([app.access.empty_text, app.access.level_text, app.access.note], function(i, text) {
+            $.each([app.access.empty_text, app.access.level_text, app.access.login_text, app.access.note], function(i, text) {
                 if (text) {
                     contents.append( $("<p>").addClass("app_access_note").text(text) );
                 }

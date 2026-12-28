@@ -357,14 +357,22 @@ def get_bitcoin_access(methods):
         details.append(count_text(methods, "RPC call", "RPC calls") + ": " + ", ".join(methods))
     return make_access_row("Bitcoin", get_categories(methods, BITCOIN_METHODS), details)
 
+NO_LOGIN_TEXT = "It can be opened without the MyNode login."
+
 def make_access(level, rows, level_text, note, empty_text=""):
     return {"level": level, "legacy": level in [ACCESS_SHARED, ACCESS_FULL], "rows": rows,
-            "empty_text": empty_text, "level_text": level_text, "note": note}
+            "empty_text": empty_text, "level_text": level_text, "login_text": "", "note": note}
 
 # Returns None for the parts of MyNode itself that run as the bitcoin or lnd account or root, which are
 # not apps a user chooses to add. "rows" holds only the areas the app can reach.
 # "source" is the app named in "access_from", whose services this app's are.
 def get_application_access(app, source=None):
+    access = get_access_without_login_text(app, source)
+    if access != None and (app.get("nginx") or {}).get("login", True) == False:
+        access["login_text"] = NO_LOGIN_TEXT
+    return access
+
+def get_access_without_login_text(app, source):
     own_account = get_app_account(app) not in ["bitcoin", "lnd", "root"]
     if not app.get("can_uninstall", False) and not (own_account and app.get("show_on_application_page", True)):
         return None

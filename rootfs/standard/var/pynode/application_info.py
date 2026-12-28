@@ -319,7 +319,7 @@ def initialize_application_defaults(app):
     if not "http_port" in app: app["http_port"] = None
     if not "https_port" in app: app["https_port"] = None
     if not "extra_ports" in app: app["extra_ports"] = []
-    if not "nginx" in app: app["nginx"] = None      # Settings MyNode makes the app's nginx config from, instead of a file in the app folder
+    if not "nginx" in app: app["nginx"] = None      # Settings MyNode makes the app's nginx config from (see application_nginx.py)
     # The port the app listens on at 127.0.0.1, behind nginx on http_port and https_port.
     # Set it to null in the app JSON for an app that does not follow this.
     if not "internal_port" in app: app["internal_port"] = get_default_internal_port(app["http_port"])
@@ -1555,11 +1555,11 @@ def init_dynamic_app(app_info):
     for action in ["pre", "post", "install", "uninstall"]:
         script = "{}_{}.sh".format(action, app_name)
         install_app_file(app_dir+"/scripts/"+script, "/usr/bin/service_scripts/"+script)
-    # Install NGINX config: made from the app's nginx setting, or the file in the app folder
+    # Install NGINX config, made from the app's nginx setting
     if app_info["nginx"] != None:
         install_app_nginx_config(app_info)
     else:
-        install_app_file(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf")
+        delete_file("/etc/nginx/sites-enabled/https_"+app_name+".conf")
 
     # Every app gets the standard app page. Page code of an earlier version is removed.
     if "custom_app_page" in app_info:
