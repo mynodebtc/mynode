@@ -48,5 +48,5 @@ if [ "$LIT_CONFIG_XTRACE" = "1" ]; then
     set -x
 fi
 
-/usr/bin/mynode_write_as_user.sh bitcoin 600 /mnt/hdd/mynode/lit/lit.conf < $NEW_LIT_CONF || true
+/usr/bin/mynode_write_as_user.sh lnd 600 /mnt/hdd/mynode/lit/lit.conf < $NEW_LIT_CONF || true
 rm -f $NEW_LIT_CONF

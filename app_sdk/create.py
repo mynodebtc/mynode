@@ -306,6 +306,8 @@ def check_app_access(short_name, app_dir, app_data):
         errors.append('lnd_permissions must be a list of LND permissions, such as "uri:/lnrpc.Lightning/GetInfo" or "info:read"')
         permissions = []
     own_user = app_data.get("linux_user", "bitcoin") != "bitcoin" and app_data.get("linux_user_in_bitcoin_group", True) == False
+    if app_data.get("linux_user") == "lnd":
+        errors.append("linux_user cannot be lnd: that user is LND's own, and MyNode runs the app as bitcoin instead")
 
     groups = app_data.get("linux_user_groups", [])
     if not isinstance(groups, list) or not all(g in ["plugdev", "debian-tor"] for g in groups):

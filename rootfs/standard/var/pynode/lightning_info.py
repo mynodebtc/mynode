@@ -3,6 +3,7 @@ import requests
 import subprocess
 import sys
 import os
+import pwd
 import time
 import re
 import datetime
@@ -43,6 +44,7 @@ lightning_error_counts = {}
 LIGHTNING_CACHE_FILE = "/run/mynode/lightning_info.json"
 LND_FOLDER = "/mnt/hdd/mynode/lnd/"
 TLS_CERT_FILE = "/mnt/hdd/mynode/lnd/tls.cert"
+LND_USER = "lnd"
 LND_REST_PORT = "10080"
 
 # Functions
@@ -589,13 +591,13 @@ def update_lnd_announced_addresses():
             return
         log_message("Removed {} old address(es) from LND's announcement".format(len(old)))
     if not cleaned:
-        set_file_contents_as_user(cleaned_file, "\n".join(hosts), "bitcoin")
+        set_file_contents_as_user(cleaned_file, "\n".join(hosts), LND_USER)
 
     # Without any address left, keep the last ones
     if len(hosts) == 0 and len(addresses) > 0:
         current = [a for a in addresses if a not in old] or addresses
         if to_string(get_file_contents(addresses_file)).split() != current:
-            set_file_contents_as_user(addresses_file, "\n".join(current) + "\n", "bitcoin")
+            set_file_contents_as_user(addresses_file, "\n".join(current) + "\n", LND_USER)
 
 def is_lnd_ready():
     global lnd_ready
@@ -682,8 +684,10 @@ def get_lightning_macaroon_file():
     return "/mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet/admin.macaroon"
 
 def get_macaroon():
-    m = to_string(subprocess.check_output("xxd -ps -u -c 1000 " + get_lightning_macaroon_file(), shell=True))
-    return m.strip()
+    with open(get_lightning_macaroon_file(), "rb") as f:
+        if os.fstat(f.fileno()).st_uid != pwd.getpwnam(LND_USER).pw_uid:
+            raise PermissionError("LND's macaroon is not a file of the {} user".format(LND_USER))
+        return f.read().hex().upper()
 
 def lnd_wallet_exists():
     return os.path.isfile( get_lightning_wallet_file() )

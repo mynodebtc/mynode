@@ -12,7 +12,7 @@
 # tools, exceptions and removed apps ("access_type") get their own note instead of the legacy one.
 
 ACCESS_LIMITED = "limited"      # Own account, with the access its settings list
-ACCESS_SHARED = "shared"        # The account Bitcoin and Lightning run as
+ACCESS_SHARED = "shared"        # The account Bitcoin runs as
 ACCESS_FULL = "full"            # root
 ACCESS_COMMAND_LINE = "command_line"    # Runs only when started from a terminal
 ACCESS_EXCEPTION = "exception"  # Needs more than a list of permissions can give, for a stated reason
@@ -172,7 +172,8 @@ HOST_MONITOR_DETAIL = "Read the device's statistics, the programs it runs and it
 NO_ACCESS_TEXT = "This app has no Bitcoin or Lightning permissions."
 
 # Apps that do not run on an account of their own
-LEGACY_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin and Lightning."
+LEGACY_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin."
+LEGACY_FULL_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin and Lightning."
 LEGACY_DETAIL = "Full permission: legacy setup"
 AREAS = [
     ("Lightning", "Not limited to a list of Lightning permissions"),
@@ -181,7 +182,7 @@ AREAS = [
 ]
 
 COMMAND_LINE_TEXT = "Command-line tool: it runs only when you start it in a terminal, with the access of the account you start it from. For admin that includes full Lightning access."
-COMMAND_LINE_BITCOIN_TEXT = "Command-line tool: it runs only when you start it in a terminal, and then as the account Bitcoin and Lightning run as, so it is not limited to a list of permissions."
+COMMAND_LINE_BITCOIN_TEXT = "Command-line tool: it runs only when you start it in a terminal, and then as the account Bitcoin runs as, so it is not limited to a list of permissions."
 COMMAND_LINE_DETAIL = "Full permission while it runs"
 EXCEPTION_DETAIL = "Full permission: needs full system access"
 FULL_SYSTEM_TEXT = "Full system access"
@@ -206,6 +207,10 @@ def is_docker_app_without_root(app):
 def uses_host_monitor(app):
     block = app.get("docker") or {}
     return any(b.get("host_monitor") for b in [block] + (block.get("containers") or []))
+
+# Whether an app reaches Lightning without the permissions it lists
+def reaches_lightning(app):
+    return get_app_account(app) == "root" or is_docker_app_without_root(app)
 
 def get_app_access_level(app):
     user = get_app_account(app)
@@ -240,10 +245,10 @@ def get_legacy_reason(app):
     if user == "root":
         return "Runs as root"
     if user == "bitcoin":
-        return "Runs as the account Bitcoin and Lightning run as"
+        return "Runs as the account Bitcoin runs as"
     if is_docker_app_without_root(app):
         return "Starts Docker containers itself, so MyNode does not run it"
-    return "Its account is in the group of the account Bitcoin and Lightning run as"
+    return "Its account is in the group of the account Bitcoin runs as"
 
 # A Bitcoin login of its own does not hold back an app that can reach Bitcoin's files, but the
 # calls it is made for are still worth seeing
@@ -279,8 +284,9 @@ def get_exception_rows(app):
     rows[-1]["text"] = FULL_SYSTEM_TEXT
     return rows
 
-# The bitcoin group alone reaches Bitcoin and Lightning; root, the bitcoin account and Docker
-# reach the rest of the device as well
+# The bitcoin group alone reaches Bitcoin. The bitcoin account reaches other parts of the device as
+# well, and root and Docker everything. Lightning has an account of its own, so without root or
+# Docker an app has only the Lightning permissions it lists.
 def get_legacy_rows(app, first_detail=LEGACY_DETAIL):
     user = get_app_account(app)
     whole_device = user in ["root", "bitcoin"] or is_docker_app_without_root(app)
@@ -288,15 +294,18 @@ def get_legacy_rows(app, first_detail=LEGACY_DETAIL):
     for name, text in AREAS:
         if name == "Device" and not whole_device:
             continue
+        if name == "Lightning" and not reaches_lightning(app):
+            rows.append(get_lightning_access(app.get("lnd_permissions", []), app.get("loop_macaroon", False)))
+            continue
         rows.append(make_full_row(app, name, [first_detail, get_legacy_reason(app), text]))
-    return rows
+    return [row for row in rows if row["granted"]]
 
 # A tool installed as the bitcoin account is started as that account by its launcher. Any other
 # runs as whoever starts it, and its rows are the areas it uses ("access_uses").
 def get_command_line_rows(app):
     if get_app_account(app) == "bitcoin":
-        return [make_full_row(app, name, [COMMAND_LINE_DETAIL, "Started as the account Bitcoin and Lightning run as", text])
-                for name, text in AREAS]
+        return [make_full_row(app, name, [COMMAND_LINE_DETAIL, "Started as the account Bitcoin runs as", text])
+                for name, text in AREAS if name != "Lightning"]
     details = ["Runs only when started from a terminal", "Uses the access of the account that starts it"]
     if get_app_account(app) == "root":
         details.append("Installed as root")
@@ -352,11 +361,11 @@ def make_access(level, rows, level_text, note, empty_text=""):
     return {"level": level, "legacy": level in [ACCESS_SHARED, ACCESS_FULL], "rows": rows,
             "empty_text": empty_text, "level_text": level_text, "note": note}
 
-# Returns None for the parts of MyNode itself that run as the bitcoin account or root, which are
+# Returns None for the parts of MyNode itself that run as the bitcoin or lnd account or root, which are
 # not apps a user chooses to add. "rows" holds only the areas the app can reach.
 # "source" is the app named in "access_from", whose services this app's are.
 def get_application_access(app, source=None):
-    own_account = get_app_account(app) not in ["bitcoin", "root"]
+    own_account = get_app_account(app) not in ["bitcoin", "lnd", "root"]
     if not app.get("can_uninstall", False) and not (own_account and app.get("show_on_application_page", True)):
         return None
 
@@ -378,7 +387,7 @@ def get_application_access(app, source=None):
 
     level = get_app_access_level(app)
     if level != ACCESS_LIMITED:
-        return make_access(level, get_legacy_rows(app), LEGACY_TEXT, note)
+        return make_access(level, get_legacy_rows(app), LEGACY_FULL_TEXT if reaches_lightning(app) else LEGACY_TEXT, note)
 
     rows = []
     rows.append(get_lightning_access(app.get("lnd_permissions", []), app.get("loop_macaroon", False)))

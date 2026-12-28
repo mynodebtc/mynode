@@ -388,12 +388,16 @@ mkdir -p /mnt/hdd/mynode/tor_backup
 mkdir -p /run/mynode/flask_uploads
 
 # The bitcoin user's folders
-for FOLDER in .config bitcoin lnd loop pool faraday lit whirlpool; do
+for FOLDER in .config bitcoin whirlpool; do
     if [ "$(stat -c '%U' /mnt/hdd/mynode/$FOLDER)" != "bitcoin" ]; then
         chown -R bitcoin:bitcoin /mnt/hdd/mynode/$FOLDER
     fi
 done
-# Loop, Pool, Faraday and LiT keep their macaroons and databases here, for bitcoin only
+# The lnd user's folders. A folder can be a link to another drive.
+for FOLDER in /mnt/hdd/mynode/{lnd,loop,pool,faraday,lit} /home/bitcoin/.tapd /home/bitcoin/lnd_backup; do
+    set_lnd_folder_owner $FOLDER
+done
+# Loop, Pool, Faraday and LiT keep their macaroons and databases here, for the lnd user only
 chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit
 
 # Migrate any containerd data left on the OS drive to the external drive
@@ -648,7 +652,7 @@ echo "BITCOIN_GID=$BITCOIN_GID" >> /mnt/hdd/mynode/settings/.btcrpc_environment
 rm -f /mnt/hdd/mynode/bitcoin/env /mnt/hdd/mynode/loop/env /mnt/hdd/mynode/pool/env
 
 
-# Set proper permissions on drive (the bitcoin user's folders are done above)
+# Set proper permissions on drive (the folders of the bitcoin and lnd users are done above)
 # RTL's channel backups are outside its data folder
 if id -u rtl > /dev/null 2>&1; then
     USER=$(stat -c '%U' /mnt/hdd/mynode/rtl_backup)

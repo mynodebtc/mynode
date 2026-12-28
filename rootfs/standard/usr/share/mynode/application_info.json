@@ -14,6 +14,8 @@
     {
         "name": "LND",
         "short_name": "lnd",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
         "bitcoin_rpc_methods": ["*"],
         "services": ["lnd", "lnd_backup"],
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
@@ -27,6 +29,8 @@
     {
         "name": "Loop",
         "short_name": "loop",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/loop"},
         "description": [
@@ -44,6 +48,8 @@
     {
         "name": "Pool",
         "short_name": "pool",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/pool"},
         "description": [
@@ -58,6 +64,8 @@
     {
         "name": "Lightning Terminal",
         "short_name": "lit",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
         "bitcoin_rpc_methods": [
             "getrawtransaction"
         ],

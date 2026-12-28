@@ -10,4 +10,4 @@ else
 fi
 
 # Copy config file
-/usr/bin/mynode_write_as_user.sh bitcoin 644 /mnt/hdd/mynode/loop/loopd.conf < /usr/share/mynode/loopd.conf || true
+/usr/bin/mynode_write_as_user.sh lnd 644 /mnt/hdd/mynode/loop/loopd.conf < /usr/share/mynode/loopd.conf || true

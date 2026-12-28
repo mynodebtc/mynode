@@ -2,20 +2,32 @@
 
 source /usr/share/mynode/mynode_device_info.sh
 
+LND_HOME=/home/lnd
+
 # Create any necessary users
 useradd -m -s /bin/bash bitcoin || true
 useradd -m -s /bin/bash pivpn || true
 useradd -m -s /bin/bash joinmarket || true
 # Electrum Server's user has no home folder: it only uses /mnt/hdd/mynode/electrs
 id -u electrs > /dev/null 2>&1 || useradd -s /bin/bash electrs || true
+# LND, Loop, Pool and Lightning Terminal share a user. Its home folder is made by
+# mynode_set_folder_owners.sh.
+id -u lnd > /dev/null 2>&1 || useradd -d $LND_HOME -s /usr/sbin/nologin lnd || true
+if [ "$(getent passwd lnd | cut -d: -f6)" != "$LND_HOME" ]; then
+    usermod -d $LND_HOME lnd || true
+fi
 
-# Setup bitcoin user folders
+# Setup user folders
 "$(dirname "$0")/mynode_set_folder_owners.sh"
 
 # Add users to groups
 bitcoin_users="admin"
 for bitcoin_user in $bitcoin_users; do
     adduser $bitcoin_user bitcoin
+done
+lnd_users="admin"
+for lnd_user in $lnd_users; do
+    adduser $lnd_user lnd
 done
 # JoinMarket has its own Bitcoin login. Only old JoinInBox installs (32-bit devices, which MyNode
 # no longer updates) stay in the bitcoin group.
@@ -39,7 +51,7 @@ sudo_users="admin"
 for sudo_user in $sudo_users; do
     adduser $sudo_user sudo
 done
-tor_users="admin joinmarket"
+tor_users="admin joinmarket lnd"
 for tor_user in $tor_users; do
     adduser $tor_user debian-tor
 done

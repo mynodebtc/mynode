@@ -97,7 +97,7 @@ def set_file_contents(filename, data):
         return False
     return False
 
-# Like set_file_contents, but only root and the bitcoin user can read the file
+# Like set_file_contents, but only root and the lnd user can read the file
 # (see set_private_settings_owner in mynode_functions.sh)
 def set_private_file_contents(filename, data):
     data = data.replace('\r\n','\n')

@@ -87,7 +87,7 @@ DOCKER_DEFAULTS = {
 }
 
 # Users an app's container never runs as
-SHARED_USERS = ["root", "bitcoin", "admin"]
+SHARED_USERS = ["root", "bitcoin", "lnd", "admin"]
 
 
 def is_port(value):

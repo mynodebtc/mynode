@@ -13,8 +13,8 @@ ExecStartPre=+/usr/bin/mynode_gen_loop_config.sh
 EnvironmentFile=-/run/mynode/loop.env
 ExecStart=/usr/local/bin/loopd --network=${NETWORK} --loopdir=/mnt/hdd/mynode/loop --lnd.macaroonpath=${LND_ADMIN_MACAROON_PATH}
 
-User=bitcoin
-Group=bitcoin
+User=lnd
+Group=lnd
 Type=simple
 KillMode=control-group
 TimeoutSec=240

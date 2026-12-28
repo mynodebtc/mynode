@@ -9,13 +9,13 @@ After=lnd.service
 [Service]
 Type=simple
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/usr/bin/wait_on_lnd.sh
 ExecStart=/usr/bin/mynode-python /usr/bin/mynode_backup_scb.py
 Restart=always
 RestartSec=1
-User=bitcoin
-Group=bitcoin
+User=lnd
+Group=lnd
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lndbackup

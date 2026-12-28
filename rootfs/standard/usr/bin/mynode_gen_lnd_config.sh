@@ -156,5 +156,5 @@ rm -f $LND_CONF_TMP
 # LND's own Bitcoin RPC login, when Bitcoin has it
 /usr/bin/mynode_gen_lnd_bitcoin_login.sh $NEW_LND_CONF || true
 
-/usr/bin/mynode_write_as_user.sh bitcoin 644 /mnt/hdd/mynode/lnd/lnd.conf < $NEW_LND_CONF || true
+/usr/bin/mynode_write_as_user.sh lnd 644 /mnt/hdd/mynode/lnd/lnd.conf < $NEW_LND_CONF || true
 rm -f $NEW_LND_CONF

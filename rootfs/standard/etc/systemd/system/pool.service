@@ -13,8 +13,8 @@ ExecStartPre=+/usr/bin/mynode_gen_pool_config.sh
 EnvironmentFile=-/run/mynode/pool.env
 ExecStart=/usr/local/bin/poold --network=${NETWORK} --basedir=/mnt/hdd/mynode/pool --rpclisten=127.0.0.1:12010 --restlisten=127.0.0.1:8281
 
-User=bitcoin
-Group=bitcoin
+User=lnd
+Group=lnd
 Type=simple
 KillMode=control-group
 TimeoutSec=240

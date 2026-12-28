@@ -55,7 +55,8 @@ may_ask_for_every_method() {
     [ -n "$(builtin_app_json "$1")" ] || [[ " $ALL_RPC_METHODS_APPS " == *" $1 "* ]]
 }
 
-# Sets LINUX_USER, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON for an app.
+# Sets LINUX_USER, RUNS_AS_ROOT, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON
+# for an app.
 # Each value is checked before it is used as a user name, written to Bitcoin's config or passed
 # to lncli.
 load_app() {
@@ -71,6 +72,7 @@ load_app() {
         return 1
     fi
     LINUX_USER=$(jq -r '.linux_user // "bitcoin"' <<< "$json")
+    RUNS_AS_ROOT=$(jq -r '.access_account == "root"' <<< "$json")
     mapfile -t RPC_METHODS < <(jq -r '(.bitcoin_rpc_methods // [])[]' <<< "$json")
     mapfile -t LND_PERMISSIONS < <(jq -r '(.lnd_permissions // [])[]' <<< "$json")
     LOOP_MACAROON=$(jq -r '.loop_macaroon // false' <<< "$json")
@@ -130,6 +132,16 @@ set_file_owner() {
     owner=$(file_owner)
     chown "$owner:$owner" "$1"
     chmod 600 "$1"
+}
+
+# An app whose services run as root (BTCPay Server) reads its macaroon as root
+set_lnd_macaroon_owner() {
+    if [ "$RUNS_AS_ROOT" = "true" ]; then
+        chown root:root "$1"
+        chmod 600 "$1"
+    else
+        set_file_owner "$1"
+    fi
 }
 
 # Names of the apps that ask for a Bitcoin RPC login, installed or not
@@ -213,6 +225,10 @@ bitcoin_rpc_lines() {
         return 1
     fi
     make_app_dir "$app" || return 1
+    # Older versions gave it to another user, and the app may be off now
+    if [ "$RUNS_AS_ROOT" = "true" ] && [ -f "$(app_dir "$app")/lnd.macaroon" ]; then
+        set_lnd_macaroon_owner "$(app_dir "$app")/lnd.macaroon"
+    fi
     make_bitcoin_rpc_password "$app" || return 1
     # The password is read from stdin, never from the command line
     auth=$(python3 -I /usr/bin/gen_rpcauth.py "$app" - < "$(app_dir "$app")/bitcoin_rpc_password")
@@ -357,7 +373,7 @@ bake_lnd_macaroon() {
         echo "Failed to create $app macaroon" >&2
         return 1
     fi
-    set_file_owner "$tmp"
+    set_lnd_macaroon_owner "$tmp"
     mv -f "$tmp" "$file"
 }
 
@@ -369,7 +385,7 @@ copy_loop_macaroon() {
     fi
     rm -f "$file" "$file.tmp"
     # Read as Loop's user, since the folder is not root's
-    if runuser -u bitcoin -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
+    if runuser -u lnd -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
         set_file_owner "$file.tmp"
         mv -f "$file.tmp" "$file"
     else

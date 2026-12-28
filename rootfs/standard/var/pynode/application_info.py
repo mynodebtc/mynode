@@ -262,6 +262,9 @@ def apply_version_override(app):
                 app[setting] = copy.deepcopy(override[setting])
         return
 
+# The parts of MyNode that run as the lnd user. No other app can.
+LND_USER_APPS = ["lnd", "loop", "pool", "lit"]
+
 def initialize_application_defaults(app):
     if not "name" in app: app["name"] = "NO_NAME"
     if not "short_name" in app: app["short_name"] = "NO_SHORT_NAME"
@@ -293,6 +296,9 @@ def initialize_application_defaults(app):
     if not "sandbox" in app: app["sandbox"] = None
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
+        app["linux_user"] = "bitcoin"
+    if app["linux_user"] == "lnd" and app["short_name"] not in LND_USER_APPS:
+        log_message("App {} cannot use the lnd user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
     if not "supported_archs" in app: app["supported_archs"] = None 
     if not "minimum_debian_version" in app: app["minimum_debian_version"] = 10
