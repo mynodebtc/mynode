@@ -108,7 +108,7 @@ else
 
     # Append TunnelSats last, so the extra config can't send LND around it
     if [ $TUNNELSATS_ENABLED = 1 ]; then
-        cat /usr/share/mynode/lnd_tunnelsats.conf >> /mnt/hdd/mynode/lnd/lnd.conf
+        cat /usr/share/mynode/lnd_tunnelsats.conf >> $NEW_LND_CONF
     fi
 fi
 
