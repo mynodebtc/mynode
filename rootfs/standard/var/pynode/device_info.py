@@ -1408,6 +1408,12 @@ def get_premium_plus_token():
     except:
         token = "error_2"
     return token
+def get_premium_plus_token_tail():
+    # Last characters of the token, to match a device with its entry on mynodebtc.com
+    token = get_premium_plus_token()
+    if len(token) < 16:
+        return ""
+    return token[-4:]
 def reset_premium_plus_token_status():
     delete_file("/home/bitcoin/.mynode/.premium_plus_token_status")
 def set_premium_plus_token_status(msg):
