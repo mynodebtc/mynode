@@ -20,14 +20,14 @@
 # Usage, as root:
 #   mynode_app_credentials.sh prepare <app>       Before the app starts (ExecStartPre=+ in its service)
 #   mynode_app_credentials.sh remove <app>        When the app is uninstalled
-#   mynode_app_credentials.sh bitcoin_rpc_config  When Bitcoin starts: writes every app's login to
-#                                                 a file and makes bitcoin.conf include it
+#   mynode_app_credentials.sh bitcoin_rpc_config <file>  When Bitcoin starts: writes every app's
+#                                                 login to a file and makes <file>, the new
+#                                                 bitcoin.conf, include it
 
 source /usr/share/mynode/mynode_config.sh
 
 APPS_DIR=/usr/share/mynode_apps
 BUILTIN_APPS_FILE=/usr/share/mynode/application_info.json
-BITCOIN_CONF=/mnt/hdd/mynode/bitcoin/bitcoin.conf
 # The Bitcoin RPC logins of apps (mynode_gen_bitcoin_config.sh has this path too)
 BITCOIN_APP_RPC_CONF=/var/lib/mynode/bitcoin_app_rpc.conf
 # Apps outside the built-in list that may ask for every Bitcoin RPC method
@@ -55,7 +55,8 @@ may_ask_for_every_method() {
     [ -n "$(builtin_app_json "$1")" ] || [[ " $ALL_RPC_METHODS_APPS " == *" $1 "* ]]
 }
 
-# Sets LINUX_USER, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON for an app.
+# Sets LINUX_USER, RUNS_AS_ROOT, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON
+# for an app.
 # Each value is checked before it is used as a user name, written to Bitcoin's config or passed
 # to lncli.
 load_app() {
@@ -71,6 +72,7 @@ load_app() {
         return 1
     fi
     LINUX_USER=$(jq -r '.linux_user // "bitcoin"' <<< "$json")
+    RUNS_AS_ROOT=$(jq -r '.access_account == "root"' <<< "$json")
     mapfile -t RPC_METHODS < <(jq -r '(.bitcoin_rpc_methods // [])[]' <<< "$json")
     mapfile -t LND_PERMISSIONS < <(jq -r '(.lnd_permissions // [])[]' <<< "$json")
     LOOP_MACAROON=$(jq -r '.loop_macaroon // false' <<< "$json")
@@ -130,6 +132,16 @@ set_file_owner() {
     owner=$(file_owner)
     chown "$owner:$owner" "$1"
     chmod 600 "$1"
+}
+
+# An app whose services run as root (BTCPay Server) reads its macaroon as root
+set_lnd_macaroon_owner() {
+    if [ "$RUNS_AS_ROOT" = "true" ]; then
+        chown root:root "$1"
+        chmod 600 "$1"
+    else
+        set_file_owner "$1"
+    fi
 }
 
 # Names of the apps that ask for a Bitcoin RPC login, installed or not
@@ -213,9 +225,13 @@ bitcoin_rpc_lines() {
         return 1
     fi
     make_app_dir "$app" || return 1
+    # Older versions gave it to another user, and the app may be off now
+    if [ "$RUNS_AS_ROOT" = "true" ] && [ -f "$(app_dir "$app")/lnd.macaroon" ]; then
+        set_lnd_macaroon_owner "$(app_dir "$app")/lnd.macaroon"
+    fi
     make_bitcoin_rpc_password "$app" || return 1
     # The password is read from stdin, never from the command line
-    auth=$(/usr/bin/gen_rpcauth.py "$app" - < "$(app_dir "$app")/bitcoin_rpc_password")
+    auth=$(python3 -I /usr/bin/gen_rpcauth.py "$app" - < "$(app_dir "$app")/bitcoin_rpc_password")
     if [[ ! "$auth" =~ ^rpcauth=$app:[0-9a-f]{32}\$[0-9a-f]{64}$ ]]; then
         return 1
     fi
@@ -259,7 +275,7 @@ bitcoin_rpc_file_ok() {
     return 0
 }
 
-# Writes the Bitcoin RPC logins of every app to their own file and makes bitcoin.conf include
+# Writes the Bitcoin RPC logins of every app to their own file and makes BITCOIN_CONF include
 # it. Every app that asks for a login gets one, installed or not, since bitcoind only reads
 # logins when it starts. bitcoind does not start when an included file is missing or has a
 # login it cannot read, so the file is checked before it replaces the one before, and the
@@ -301,9 +317,8 @@ bitcoin_rpc_config() {
                 fi
             done < <(bitcoin_rpc_apps)
         } > "$tmp"
-        # The owner and mode are those of bitcoin.conf, so whoever reads that can read this too
-        if bitcoin_rpc_file_ok "$tmp" && \
-           chown --reference="$BITCOIN_CONF" "$tmp" && chmod --reference="$BITCOIN_CONF" "$tmp"; then
+        # The mode is that of bitcoin.conf, so whoever reads that can read this too
+        if bitcoin_rpc_file_ok "$tmp" && chmod 644 "$tmp"; then
             mv -fT "$tmp" "$BITCOIN_APP_RPC_CONF"
         else
             echo "The Bitcoin RPC logins of apps could not be written" >&2
@@ -358,7 +373,7 @@ bake_lnd_macaroon() {
         echo "Failed to create $app macaroon" >&2
         return 1
     fi
-    set_file_owner "$tmp"
+    set_lnd_macaroon_owner "$tmp"
     mv -f "$tmp" "$file"
 }
 
@@ -370,7 +385,7 @@ copy_loop_macaroon() {
     fi
     rm -f "$file" "$file.tmp"
     # Read as Loop's user, since the folder is not root's
-    if runuser -u bitcoin -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
+    if runuser -u lnd -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
         set_file_owner "$file.tmp"
         mv -f "$file.tmp" "$file"
     else
@@ -465,10 +480,11 @@ case "$1" in
         remove "$2" || exit 1
         ;;
     bitcoin_rpc_config)
+        BITCOIN_CONF="$2"
         bitcoin_rpc_config || exit 1
         ;;
     *)
-        echo "Usage: mynode_app_credentials.sh prepare <app> | remove <app> | bitcoin_rpc_config" >&2
+        echo "Usage: mynode_app_credentials.sh prepare <app> | remove <app> | bitcoin_rpc_config <file>" >&2
         exit 1
         ;;
 esac

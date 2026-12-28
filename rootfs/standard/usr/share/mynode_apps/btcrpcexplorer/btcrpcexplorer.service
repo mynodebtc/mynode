@@ -8,9 +8,9 @@ After=bitcoin.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/usr/bin/wait_on_electrs.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare btcrpcexplorer
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare btcrpcexplorer
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_btcrpcexplorer.sh
 WorkingDirectory=/opt/mynode/btcrpcexplorer
 ExecStart=/usr/bin/npm start

@@ -23,6 +23,9 @@ try:
 except Exception:
     pass
 
+# mynode_config.sh has this name too
+MYNODE_PRIVATE_GROUP = "mynode_private"
+
 #==================================
 # Python Info
 #==================================
@@ -94,21 +97,36 @@ def set_file_contents(filename, data):
         return False
     return False
 
-# Like set_file_contents, but mode 600 and owned by owner (who must be able to read it)
-def set_private_file_contents(filename, data, owner="bitcoin"):
+# Like set_file_contents, but only root and the lnd user can read the file
+# (see set_private_settings_owner in mynode_functions.sh)
+def set_private_file_contents(filename, data):
     data = data.replace('\r\n','\n')
     try:
         fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             os.fchmod(f.fileno(), 0o600)
-            user = pwd.getpwnam(owner)
-            os.fchown(f.fileno(), user.pw_uid, user.pw_gid)
+            try:
+                os.fchown(f.fileno(), 0, grp.getgrnam(MYNODE_PRIVATE_GROUP).gr_gid)
+                os.fchmod(f.fileno(), 0o640)
+            except KeyError:
+                pass # The next startup makes the group and sets the file's owner
             f.write(data)
         os.system("sync")
         return True
     except:
         return False
     return False
+
+# Like set_file_contents, but for a file in a folder that belongs to another user
+def set_file_contents_as_user(filename, data, user):
+    data = data.replace('\r\n','\n')
+    try:
+        subprocess.run(["/usr/bin/mynode_write_as_user.sh", user, "644", filename], input=to_bytes(data), check=True)
+        os.system("sync")
+        return True
+    except Exception as e:
+        log_message("Could not write {}: {}".format(filename, str(e)))
+        return False
 
 
 #==================================
@@ -291,7 +309,11 @@ def settings_file_exists(name):
     path_2="{}{}".format(folder_2, name)
     path_3="{}.{}".format(folder_1, name)
     path_4="{}.{}".format(folder_2, name)
-    
+
+    # The folders are root's, so another user can only look
+    if os.geteuid() != 0:
+        return any(os.path.isfile(path) for path in [path_1, path_2, path_3, path_4])
+
     # Migrate hidden files to non-hidden
     if os.path.isfile(path_3) or os.path.isfile(path_4):
         # Make sure backup file is in place

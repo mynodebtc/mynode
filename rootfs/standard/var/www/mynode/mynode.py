@@ -39,7 +39,6 @@ from os_upgrade import get_os_release_upgrade_info
 from application_info import *
 from price_info import *
 from utilities import *
-import importlib
 import pam
 import re
 import glob
@@ -821,7 +820,6 @@ def index():
             "lnd_channels": get_lightning_channels(),
             "electrs_active": electrs_active,
             "btcpayserver_onion": get_onion_url_btcpay(),
-            "lnbits_onion": get_onion_url_lnbits(),
             "is_testnet_enabled": is_testnet_enabled(),
             "is_installing_docker_images": is_installing_docker_images(),
             "is_device_from_reseller": is_device_from_reseller(),
@@ -1062,10 +1060,6 @@ def get_session_login_ports():
 
 # Services behind the web UI login that are not in the app list, by port
 LOGIN_BUILTIN_APP_NAMES = {
-    "3002": "BTC RPC Explorer",
-    "3003": "BTC RPC Explorer",
-    "5010": "Warden Terminal",
-    "5011": "Warden Terminal",
     "8443": "Lightning Terminal",
     "61208": "Glances",
     "61209": "Glances",
@@ -1086,7 +1080,6 @@ def get_login_app_name(app_port):
 
 # The HTTPS port of the same nginx server, for the services above that are not in the app list
 LOGIN_BUILTIN_HTTPS_PORTS = {
-    "3002": "3003",
     "5010": "5011",
     "61208": "61209",
 }
@@ -1483,9 +1476,6 @@ if __name__ == "__main__":
 
     # Setup and start threads
     start_threads()
-
-    # Register blueprints for dynamic apps
-    register_dynamic_app_flask_blueprints(app)
 
     try:
         app.run(host='0.0.0.0', port=80)

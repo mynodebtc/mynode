@@ -20,6 +20,35 @@ function settings_file_exists {
     return 1
 }
 
+# Settings that services running as the lnd user read, and other users do not. Takes the settings
+# folder they are in.
+function set_private_settings_owner {
+    local name
+    for name in .product_key .premium_plus_token .lndpw .litpw; do
+        if [ -f "$1/$name" ]; then
+            chown root:$MYNODE_PRIVATE_GROUP "$1/$name"
+            chmod 640 "$1/$name"
+        fi
+    done
+}
+
+# Gives a folder and everything in it to the lnd user, unless it already has all of it. A link is
+# only followed to a folder of that user, or of the bitcoin user, who had these folders before.
+function set_lnd_folder_owner {
+    local folder
+    folder=$(readlink -f "$1") || return 0
+    if [ ! -d "$folder" ]; then
+        return 0
+    fi
+    if [ -L "$1" ] && [[ ! "$(stat -c %U "$folder")" =~ ^(bitcoin|lnd)$ ]]; then
+        return 0
+    fi
+    if [ -n "$(find "$folder" \( ! -user lnd -o ! -group lnd \) -print -quit)" ]; then
+        chown -Rh lnd:lnd "$folder" || true
+    fi
+    return 0
+}
+
 function is_service_enabled {
     systemctl is-enabled "$1" > /dev/null 2>&1
 }
@@ -33,6 +62,14 @@ function get_btcpayserver_block_reason {
         echo "Requires a 64-bit device"
     elif [[ "$debian_major" =~ ^[0-9]+$ ]] && [ "$debian_major" -lt 11 ]; then
         echo "Requires Debian 11+"
+    fi
+    return 0
+}
+
+# The same for Mempool, which needs a 64-bit device
+function get_mempool_block_reason {
+    if [ "$IS_32_BIT" = "1" ]; then
+        echo "Requires a 64-bit device"
     fi
     return 0
 }

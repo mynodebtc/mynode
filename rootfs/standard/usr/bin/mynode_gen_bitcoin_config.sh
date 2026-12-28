@@ -28,95 +28,100 @@ if [ ! -f /mnt/hdd/mynode/settings/btc_network_settings_defaulted ] && [ ! -f /h
 fi
 
 
-# Generate BTC Config
+# Generate BTC Config. It is put in place at the end.
+NEW_BITCOIN_CONF=$(mktemp -p /run/mynode)
 if [ -f /mnt/hdd/mynode/settings/bitcoin_custom.conf ]; then
     # Use Custom Config
-    cp -f /mnt/hdd/mynode/settings/bitcoin_custom.conf /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    cp -f /mnt/hdd/mynode/settings/bitcoin_custom.conf $NEW_BITCOIN_CONF
 else
     # Start with blank config
-    echo "" > /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    echo "" > $NEW_BITCOIN_CONF
 
     # Append "pre" config
     if [ -f /mnt/hdd/mynode/settings/bitcoin_pre_config.conf ]; then
-        echo "### Custom Pre BTC Config ###############" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        cat /mnt/hdd/mynode/settings/bitcoin_pre_config.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "#########################################" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        echo "### Custom Pre BTC Config ###############" >> $NEW_BITCOIN_CONF
+        cat /mnt/hdd/mynode/settings/bitcoin_pre_config.conf >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
+        echo "#########################################" >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
     fi
 
-    echo "### MyNode Generated BTC Config #########" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-    echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    echo "### MyNode Generated BTC Config #########" >> $NEW_BITCOIN_CONF
+    echo "" >> $NEW_BITCOIN_CONF
 
     # Generate a default config
-    cat /usr/share/mynode/bitcoin.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-    echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    cat /usr/share/mynode/bitcoin.conf >> $NEW_BITCOIN_CONF
+    echo "" >> $NEW_BITCOIN_CONF
+    if ! ip -6 addr show dev lo 2>/dev/null | grep -q "inet6 ::1"; then
+        # IPv6 is turned off. Knots does not start unless it can use every RPC address.
+        sed -i '/^rpcbind=\[::1\]$/d' $NEW_BITCOIN_CONF
+    fi
     sync
 
     # Generate config based on RAM
     if [ "$TOTAL_RAM_GB" -le "1"  ]; then
-        sed -i "s/dbcache=.*/dbcache=225/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=50/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=225/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=50/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "2" ]; then
-        sed -i "s/dbcache=.*/dbcache=500/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=100/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=500/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=100/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "3" ]; then
-        sed -i "s/dbcache=.*/dbcache=700/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=150/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=700/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=150/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "4" ]; then
-        sed -i "s/dbcache=.*/dbcache=1000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=250/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=1000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=250/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "6" ]; then
-        sed -i "s/dbcache=.*/dbcache=2000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=300/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=2000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=300/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "8" ]; then
-        sed -i "s/dbcache=.*/dbcache=2500/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=300/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=2500/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=300/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "12" ]; then
-        sed -i "s/dbcache=.*/dbcache=3000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=500/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=3000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=500/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "16" ]; then
-        sed -i "s/dbcache=.*/dbcache=4000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=800/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=4000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=800/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "32" ]; then
-        sed -i "s/dbcache=.*/dbcache=8000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=1500/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=8000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=1500/g" $NEW_BITCOIN_CONF
     elif [ "$TOTAL_RAM_GB" -le "64" ]; then
-        sed -i "s/dbcache=.*/dbcache=12000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=2000/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=12000/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=2000/g" $NEW_BITCOIN_CONF
     else
         echo "UNKNOWN RAM AMOUNT: $TOTAL_RAM_GB"
-        sed -i "s/dbcache=.*/dbcache=500/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        sed -i "s/maxmempool=.*/maxmempool=50/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/dbcache=.*/dbcache=500/g" $NEW_BITCOIN_CONF
+        sed -i "s/maxmempool=.*/maxmempool=50/g" $NEW_BITCOIN_CONF
     fi
 
     # Append network sections (IPv4 / Tor / I2P)
     if [ -f /mnt/hdd/mynode/settings/btc_ipv4_enabled ] || [ -f /home/bitcoin/.mynode/btc_ipv4_enabled ]; then
-        cat /usr/share/mynode/bitcoin_ipv4.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_ipv4.conf >> $NEW_BITCOIN_CONF
     else
-        cat /usr/share/mynode/bitcoin_no_ipv4.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_no_ipv4.conf >> $NEW_BITCOIN_CONF
     fi
     if [ -f /mnt/hdd/mynode/settings/btc_tor_enabled ] || [ -f /home/bitcoin/.mynode/btc_tor_enabled ]; then
-        cat /usr/share/mynode/bitcoin_tor.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_tor.conf >> $NEW_BITCOIN_CONF
     fi
     if [ -f /mnt/hdd/mynode/settings/btc_i2p_enabled ] || [ -f /home/bitcoin/.mynode/btc_i2p_enabled ]; then
-        cat /usr/share/mynode/bitcoin_i2p.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_i2p.conf >> $NEW_BITCOIN_CONF
     fi
 
     # Append Mainnet/Testnet section
     if [ -f /mnt/hdd/mynode/settings/.testnet_enabled ]; then
-        cat /usr/share/mynode/bitcoin_testnet.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_testnet.conf >> $NEW_BITCOIN_CONF
     fi
 
     # Append BIP setting toggles
     if [ -f /mnt/hdd/mynode/settings/.bip37_enabled ]; then
-        cat /usr/share/mynode/bitcoin_bip37.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_bip37.conf >> $NEW_BITCOIN_CONF
     fi
     if [ -f /mnt/hdd/mynode/settings/.bip157_enabled ]; then
-        cat /usr/share/mynode/bitcoin_bip157.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_bip157.conf >> $NEW_BITCOIN_CONF
     fi
     if [ -f /mnt/hdd/mynode/settings/.bip158_enabled ]; then
-        cat /usr/share/mynode/bitcoin_bip158.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat /usr/share/mynode/bitcoin_bip158.conf >> $NEW_BITCOIN_CONF
     fi
 
     # Add assumevalid setting
@@ -127,36 +132,36 @@ else
                true
         if [ -f $ASSUMEVALID_FILE ]; then
             assumevalid_hash=$(cat $ASSUMEVALID_FILE)
-            echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-            echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-            echo "# Dynamic Assume Valid Setting for Faster Initial Sync" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+            echo "" >> $NEW_BITCOIN_CONF
+            echo "" >> $NEW_BITCOIN_CONF
+            echo "# Dynamic Assume Valid Setting for Faster Initial Sync" >> $NEW_BITCOIN_CONF
             if [[ "$assumevalid_hash" =~ ^[0-9a-fA-F]{64}$ ]]; then
-                echo "assumevalid=$assumevalid_hash" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+                echo "assumevalid=$assumevalid_hash" >> $NEW_BITCOIN_CONF
             else
-                echo "# BAD HASH" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+                echo "# BAD HASH" >> $NEW_BITCOIN_CONF
             fi
-            echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-            echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+            echo "" >> $NEW_BITCOIN_CONF
+            echo "" >> $NEW_BITCOIN_CONF
         fi
         rm -f $ASSUMEVALID_FILE
     fi
 
     # Update Debug Log Settings
     if [ -f /home/bitcoin/.mynode/keep_bitcoin_debug_log ] || [ -f /mnt/hdd/mynode/settings/keep_bitcoin_debug_log ]; then
-        sed -i "s/shrinkdebugfile=.*/shrinkdebugfile=0/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        sed -i "s/shrinkdebugfile=.*/shrinkdebugfile=0/g" $NEW_BITCOIN_CONF
     fi
 
     # append BIP-110 / RDTS settings if needed
     CHECK_CONSENSUS=$(cat /home/bitcoin/.mynode/bitcoin_version | head -n 1)
     if [ "$CHECK_CONSENSUS" == "29.3.3-knots" ] || [ "$CHECK_CONSENSUS" == "bip110_autoupdate" ]; then
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "# BIP-110 / RDTS Settings (BIP 110 version of Bitcoin detected - $CHECK_CONSENSUS)" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "consensusrules=rdts" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        echo "" >> $NEW_BITCOIN_CONF
+        echo "# BIP-110 / RDTS Settings (BIP 110 version of Bitcoin detected - $CHECK_CONSENSUS)" >> $NEW_BITCOIN_CONF
+        echo "consensusrules=rdts" >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
     fi
 
-    echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-    echo "#########################################" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+    echo "" >> $NEW_BITCOIN_CONF
+    echo "#########################################" >> $NEW_BITCOIN_CONF
 
     # Append "post" config
     if [ -f /mnt/hdd/mynode/settings/bitcoin_extra_config.conf ]; then
@@ -167,13 +172,13 @@ else
         sync
     fi
     if [ -f /mnt/hdd/mynode/settings/bitcoin_post_config.conf ]; then
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "### Custom Post BTC Config ##############" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        cat /mnt/hdd/mynode/settings/bitcoin_post_config.conf >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "#########################################" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
-        echo "" >> /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        echo "" >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
+        echo "### Custom Post BTC Config ##############" >> $NEW_BITCOIN_CONF
+        cat /mnt/hdd/mynode/settings/bitcoin_post_config.conf >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
+        echo "#########################################" >> $NEW_BITCOIN_CONF
+        echo "" >> $NEW_BITCOIN_CONF
     fi
 fi
 
@@ -193,8 +198,8 @@ if [ "${1:-}" = "--from-service" ] && [ -f /mnt/hdd/mynode/settings/.bitcoin_rei
         echo "# One-time reindex requested in Settings (gone on the next start)" > $CONF_TMP
         echo "$REINDEX_OPTION" >> $CONF_TMP
         echo "" >> $CONF_TMP
-        cat /mnt/hdd/mynode/bitcoin/bitcoin.conf >> $CONF_TMP
-        cat $CONF_TMP > /mnt/hdd/mynode/bitcoin/bitcoin.conf
+        cat $NEW_BITCOIN_CONF >> $CONF_TMP
+        cat $CONF_TMP > $NEW_BITCOIN_CONF
         rm -f $CONF_TMP
         echo "$REINDEX_TYPE" > /mnt/hdd/mynode/.bitcoin_reindex_running
     fi
@@ -206,25 +211,26 @@ fi
 case $- in *x*) GEN_BITCOIN_CONFIG_XTRACE=1 ;; *) GEN_BITCOIN_CONFIG_XTRACE=0 ;; esac
 set +x
 PW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
-RPCAUTH=$(printf '%s\n' "$PW" | gen_rpcauth.py mynode -)
+RPCAUTH=$(printf '%s\n' "$PW" | python3 -I /usr/bin/gen_rpcauth.py mynode -)
 unset PW
 if [ $GEN_BITCOIN_CONFIG_XTRACE = 1 ]; then set -x; fi
-#sed -i "s/rpcpassword=.*/rpcpassword=$PW/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-sed -i "s/rpcauth=.*/$RPCAUTH/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
-
-chown bitcoin:bitcoin /mnt/hdd/mynode/bitcoin/bitcoin.conf
+#sed -i "s/rpcpassword=.*/rpcpassword=$PW/g" $NEW_BITCOIN_CONF
+sed -i "s/rpcauth=.*/$RPCAUTH/g" $NEW_BITCOIN_CONF
 
 # Apps have Bitcoin RPC logins of their own, kept in a file that bitcoin.conf includes (see
 # mynode_app_credentials.sh), so the rpcauth line above stays the only one in bitcoin.conf.
 # Bitcoin does not start when an included file is missing, so an include line that came in with a
 # custom config is taken out first. mynode_startup.sh sources this script and stops on a failed
 # command, so neither step may fail.
-sed -i '\|^[[:space:]]*includeconf=/var/lib/mynode/bitcoin_app_rpc\.conf[[:space:]]*$|d' /mnt/hdd/mynode/bitcoin/bitcoin.conf || true
-/usr/bin/mynode_app_credentials.sh bitcoin_rpc_config || true
+sed -i '\|^[[:space:]]*includeconf=/var/lib/mynode/bitcoin_app_rpc\.conf[[:space:]]*$|d' $NEW_BITCOIN_CONF || true
+/usr/bin/mynode_app_credentials.sh bitcoin_rpc_config $NEW_BITCOIN_CONF || true
+
+/usr/bin/mynode_write_as_user.sh bitcoin 644 /mnt/hdd/mynode/bitcoin/bitcoin.conf < $NEW_BITCOIN_CONF || true
 
 # Run i2pd when Bitcoin uses it or when it was turned on in Settings
-if grep -q "^i2psam=" /mnt/hdd/mynode/bitcoin/bitcoin.conf; then
+if grep -q "^i2psam=" $NEW_BITCOIN_CONF; then
     systemctl enable --now --no-block i2pd || true
 elif [ ! -f /mnt/hdd/mynode/settings/i2pd_enabled ]; then
     systemctl disable --now --no-block i2pd || true
 fi
+rm -f $NEW_BITCOIN_CONF

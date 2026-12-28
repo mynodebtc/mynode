@@ -233,11 +233,6 @@ useradd -p $(openssl passwd -1 bolt) -m -s /bin/bash admin || true
 # Initialize Users
 /bin/bash $TMP_INSTALL_PATH/usr/bin/mynode_initialize_users.sh
 
-# Setup bitcoin user folders
-mkdir -p /home/bitcoin/.mynode/
-chown bitcoin:bitcoin /home/bitcoin
-chown -R bitcoin:bitcoin /home/bitcoin/.mynode/
-
 # Update host info
 echo "mynode" > /etc/hostname
 sed -i 's/rock64/mynode/g' /etc/hosts
@@ -269,10 +264,10 @@ fi
 # Import Keys
 # App release signing keys ship in the rootfs (see scripts/check_release_keys.sh)
 gpg --batch --import $TMP_INSTALL_PATH/usr/share/mynode/release_keys/*.asc || true
-wget -q https://deb.torproject.org/torproject.org/A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89.asc -O- | apt-key add - # Tor
+download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT
+apt-key add /usr/share/keyrings/tor.gpg
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 648ACFD622F3D138     # Debian Backports
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9     # Debian Backports
-apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 66F6C87B98EBCFE2   # I2P (R4SAS)
 
 # Update OS
 apt -y update # Needed to accept new repos
@@ -534,7 +529,7 @@ fi
 
 # Install docker
 mkdir -p /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --batch --yes --dearmor -o /etc/apt/keyrings/docker.gpg
+download_apt_key https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.gpg $DOCKER_KEY_FINGERPRINT
 echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
   $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
@@ -564,7 +559,6 @@ systemctl -f enable docker.service
 
 groupadd docker || true
 usermod -aG docker admin
-usermod -aG docker bitcoin
 usermod -aG docker root
 
 # Install Log2Ram
@@ -635,10 +629,10 @@ if [ "$CURRENT" != "$BTC_VERSION" ]; then
     install -m 0755 -o root -g root -t /usr/local/bin bitcoin/bin/*
     
     if [ ! -L /home/bitcoin/.bitcoin ]; then
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/bitcoin /home/bitcoin/.bitcoin
+        ln -s /mnt/hdd/mynode/bitcoin /home/bitcoin/.bitcoin
     fi
     if [ ! -L /home/bitcoin/.lnd ]; then
-        sudo -u bitcoin ln -s /mnt/hdd/mynode/lnd /home/bitcoin/.lnd
+        ln -s /mnt/hdd/mynode/lnd /home/bitcoin/.lnd
     fi
     mkdir -p /home/admin/.bitcoin
     echo $BTC_VERSION > $BTC_VERSION_FILE
@@ -793,8 +787,8 @@ CURRENT=""
 if [ -f $LIT_VERSION_FILE ]; then
     CURRENT=$(cat $LIT_VERSION_FILE)
 fi
-# Also install when frcli is missing (devices with LiT from before it was installed)
-if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
+# Also install when frcli or tapcli is missing (devices with LiT from before they were installed)
+if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ] || [ ! -f /usr/local/bin/tapcli ]; then
     # Download and install lit
     rm -rf /opt/download
     mkdir -p /opt/download
@@ -814,7 +808,7 @@ if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
         # Install lit
         tar -xzf lightning-terminal-*.tar.gz
         mv $LIT_ARCH-$LIT_VERSION lightning-terminal
-        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli
+        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli lightning-terminal/tapcli
 
         # Mark current version
         echo $LIT_VERSION > $LIT_VERSION_FILE
@@ -869,7 +863,6 @@ cd ~
 
 # Setup "install" location for some apps
 mkdir -p /opt/mynode
-chown -R bitcoin:bitcoin /opt/mynode
 
 
 # Install LND Hub
@@ -950,12 +943,10 @@ touch /home/bitcoin/.mynode/install_mempool
 touch /home/bitcoin/.mynode/install_btcpayserver
 
 # SKIPPING SPECTER - OPTIONAL APP
-# SKIPPING LNBITS - OPTIONAL APP
 # SKIPPING CKBUNKER - OPTIONAL APP
 # SKIPPING SPHINX - OPTIONAL APP
 # SKIPPING BOS - OPTIONAL APP
 # SKIPPING PYBLOCK - OPTIONAL APP
-# SKIPPING WARDEN - OPTIONAL APP
 
 
 # Make sure we are using legacy iptables

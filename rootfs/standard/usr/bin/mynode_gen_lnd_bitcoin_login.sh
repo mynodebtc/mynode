@@ -1,27 +1,58 @@
 #!/bin/bash
 
 # Makes LND log in to Bitcoin with its own RPC login (see mynode_app_credentials.sh) by adding a
-# few lines to the lnd.conf that mynode_gen_lnd_config.sh has just written. The password is not
-# one of them: LND reads it from BTC_RPC_PASSWORD, which lnd.service loads from the login's
-# environment file.
+# few lines to the lnd.conf that mynode_gen_lnd_config.sh is making. The password is not one of
+# them: LND reads it from BTC_RPC_PASSWORD, which lnd.service loads from the login's environment
+# file.
 #
 # LND does not start with only some of the lines, or with a login Bitcoin refuses. So they are
 # added only when Bitcoin accepts the login right now, and a config that has Bitcoin RPC settings
-# of its own is left as it is. In every other case LND reads Bitcoin's cookie, as before.
+# of its own is left as it is. In every other case LND reads a copy of Bitcoin's cookie, made here
+# every time LND starts, since the lnd user cannot open Bitcoin's folder.
+#
+# Usage: mynode_gen_lnd_bitcoin_login.sh <lnd.conf>
 
 source /usr/share/mynode/mynode_config.sh
 
-LND_CONF=/mnt/hdd/mynode/lnd/lnd.conf
-BITCOIN_CONF=/mnt/hdd/mynode/bitcoin/bitcoin.conf
+LND_CONF="$1"
+BITCOIN_DIR=/mnt/hdd/mynode/bitcoin
+BITCOIN_CONF=$BITCOIN_DIR/bitcoin.conf
 LOGIN_ENV=$APP_CREDENTIALS_DIR/lnd/bitcoin_rpc.env
+# Where LND looks for bitcoin.conf and the cookie. It is only there while LND uses the cookie.
+LND_BITCOIN_DIR=/home/lnd/.bitcoin
 # lightning_info.py has these two lines too
 BLOCK_BEGIN="# LND's own Bitcoin RPC login (MyNode adds these lines every time LND starts)"
 BLOCK_END="# End of LND's own Bitcoin RPC login"
 
+copy_cookie() {
+    local folder
+    install -d -m 755 -o root -g root $LND_BITCOIN_DIR $LND_BITCOIN_DIR/testnet3 || return 1
+    # Without datadir, LND looks for the cookie next to bitcoin.conf
+    grep -v '^[[:space:]]*datadir[[:space:]]*=' $BITCOIN_CONF | \
+        install -m 644 /dev/stdin $LND_BITCOIN_DIR/bitcoin.conf
+    for folder in . testnet3; do
+        if [ -f $BITCOIN_DIR/$folder/.cookie ]; then
+            # Read as the bitcoin user, since the folder is not root's
+            runuser -u bitcoin -- cat $BITCOIN_DIR/$folder/.cookie | \
+                install -m 600 -o lnd -g lnd /dev/stdin $LND_BITCOIN_DIR/$folder/.cookie
+        fi
+    done
+}
+
 keep_cookie() {
     echo "LND uses Bitcoin's cookie: $1"
+    if [ -f "$LND_CONF" ]; then
+        # A login of the user's own needs no cookie
+        if ! grep -qiE '^[[:space:]]*bitcoind\.rpcpass[[:space:]]*=' "$LND_CONF"; then
+            copy_cookie || echo "Could not copy Bitcoin's cookie for LND"
+        fi
+        # Settings that name Bitcoin's own folder, or files in it
+        sed -i -E "s#^([[:space:]]*bitcoind\.(dir|config|rpccookie)[[:space:]]*=[[:space:]]*)($BITCOIN_DIR|/home/bitcoin/\.bitcoin)(/|[[:space:]]|\$)#\1$LND_BITCOIN_DIR\4#I" "$LND_CONF"
+    fi
     exit 0
 }
+
+rm -rf $LND_BITCOIN_DIR
 
 if [ ! -f "$LND_CONF" ]; then
     keep_cookie "there is no lnd.conf"

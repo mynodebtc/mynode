@@ -59,9 +59,42 @@ function get_release {
 
 get_release
 
+# This also runs from the unpacked rootfs during setup, before MyNode's files are installed
+source "$(dirname "$0")/../mynode_app_versions.sh"
+
+KEYRING=/usr/share/keyrings/i2pd.gpg
+
 echo "Importing signing key"
-wget -q -O - https://repo.i2pd.xyz/r4sas.gpg | apt-key --keyring /etc/apt/trusted.gpg.d/i2pd.gpg add -
+if ! download_apt_key https://repo.i2pd.xyz/r4sas.gpg $KEYRING $I2P_KEY_FINGERPRINT && [ ! -f $KEYRING ]; then
+	# Use the copy that older versions added to apt's own keyrings
+	OLD_KEY=$(mktemp)
+	apt-key export $I2P_KEY_FINGERPRINT > "$OLD_KEY"
+	save_apt_key "$OLD_KEY" $KEYRING $I2P_KEY_FINGERPRINT
+	rm -f "$OLD_KEY"
+fi
 
 echo "Adding APT repository"
-echo "deb https://repo.i2pd.xyz/$DIST $RELEASE main" > /etc/apt/sources.list.d/i2pd.list
-echo "deb-src https://repo.i2pd.xyz/$DIST $RELEASE main" >> /etc/apt/sources.list.d/i2pd.list
+# Only use the repository for i2pd
+mkdir -p /etc/apt/preferences.d
+cat > /etc/apt/preferences.d/i2pd << EOF
+Package: *
+Pin: origin "repo.i2pd.xyz"
+Pin-Priority: -1
+
+Package: i2pd
+Pin: origin "repo.i2pd.xyz"
+Pin-Priority: 500
+EOF
+# Without the key, leave the repository commented out and use Debian's i2pd
+COMMENT=""
+if [ ! -f $KEYRING ]; then
+	COMMENT="#"
+fi
+echo "${COMMENT}deb [signed-by=$KEYRING] https://repo.i2pd.xyz/$DIST $RELEASE main" > /etc/apt/sources.list.d/i2pd.list
+echo "${COMMENT}deb-src [signed-by=$KEYRING] https://repo.i2pd.xyz/$DIST $RELEASE main" >> /etc/apt/sources.list.d/i2pd.list
+
+# Remove the key from apt's own keyrings
+rm -f /etc/apt/trusted.gpg.d/i2pd.gpg /etc/apt/trusted.gpg.d/i2pd.gpg~
+if [ -f /etc/apt/trusted.gpg ]; then
+	apt-key --keyring /etc/apt/trusted.gpg del $I2P_KEY_FINGERPRINT || true
+fi

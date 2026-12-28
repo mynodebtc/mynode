@@ -612,6 +612,12 @@ table.bitcoin_table td {
     vertical-align: middle;
     padding: 5px 10px 5px 10px;
 }
+.tx_index_note {
+    max-width: 260px;
+    margin: 6px auto 4px auto;
+    font-size: 13px;
+    text-align: center;
+}
 
 .content_block {
     width: 600px;
@@ -2459,6 +2465,17 @@ html:has(.mn_section_nav) {
     margin: 6px 0 0 10px;
 }
 .ui-dialog .app_access_note {
+    margin-left: 0;
+}
+/* App Permissions as a tile, on the pages of apps that have their own page */
+.app_access_tile {
+    max-width: 600px;
+}
+.app_access_tile .info_tile_contents {
+    text-align: left;
+}
+.app_access_tile .app_access_table,
+.app_access_tile .app_access_note {
     margin-left: 0;
 }
 .app_access_heading {

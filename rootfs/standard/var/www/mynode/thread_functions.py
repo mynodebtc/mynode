@@ -173,6 +173,7 @@ def update_lnd_info_thread():
     try:
         # Get LND info
         update_lightning_info()
+        update_lnd_announced_addresses()
     except Exception as e:
         log_message("CAUGHT update_lnd_info_thread EXCEPTION: " + str(e))
 

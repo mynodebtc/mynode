@@ -27,7 +27,8 @@ while true; do
         if [ ! -f /mnt/hdd/mynode/bitcoin/bitcoin_whitepaper.pdf ]; then
             sudo -u bitcoin bitcoin-cli getrawtransaction 54e48e5f5c656b26c3bca14a8c95aa583d07ebe84dde3b7dd4a78f4e4186e713 true | \
                 jq -r '.vout[].scriptPubKey.asm' | cut -c3- | \
-                xxd -p -r | tail +9c | head -c 184292 > /mnt/hdd/mynode/bitcoin/bitcoin_whitepaper.pdf || \
+                xxd -p -r | tail +9c | head -c 184292 | \
+                /usr/bin/mynode_write_as_user.sh bitcoin 644 /mnt/hdd/mynode/bitcoin/bitcoin_whitepaper.pdf || \
                 rm -f /mnt/hdd/mynode/bitcoin/bitcoin_whitepaper.pdf || true
         fi
     fi

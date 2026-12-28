@@ -159,7 +159,18 @@
                             <th>Version</th>
                             <td>{{version}}</td>
                         </tr>
+                        {% if tx_index_percent != None %}
+                        <tr>
+                            <th>Transaction Index</th>
+                            <td>Building, {{tx_index_percent}}%</td>
+                        </tr>
+                        {% endif %}
                     </table>
+                    {% if tx_index_percent != None %}
+                    <p class="tx_index_note">
+                        Mempool stops updating and Explorer can't find recent transactions until this finishes. Everything else keeps working.
+                    </p>
+                    {% endif %}
                 </div>
             </div>
 

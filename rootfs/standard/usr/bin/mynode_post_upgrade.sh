@@ -136,10 +136,9 @@ if ! skip_base_upgrades ; then
 
     # Import Keys (app release signing keys are imported from the rootfs above)
     set +e
-    wget -q https://deb.torproject.org/torproject.org/A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89.asc -O- | apt-key add - # Tor
+    download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT && apt-key add /usr/share/keyrings/tor.gpg
     apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 648ACFD622F3D138   # Debian Backports
     apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9   # Debian Backports
-    apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 66F6C87B98EBCFE2   # I2P (R4SAS)
     gpg --no-default-keyring --keyring /usr/share/keyrings/nodesource.gpg --keyserver keyserver.ubuntu.com --recv-keys 6F71F525282841EEDAF851B42F59B5F99B1BE0B4 # NodeJS
     set -e
 
@@ -332,7 +331,6 @@ if ! skip_base_upgrades ; then
 
         # Mark apps using python as needing re-install
         rm -f /home/bitcoin/.mynode/specter_version
-        rm -f /home/bitcoin/.mynode/pyblock_version
         rm -f /home/bitcoin/.mynode/ckbunker_version
         rm -f /home/bitcoin/.mynode/joininbox_version_latest
 
@@ -462,7 +460,7 @@ if ! skip_base_upgrades ; then
     
     # Install Docker
     mkdir -p /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --batch --yes --dearmor -o /etc/apt/keyrings/docker.gpg
+    download_apt_key https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.gpg $DOCKER_KEY_FINGERPRINT || true
     echo \
         "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
         $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
@@ -492,8 +490,8 @@ if ! skip_base_upgrades ; then
 
     groupadd docker || true
     usermod -aG docker admin
-    usermod -aG docker bitcoin
     usermod -aG docker root
+    rm -rf /home/bitcoin/.docker
 
 
     # Install node packages
@@ -712,8 +710,8 @@ CURRENT=""
 if [ -f $LIT_VERSION_FILE ]; then
     CURRENT=$(cat $LIT_VERSION_FILE)
 fi
-# Also install when frcli is missing (devices with LiT from before it was installed)
-if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
+# Also install when frcli or tapcli is missing (devices with LiT from before they were installed)
+if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ] || [ ! -f /usr/local/bin/tapcli ]; then
     # Download and install lit
     rm -rf /opt/download
     mkdir -p /opt/download
@@ -731,7 +729,7 @@ if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
         # Install lit
         tar -xzf lightning-terminal-*.tar.gz
         mv $LIT_ARCH-$LIT_VERSION lightning-terminal
-        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli
+        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli lightning-terminal/tapcli
 
         # Mark current version
         echo $LIT_VERSION > $LIT_VERSION_FILE
@@ -997,14 +995,14 @@ if [ -f $LNDG_VENV_CFG ] && ! grep -q "^home = /usr/local/lib/mynode/python/" $L
 fi
 
 # Reinstall these apps when their venv is missing or not on the Python for apps
-for VENV_APP in specter ckbunker pyblock wardenterminal lndmanage; do
+for VENV_APP in specter ckbunker lndmanage; do
     if should_install_app $VENV_APP && has_app_python && ! venv_uses_app_python /opt/mynode/$VENV_APP/env; then
         rm -f /home/bitcoin/.mynode/${VENV_APP}_version /mnt/hdd/mynode/settings/${VENV_APP}_version
     fi
 done
 
-# Warden Terminal and lndmanage are installed again when their lock file changed too
-for VENV_APP in wardenterminal lndmanage; do
+# lndmanage is installed again when its lock file changed too
+for VENV_APP in lndmanage; do
     LOCK_HASH=$(sha256sum < /usr/share/mynode/venvs/$VENV_APP.lock | cut -d' ' -f1)
     if should_install_app $VENV_APP && has_app_python && \
        [ "$(cat /opt/mynode/$VENV_APP/env/.mynode_lock_sha256 2> /dev/null)" != "$LOCK_HASH" ]; then
@@ -1019,6 +1017,17 @@ for TOOL in bos lntop noscl; do
         rm -f /home/bitcoin/.mynode/${TOOL}_version /mnt/hdd/mynode/settings/${TOOL}_version
     fi
 done
+
+# Install these apps again when their image was not built by MyNode (older versions used the
+# app's own image as it is)
+for APP in lnbits netdata; do
+    if should_install_app $APP && [ ! -f /opt/mynode/$APP/Dockerfile ]; then
+        rm -f /home/bitcoin/.mynode/${APP}_version /mnt/hdd/mynode/settings/${APP}_version
+    fi
+done
+if should_install_app mempool && [ ! -f /opt/mynode/mempool/web/Dockerfile ] && [ -z "$(get_mempool_block_reason)" ]; then
+    rm -f /home/bitcoin/.mynode/mempool_version /mnt/hdd/mynode/settings/mempool_version
+fi
 
 # Upgrade Dynamic Applications
 mynode-manage-apps upgrade || true
@@ -1155,14 +1164,6 @@ rm -f /etc/systemd/system/mempoolspace.service
 rm -f /etc/systemd/system/poold.service
 rm -f /etc/systemd/system/loopd.service
 rm -f /etc/systemd/system/usb_driver_check.service
-
-# Lily Wallet has been removed - stop it once (it can be started again from its app page)
-if [ ! -f /home/bitcoin/.mynode/.lilywallet_stopped ]; then
-    systemctl stop lilywallet > /dev/null 2>&1 || true
-    systemctl disable lilywallet > /dev/null 2>&1 || true
-    rm -f /mnt/hdd/mynode/settings/lilywallet_enabled
-    touch /home/bitcoin/.mynode/.lilywallet_stopped
-fi
 
 # Reload service settings
 systemctl daemon-reload

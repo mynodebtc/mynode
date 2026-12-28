@@ -14,20 +14,59 @@
     "description": [
         "PyBlock is a Bitcoin Dashboard with a Cypherpunk aesthetic."
     ],
-    "linux_user": "bitcoin",
-    "latest_version": "v1.1.9",
+    "linux_user": "pyblock",
+    "linux_user_in_bitcoin_group": false,
+    "bitcoin_rpc_methods": [
+        "getbestblockhash",
+        "getblock",
+        "getblockchaininfo",
+        "getblockcount",
+        "getblockhash",
+        "getchaintips",
+        "getmempoolinfo",
+        "getmininginfo",
+        "getnettotals",
+        "getnetworkinfo",
+        "getpeerinfo",
+        "getrawmempool",
+        "getrawtransaction",
+        "gettxout",
+        "gettxoutsetinfo",
+        "help",
+        "uptime"
+    ],
+    "access_note": "PyBlock runs only when you start it in a terminal. Its menus can download other programs, which get the same access as PyBlock.",
+    "docker": {
+        "build": true,
+        "terminal": true,
+        "data_path": "/data",
+        "credentials_path": "/credentials",
+        "platform_files": {
+            "bitcoin_cli": "/usr/local/bin/bitcoin-cli"
+        },
+        "host_access": true,
+        "memory": "2g",
+        "env": {
+            "HOME": "/data",
+            "TERM": "xterm-256color"
+        }
+    },
+    "latest_version": "v4.0",
     "supported_archs": [
         "aarch64",
         "x86_64"
     ],
     "download_type": "source",
     "download_source_url": "https://github.com/curly60e/pyblock/archive/refs/tags/{VERSION}.tar.gz",
-    "download_source_sha256": "v1.1.9 f4dcfc632f248109b5dd0cee03ca37e46ad273ec75a08aff16cde21d9e68df93",
+    "download_source_sha256": "v4.0 ef34aa1fa23cd22a1bd976dce3a5e9573d851bf89d70b7e260997afe411fb36e",
+    "install_env_vars": {
+        "IMAGE_DIGEST": "3.12.16-slim-bookworm sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+    },
     "supports_testnet": false,
     "http_port": null,
     "https_port": null,
     "requires_bitcoin": false,
-    "requires_docker_image_installation": false,
+    "requires_docker_image_installation": true,
     "requires_electrs": false,
     "requires_lightning": false,
     "show_on_application_page": true,
@@ -41,17 +80,17 @@
         {
             "heading": "Instructions",
             "content": [
-                "PyBlock is a tool for viewing and interacting with your node.",
+                "PyBlock is a tool for viewing your node.",
                 "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
                 "Once you have terminal access, run the following command: sudo mynode-pyblock",
                 "Enter your MyNode password when prompted.",
-                "The first time running PyBlock, you may be prompted for various node information. For more information on filling it out, see the PyBlock GitHub page.",
+                "PyBlock can read your Bitcoin node. Its Bitcoin wallet page and its Lightning pages do not work, since it has no access to your wallets.",
+                "Programs you download from its menus run only inside PyBlock. They and their files are kept in /mnt/hdd/mynode/pyblock on your device.",
                 "Enjoy PyBlock!"
             ]
         }
     ],
     "can_uninstall": true,
-    "access_type": "command_line",
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_premium": false,

@@ -12,13 +12,24 @@ echo "==================== INSTALLING APP ===================="
 # has already been downloaded and extracted. Any additional env variables specified
 # in the JSON file are also present.
 
-# Make venv (64-bit only, on the Python for apps). pyblock.lock pins the packages with hashes.
-mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
-mynode-uv pip install --require-hashes --config-file /usr/share/mynode/venvs/pyblock.uv.toml \
-    --python env/bin/python -r /usr/share/mynode/venvs/pyblock.lock
+# The Peers Monitor page closes when Bitcoin leaves out a field, such as startingheight in newer versions
+sed -i -E "s/peer\['([a-z]+)'\]/peer.get('\1')/g" pybitblock/peers_monitor.py
 
-# Copy default settings files
-mkdir -p config
-cp -f app_data/*.conf config/
+# MyNode builds the Docker image from this folder next ("docker" in pyblock.json): PyBlock on
+# Python's own image, with the packages pinned in app_data/requirements.lock and the programs its
+# menus use. IMAGE_DIGEST ("<tag> <digest>") is set from install_env_vars in pyblock.json.
+cat << EOF2 > Dockerfile
+FROM python:${IMAGE_DIGEST%% *}@${IMAGE_DIGEST##* }
+
+RUN apt-get update && \\
+    apt-get install -y --no-install-recommends ca-certificates curl git gnupg hexyl jq procps unzip wget xxd && \\
+    rm -rf /var/lib/apt/lists/*
+COPY app_data/requirements.lock /app/requirements.lock
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary embit -r /app/requirements.lock
+COPY pybitblock /app/pybitblock
+COPY app_data/start_pyblock.sh /app/start_pyblock.sh
+RUN chmod -R a+rX /app
+CMD ["sh", "/app/start_pyblock.sh"]
+EOF2
 
 echo "================== DONE INSTALLING APP ================="

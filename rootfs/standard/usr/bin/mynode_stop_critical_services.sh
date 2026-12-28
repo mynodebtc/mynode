@@ -17,17 +17,10 @@ mynode-manage-apps stop
 
 # Stop additional services
 date
-systemctl stop glances netdata
+systemctl stop glances
 date
-systemctl stop btcpayserver lnbits
+systemctl stop btcpayserver
 date
-systemctl stop mempool  
-date
-
-
-if [ "$(systemctl is-active docker)" = "active" ] && [ -f /mnt/hdd/mynode/dojo/docker/my-dojo/dojo.sh ]; then
-    /mnt/hdd/mynode/dojo/docker/my-dojo/dojo.sh stop || true
-fi
 
 
 # Stop core services

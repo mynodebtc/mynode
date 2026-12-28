@@ -8,21 +8,24 @@ from systemctl_info import *
 from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
-from application_access import get_application_access, is_app_user_in_docker_group
+from application_access import get_application_access
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_reserved_app_name, load_app_definition
+from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside
 import copy
 import glob
 import re
 import json
 import time
 import subprocess
-import importlib
 import os
+import stat
 import tempfile
 
 # Globals
 DYNAMIC_APPLICATIONS_FOLDER = "/usr/share/mynode_apps"
 BLOCKED_APPLICATIONS_FOLDER = "/var/lib/mynode/blocked_apps"
+PACKAGE_BLOCK_REASON = "Needs an update"    # For an app that cannot be loaded (see application_package.py)
 
 # Cached data
 JSON_APPLICATION_CACHE_FILE = "/run/mynode/app_cache.json"
@@ -197,7 +200,18 @@ def replace_app_info_variables(app_data, text):
     text = text.replace("{LOCAL_IP_ADDRESS}", get_local_ip())
     return text
 
+def is_app_removed(app):
+    return app["access_type"] == "removed"
+
 def get_app_not_supported_reason(app):
+    # Removed apps can only be uninstalled
+    if is_app_removed(app):
+        return "No longer available"
+
+    # An app that cannot be loaded. Its Marketplace page lists the reasons.
+    if app["package_errors"]:
+        return PACKAGE_BLOCK_REASON
+
     # Check device architecture
     if app["supported_archs"] and get_device_arch() not in app["supported_archs"]:
         if get_device_bits() == 32:
@@ -213,7 +227,7 @@ def get_app_not_supported_reason(app):
         for required_app_short_name in app["installed_app_dependencies"]:
             if not is_installed(required_app_short_name):
                 required_app = get_application(required_app_short_name)
-                return f"Requires {required_app['name']} to be installed"
+                return "Requires {} to be installed".format(required_app["name"] if required_app else required_app_short_name)
     return ""
 
 def is_app_supported(app):
@@ -221,7 +235,8 @@ def is_app_supported(app):
 
 def get_app_block_reason(short_name):
     # Startup leaves a file here for an app that can't run on this device, holding the reason.
-    # The app's service has a condition on the same file.
+    # The app's service has a condition on the same file. Loading the apps leaves one for an app
+    # that cannot be loaded (see refuse_application).
     try:
         with open(os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)) as f:
             reason = f.readline().strip()
@@ -248,6 +263,9 @@ def apply_version_override(app):
                 app[setting] = copy.deepcopy(override[setting])
         return
 
+# The parts of MyNode that run as the lnd user. No other app can.
+LND_USER_APPS = ["lnd", "loop", "pool", "lit"]
+
 def initialize_application_defaults(app):
     if not "name" in app: app["name"] = "NO_NAME"
     if not "short_name" in app: app["short_name"] = "NO_SHORT_NAME"
@@ -268,20 +286,26 @@ def initialize_application_defaults(app):
     if not "lnd_permissions" in app: app["lnd_permissions"] = []
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
-    # Read only for App Permissions: see the settings table in doc/applications.md
+    # For App Permissions: see the settings table in doc/applications.md
     if not "access_type" in app: app["access_type"] = ""        # command_line, exception or removed
     if not "access_uses" in app: app["access_uses"] = []        # Areas a command-line tool uses
     if not "access_from" in app: app["access_from"] = ""        # The app entry whose services are this app's
     if not "access_account" in app: app["access_account"] = ""  # A built-in app's account, when not linux_user
     # How to start the app's container, for apps started by mynode-app-docker
     if not "docker" in app: app["docker"] = None
+    # What the app's service can use besides its own files (see application_sandbox.py)
+    if not "sandbox" in app: app["sandbox"] = None
     if not is_safe_name(app["linux_user"]):
         log_message("App {} has an unusable linux_user, using bitcoin".format(app["short_name"]))
+        app["linux_user"] = "bitcoin"
+    if app["linux_user"] == "lnd" and app["short_name"] not in LND_USER_APPS:
+        log_message("App {} cannot use the lnd user, using bitcoin".format(app["short_name"]))
         app["linux_user"] = "bitcoin"
     if not "supported_archs" in app: app["supported_archs"] = None 
     if not "minimum_debian_version" in app: app["minimum_debian_version"] = 10
     if not "installed_app_dependencies" in app: app["installed_app_dependencies"] = []    # Prevents installation unless these apps are installed
     if not "version_overrides" in app: app["version_overrides"] = []    # Other versions for older devices
+    if not "package_errors" in app: app["package_errors"] = []
     apply_version_override(app)
     if not "previous_install_folder" in app: app["previous_install_folder"] = None
     if not "command_path" in app: app["command_path"] = None    # A command-line tool's program in its install folder
@@ -295,7 +319,7 @@ def initialize_application_defaults(app):
     if not "http_port" in app: app["http_port"] = None
     if not "https_port" in app: app["https_port"] = None
     if not "extra_ports" in app: app["extra_ports"] = []
-    if not "nginx" in app: app["nginx"] = None      # Settings MyNode makes the app's nginx config from, instead of a file in the app folder
+    if not "nginx" in app: app["nginx"] = None      # Settings MyNode makes the app's nginx config from (see application_nginx.py)
     # The port the app listens on at 127.0.0.1, behind nginx on http_port and https_port.
     # Set it to null in the app JSON for an app that does not follow this.
     if not "internal_port" in app: app["internal_port"] = get_default_internal_port(app["http_port"])
@@ -350,7 +374,7 @@ def initialize_application_defaults(app):
     if not "app_page_show_open_button" in app: app["app_page_show_open_button"] = True
     if not "app_page_additional_buttons" in app: app["app_page_additional_buttons"] = []
     if not "app_page_content" in app: app["app_page_content"] = []
-    if not "custom_app_page" in app: app["custom_app_page"] = False     # The app has its own page code in www/python instead of the standard app page
+    if not "app_page_secret" in app: app["app_page_secret"] = None     # A value the app page shows on request, from a file in the app's data folder
     if not "data_manageable" in app: app["data_manageable"] = False
     if not "login_username" in app: app["login_username"] = ""     # Shown with the generated app password, if the app has a username
 
@@ -371,7 +395,7 @@ def initialize_application_defaults(app):
         app["app_page_content"][i] = section
 
     # What the app can reach, for the app pages and the install prompt
-    app["access"] = get_application_access(app)
+    app["access"] = get_application_access(app) if not app["package_errors"] else None
 
     # This data will be initialized once all apps are loaded
     app["is_supported"] = None
@@ -416,16 +440,17 @@ def initialize_applications():
     # Load dynamic app JSON files
     dynamic_app_dir = get_dynamic_app_dir()
     dynamic_app_names = get_dynamic_app_names()
+    package_errors = get_dynamic_app_package_errors()
     for app_name in dynamic_app_names:
         try:
-            app_dir = dynamic_app_dir + "/" + app_name
-            with open(app_dir + "/" + app_name + ".json", 'r') as app_info_file:
-                app = json.load(app_info_file)
-                apps.append(initialize_application_defaults(app))
+            app = load_app_definition(dynamic_app_dir + "/" + app_name)
+            app["package_errors"] = package_errors.get(app_name, [])
+            apps.append(initialize_application_defaults(app))
 
         except Exception as e:
             log_message("ERROR: Could not initialize dynamic app {} - {}".format(app_name, str(e)))
             app = {"name":"???", "short_name": app_name, "error": "APP INIT EXCEPTION: {}".format(str(e))}
+            app["package_errors"] = ["Its JSON file cannot be used ({})".format(str(e))]
             apps.append( initialize_application_defaults( app ) )
 
     # An app whose services are another entry's shows that entry's permissions
@@ -585,6 +610,10 @@ def get_application_status_special(short_name):
             return "Setting up..."
     elif short_name == "electrs":
         return get_electrs_status()
+    elif short_name in ["btcrpcexplorer", "mempool"]:
+        # They look up transactions in Bitcoin's index
+        if get_bitcoin_tx_index_percent() != None:
+            return "Indexing, {}%".format(get_bitcoin_tx_index_percent())
     elif short_name == "jam":
         if not is_installed("joininbox"):
             return "Requires JoinMarket"
@@ -602,8 +631,8 @@ def get_application_status(short_name):
     # Get application
     app = get_application(short_name)
 
-    # Dojo and Whirlpool no longer run. Their tiles stay so they can be uninstalled.
-    if short_name in ["dojo", "whirlpool"]:
+    # Removed apps no longer run. Their tiles stay so they can be uninstalled.
+    if is_app_removed(app):
         return "No longer available"
 
     # An app this device can't run stays installed so it can be uninstalled
@@ -640,6 +669,10 @@ def get_application_status_color_special(short_name):
             return "yellow"
     elif short_name == "lnd":
         return get_lnd_status_color()
+    elif short_name == "mempool":
+        # It stops at the first new block until Bitcoin's transaction index is complete
+        if get_service_status_code("mempool") == 0 and get_bitcoin_tx_index_percent() != None:
+            return "yellow"
     elif short_name == "premium_plus":
         if has_premium_plus_token():
             if get_premium_plus_is_connected():
@@ -668,8 +701,8 @@ def get_application_status_color(short_name):
     if app["hide_status_icon"]:
         return "clear"
 
-    # Dojo and Whirlpool no longer run, and neither does an app this device can't run
-    if short_name in ["dojo", "whirlpool"] or get_app_block_reason(short_name) != "":
+    # Removed apps no longer run, and neither does an app this device can't run
+    if is_app_removed(app) or get_app_block_reason(short_name) != "":
         return "gray"
 
     # Check Disabled, Testnet, Lightning, Electrum requirements...
@@ -710,8 +743,8 @@ def clear_application_password(short_name):
     # A reinstalled app gets a new generated login password on its next start
     if not is_application_valid(short_name):
         return
-    # Alby Hub keeps its data across a reinstall, and its password with it
-    if short_name == "albyhub":
+    # Alby Hub and LNbits keep their data across a reinstall, and their password with it
+    if short_name in ["albyhub", "lnbits"]:
         return
     try:
         os.remove("/mnt/hdd/mynode/{}/.app_password".format(short_name))
@@ -761,15 +794,30 @@ def reset_all_app_passwords():
     for short_name in APPS_WITH_GENERATED_PASSWORD:
         reset_app_password(short_name)
 
+APP_PASSWORD_MAX_LENGTH = 1024
+
 def get_application_password(short_name):
-    # Login password MyNode set for the app (see save_app_default_password in mynode_functions.sh)
+    # Login password MyNode set for the app (see save_app_default_password in mynode_functions.sh).
+    # Only a regular file of a sensible size counts as one.
     if not is_application_valid(short_name):
         return ""
+    password_fd = None
     try:
-        with open("/mnt/hdd/mynode/{}/.app_password".format(short_name), "r") as f:
-            return f.read().strip()
-    except:
+        password_fd = os.open("/mnt/hdd/mynode/{}/.app_password".format(short_name),
+                              os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(password_fd).st_mode):
+            return ""
+        with os.fdopen(password_fd, "r") as password_file:
+            password_fd = None
+            password = password_file.read(APP_PASSWORD_MAX_LENGTH + 1).strip()
+    except Exception:
         return ""
+    finally:
+        if password_fd is not None:
+            os.close(password_fd)
+    if len(password) > APP_PASSWORD_MAX_LENGTH:
+        return ""
+    return password
 
 # How the app page shows the login password: "" (none), "user_set", or "hidden" (shown on request)
 def get_application_password_state(short_name):
@@ -873,9 +921,6 @@ def clear_custom_app_version(short_name):
 ######################################################################################
 ## Single Application Actions
 ######################################################################################
-# plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
-APP_USER_GROUPS = ["plugdev", "debian-tor"]
-
 # Where the commands of command-line tools are linked (see command_path)
 APP_COMMANDS_FOLDER = "/usr/local/bin"
 
@@ -892,15 +937,13 @@ def create_application_user(app_data):
         else:
             remove_user_from_group(username, "bitcoin")
 
-    # If docker app, add them to docker
-    if is_app_user_in_docker_group(app_data):
-        add_user_to_group(username, "docker")
-    elif username not in ["bitcoin", "root", "admin"]:
+    # Root starts the containers of apps, so the app's user is not in the docker group
+    if username not in ["root", "admin"]:
         remove_user_from_group(username, "docker")
 
     # Other groups an app's own user can ask for with linux_user_groups
     if username not in ["bitcoin", "root", "admin"]:
-        for group in APP_USER_GROUPS:
+        for group in LINUX_USER_GROUPS:
             if group not in app_data["linux_user_groups"]:
                 remove_user_from_group(username, group)
             elif linux_group_exists(group):
@@ -908,7 +951,7 @@ def create_application_user(app_data):
             else:
                 log_message("  Group {} does not exist, {} was not added to it".format(group, username))
         for group in app_data["linux_user_groups"]:
-            if group not in APP_USER_GROUPS:
+            if group not in LINUX_USER_GROUPS:
                 log_message("  ERROR: linux_user_groups of {} has unknown group {}".format(app_data["short_name"], group))
 
 def update_application_folder_owner(app_data):
@@ -982,6 +1025,14 @@ def create_application_folders(app_data):
 def get_application_command_link(app_data):
     return "{}/{}".format(APP_COMMANDS_FOLDER, app_data["short_name"])
 
+# Whether there is a command of this name that is not the one in this install folder
+def is_other_command(name, install_folder):
+    for folder in ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]:
+        path = "{}/{}".format(folder, name)
+        if os.path.lexists(path) and not (os.path.islink(path) and os.readlink(path).startswith(install_folder + "/")):
+            return True
+    return False
+
 def install_application_command(app_data):
     # Put a command-line tool on the PATH, under the app's short name. Its install script runs as
     # the app's own user, which can't write there. The finished install folder is given to root, and
@@ -997,6 +1048,10 @@ def install_application_command(app_data):
         raise ValueError("The install did not make {}".format(program))
     if os.path.lexists(link) and not os.path.islink(link):
         raise ValueError("{} exists and is not a link".format(link))
+    # Only an app that comes with MyNode replaces a command, such as its older version
+    if app_data["short_name"] not in (get_shipped_app_names() or [app_data["short_name"]]) and \
+            is_other_command(app_data["short_name"], install_folder):
+        raise ValueError("There already is a command named {}".format(app_data["short_name"]))
 
     log_message("  Adding command {}...".format(link))
     run_linux_cmd(["chown", "-R", "root:root", install_folder])
@@ -1072,15 +1127,27 @@ def check_app_download_hash(app_data, path):
         raise ValueError("Download hash mismatch for {} {}".format(app_data["short_name"], version))
     log_message("  Download hash OK for {} {}".format(app_data["short_name"], version))
 
+# The pinned images of an app with "docker" set, as mynode-app-docker takes them: IMAGE_DIGEST in
+# install_env_vars, or <CONTAINER>_IMAGE_DIGEST for each container it pulls when it has several
+def get_docker_image_digests(app_data):
+    env_vars = app_data["install_env_vars"] or {}
+    if "containers" not in app_data["docker"]:
+        return [str(env_vars["IMAGE_DIGEST"])] if env_vars.get("IMAGE_DIGEST") else []
+    digests = []
+    for container in app_data["docker"]["containers"]:
+        digest = env_vars.get("{}_IMAGE_DIGEST".format(container["name"].upper().replace("-", "_")))
+        if digest and container.get("pull"):
+            digests.append("{} {}".format(container["name"], digest))
+    return digests
+
 # An app with "docker" set leaves its image to MyNode: its own user cannot use Docker
 def install_application_docker_image(app_data):
     if not app_data.get("docker"):
         return
     log_message("  Running install_application_docker_image...")
     cmd = ["/usr/bin/mynode-app-docker", "install", app_data["short_name"], "--version", str(app_data["latest_version"])]
-    digest = (app_data["install_env_vars"] or {}).get("IMAGE_DIGEST")
-    if digest:
-        cmd += ["--digest", str(digest)]
+    for digest in get_docker_image_digests(app_data):
+        cmd += ["--digest", digest]
     if app_data["has_custom_version"]:
         cmd.append("--custom")
     # Output goes to stderr, like the install script's, so it shows on the console
@@ -1138,7 +1205,11 @@ def install_application_tarball(app_data):
             run_linux_cmd(["sync"])
             check_app_download_hash(app_data, tarball)
             run_linux_cmd(["sudo", "-u", linux_user, "tar", "-xvf", tarball, "-C", extract_dir + "/"])
+            # Root's from here, so the app's user cannot change what is checked and copied
+            run_linux_cmd(["chown", "root:root", extract_dir])
             run_linux_cmd(["mv"] + glob.glob(extract_dir + "/*") + [extract_dir + "/app"])
+            if os.path.islink(extract_dir + "/app") or not os.path.isdir(extract_dir + "/app"):
+                raise ValueError("The download of {} is not a folder".format(app_data["short_name"]))
 
             # Move tarball contents to app folder
             run_linux_cmd(["rsync", "-var", "--delete-after", extract_dir + "/app/", app_data["install_folder"] + "/"])
@@ -1174,6 +1245,21 @@ def restart_application(short_name):
         return False
     finally:
         clear_service_status_cache()
+
+# The value an app's page shows on request (app_page_secret), such as a code to pair a phone. It is
+# read as the app's user, since the file is in the app's own folder.
+def get_application_page_secret(short_name):
+    app = get_application(short_name)
+    if app == None or not app["is_installed"] or not isinstance(app["app_page_secret"], dict):
+        return ""
+    filename = app["app_page_secret"].get("file")
+    if not is_safe_command_path(filename):
+        return ""
+    path = "{}/{}".format(app["storage_folder"], filename)
+    try:
+        return to_string(subprocess.check_output(["runuser", "-u", app["linux_user"], "--", "head", "-c", "4096", path], stderr=subprocess.DEVNULL)).strip()
+    except Exception:
+        return ""
 
 def backup_data_folder(app_data):
     log_message("  Running backup_data_folder...")
@@ -1236,38 +1322,18 @@ def get_dynamic_app_names():
     app_names = []
     for app_folder_name in os.listdir( app_dir ):
         if os.path.isdir(app_dir + "/" +app_folder_name):
-            if not is_safe_name(app_folder_name):
+            # Nothing is done with an app that has a name of MyNode's own, since the files to use or
+            # remove would be MyNode's
+            if not is_safe_name(app_folder_name) or is_reserved_app_name(app_folder_name):
                 log_message("Skipping app folder with unusable name: {}".format(app_folder_name))
                 continue
             app_names.append(app_folder_name)
     return app_names
 
-# Read from the app's JSON file, since this is asked before the app list is loaded
-def app_has_custom_page(app_name):
-    try:
-        with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
-            return json.load(f).get("custom_app_page", False) == True
-    except Exception:
-        return False
-
-def register_dynamic_app_flask_blueprints(flask_app):
-    try:
-        app_names = get_dynamic_app_names()
-        for app_name in app_names:
-            if not app_has_custom_page(app_name):
-                continue
-            if os.path.isfile("/var/www/mynode/app/{}/{}.py".format(app_name, app_name)):
-                log_message("Registering Flask Blueprint for {}".format(app_name))
-                try:
-                    mynode_app = getattr(importlib.import_module("app.{}.{}".format(app_name, app_name)), "mynode_{}".format(app_name))
-                    flask_app.register_blueprint(mynode_app, url_prefix="/app/{}".format(app_name))
-                except Exception as e:
-                    log_message("register_dynamic_app_flask_blueprints import error - ({})".format(str(e)))
-    except Exception as e:
-        log_message("register_dynamic_app_flask_blueprints error - ({})".format(str(e)))
-
 SERVICE_RESTRICTIONS_FILE = "/usr/share/mynode/mynode_service_restrictions.conf"
 SERVICE_RESTRICTIONS_LINK = "mynode_restrictions.conf"
+SANDBOX_LINK = "mynode_sandbox.conf"
+SANDBOX_PATHS_FILE = "mynode_sandbox_paths.conf"
 SERVICE_NAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]+$")    # joinmarket-api, ob-watcher, seed_bitcoin_peers
 
 # The user a service runs as and whether it starts Docker itself. None if there is no such service.
@@ -1297,51 +1363,124 @@ def get_restricted_services(apps, systemd_dir="/etc/systemd/system"):
                 restricted.add(service)
     return sorted(restricted)
 
-# Link the restrictions file into each restricted service's drop-in folder, and take the link away
-# from every service it does not (or no longer) apply to. The file itself stays in one place.
+# Takes a settings file out of the drop-in folder of every service that is not listed
+def remove_service_settings(name, services, systemd_dir):
+    for path in glob.glob("{}/*.service.d/{}".format(systemd_dir, name)):
+        folder = os.path.dirname(path)
+        service = os.path.basename(folder)[:-len(".service.d")]
+        if service not in services:
+            log_message("  Removing {} from {}".format(name, service))
+            os.remove(path)
+            try:
+                os.rmdir(folder)    # only when nothing else is in it
+            except OSError:
+                pass
+
+# Link a settings file into the drop-in folder of each listed service, and take the link away from
+# every other service. The file itself stays in one place.
+def link_service_settings(settings_file, name, services, systemd_dir):
+    for service in services:
+        folder = "{}/{}.service.d".format(systemd_dir, service)
+        link = "{}/{}".format(folder, name)
+        if os.path.islink(link) and os.readlink(link) == settings_file:
+            continue
+        log_message("  Adding {} to {}".format(name, service))
+        os.makedirs(folder, exist_ok=True)
+        if os.path.lexists(link + ".new"):
+            os.remove(link + ".new")
+        os.symlink(settings_file, link + ".new")
+        os.rename(link + ".new", link)    # also replaces a plain file of that name
+    remove_service_settings(name, services, systemd_dir)
+
+# The restrictions file goes to every restricted service
 def update_service_restrictions(apps, systemd_dir="/etc/systemd/system", restrictions_file=SERVICE_RESTRICTIONS_FILE):
     if not os.path.isfile(restrictions_file):
         log_message("  ERROR: Missing {}".format(restrictions_file))
         return []
     restricted = get_restricted_services(apps, systemd_dir)
-    for service in restricted:
-        folder = "{}/{}.service.d".format(systemd_dir, service)
-        link = "{}/{}".format(folder, SERVICE_RESTRICTIONS_LINK)
-        if os.path.islink(link) and os.readlink(link) == restrictions_file:
-            continue
-        log_message("  Adding service restrictions for {}".format(service))
-        os.makedirs(folder, exist_ok=True)
-        if os.path.lexists(link + ".new"):
-            os.remove(link + ".new")
-        os.symlink(restrictions_file, link + ".new")
-        os.rename(link + ".new", link)    # also replaces a plain file of that name
-    for link in glob.glob("{}/*.service.d/{}".format(systemd_dir, SERVICE_RESTRICTIONS_LINK)):
-        folder = os.path.dirname(link)
-        service = os.path.basename(folder)[:-len(".service.d")]
-        if service not in restricted:
-            log_message("  Removing service restrictions for {}".format(service))
-            os.remove(link)
-            try:
-                os.rmdir(folder)    # only when nothing else is in it
-            except OSError:
-                pass
+    link_service_settings(restrictions_file, SERVICE_RESTRICTIONS_LINK, restricted, systemd_dir)
     return restricted
 
-# Every app's definition as written in its JSON file: the built-in apps and the ones in /usr/share/mynode_apps
-def get_app_definitions():
-    apps = []
+# The sandbox file goes to the services of each app that runs in the sandbox, when they are restricted
+# services. A service that needs more than that file, such as an app's read_paths, gets a second one.
+def update_service_sandboxes(apps, restricted, systemd_dir="/etc/systemd/system", sandbox_file=SANDBOX_FILE):
+    if not os.path.isfile(sandbox_file):
+        log_message("  ERROR: Missing {}".format(sandbox_file))
+        return []
+    sandboxed = []
+    paths_configs = {}
+    for app in apps:
+        if get_app_sandbox_settings(app) == None:
+            continue
+        name = app.get("short_name", "")
+        services = [s for s in app.get("services", [name]) if os.path.isfile("{}/{}.service".format(systemd_dir, s))]
+        if not services:
+            continue
+        for error in get_app_sandbox_errors(app):
+            log_message("  ERROR: {}: {}".format(name, error))
+        for service in services:
+            if service not in restricted or service in sandboxed:
+                log_message("  ERROR: Cannot use the sandbox for {}".format(service))
+                continue
+            sandboxed.append(service)
+            config = get_app_sandbox_paths_config(app, service)
+            if config != None:
+                paths_configs[service] = config
+
+    link_service_settings(sandbox_file, SANDBOX_LINK, sandboxed, systemd_dir)
+    for service, config in paths_configs.items():
+        path = "{}/{}.service.d/{}".format(systemd_dir, service, SANDBOX_PATHS_FILE)
+        with open(path + ".new", "w") as f:
+            f.write(config)
+        os.chmod(path + ".new", 0o644)
+        os.rename(path + ".new", path)
+    remove_service_settings(SANDBOX_PATHS_FILE, list(paths_configs), systemd_dir)
+    return sandboxed
+
+# The built-in apps that run in the sandbox: the ones that set "sandbox". When the owner's own settings
+# for LND or Lightning Terminal name a file that is not in it, LND, Loop, Pool and Lightning Terminal
+# all run without it, so LND still starts. Saving those settings reboots the device, which comes here.
+def get_sandboxed_builtin_apps(apps):
+    apps = [app for app in apps if app.get("sandbox") != None]
+    try:
+        outside = get_custom_config_paths_outside(apps)
+    except Exception as e:
+        outside = ["a file that could not be read ({})".format(str(e))]
+    if outside:
+        log_message("  LND, Loop, Pool and Lightning Terminal run without the sandbox. A custom config names: {}".format(", ".join(outside)))
+        apps = [app for app in apps if app.get("linux_user") != SANDBOX_LND_USER]
+    return apps
+
+# The definitions of the built-in apps
+def get_builtin_app_definitions():
     try:
         with open("/usr/share/mynode/application_info.json", "r") as f:
-            apps += json.load(f)
+            return json.load(f)
     except Exception as e:
         log_message("  ERROR: Error loading application_info.json ({})".format(str(e)))
+    return []
+
+# The definitions of the apps in /usr/share/mynode_apps, as written in their JSON files
+def get_dynamic_app_definitions():
+    apps = []
     for app_name in get_dynamic_app_names():
         try:
-            with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
-                apps.append(json.load(f))
+            apps.append(load_app_definition(get_dynamic_app_dir() + "/" + app_name))
         except Exception as e:
             log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
     return apps
+
+# The reasons for each app that cannot be loaded, by its name
+def get_dynamic_app_package_errors():
+    try:
+        apps = get_dynamic_app_definitions()
+        installed = [app["short_name"] for app in apps if is_installed(app["short_name"])]
+        with open("/usr/share/mynode/application_info.json", "r") as f:
+            builtin_apps = json.load(f)
+        return get_all_app_package_errors(apps, get_dynamic_app_dir(), builtin_apps, installed, get_shipped_app_names())
+    except Exception as e:
+        log_message("  ERROR: Apps could not be checked ({})".format(str(e)))
+        return {app_name: ["Its files could not be checked"] for app_name in get_dynamic_app_names()}
 
 def install_app_nginx_config(app_info):
     app_name = app_info["short_name"]
@@ -1361,21 +1500,36 @@ def install_app_nginx_config(app_info):
         return False
     return True
 
-# Copies the app's files with this extension, and removes the ones a previous version of the
-# app had and this one does not
-def install_app_web_files(src_dir, dst_dir, extension):
-    filenames = []
-    if os.path.isdir(src_dir):
-        filenames = [f for f in os.listdir(src_dir) if f.endswith(extension) and not f.startswith(".")]
-    if len(filenames) == 0:
-        run_linux_cmd(["rm", "-rf", dst_dir])
+# Copies one of the app's files to where it is used, if the app has it
+def install_app_file(src, dst):
+    if os.path.isfile(src):
+        run_linux_cmd(["cp", "-f", src, dst], ignore_failure=True)
+
+# Turns off an app that cannot be loaded, and leaves the reasons for the web interface. Its data stays,
+# and it can be enabled again once an update of the app can be loaded.
+def refuse_application(app_name, errors):
+    for error in errors:
+        log_message("  ERROR: {} cannot be used: {}".format(app_name, error))
+    os.makedirs(BLOCKED_APPLICATIONS_FOLDER, exist_ok=True)
+    set_file_contents(os.path.join(BLOCKED_APPLICATIONS_FOLDER, app_name), PACKAGE_BLOCK_REASON + "\n" + "\n".join(errors) + "\n")
+    disable_service(app_name)
+
+    # What an earlier version of the app installed
+    files = ["/etc/systemd/system/{}.service", "/etc/nginx/sites-enabled/https_{}.conf", "/etc/torrc.d/{}"]
+    files += ["/usr/bin/service_scripts/" + action + "_{}.sh" for action in ["pre", "post", "install", "uninstall"]]
+    for path in files:
+        delete_file(path.format(app_name))
+
+def install_app_service(app_info, app_dir):
+    # The lines that can be used, not the app's own file
+    contents = get_app_service(app_info, app_dir)
+    if contents == None:
         return
-    run_linux_cmd(["mkdir", "-p", dst_dir])
-    for filename in os.listdir(dst_dir):
-        if filename.endswith(extension) and filename not in filenames:
-            run_linux_cmd(["rm", "-f", dst_dir+"/"+filename])
-    for filename in filenames:
-        run_linux_cmd(["cp", "-f", src_dir+"/"+filename, dst_dir+"/"+filename])
+    path = "/etc/systemd/system/{}.service".format(app_info["short_name"])
+    with open(path + ".new", "w") as f:
+        f.write(contents)
+    os.chmod(path + ".new", 0o644)
+    os.rename(path + ".new", path)
 
 def init_dynamic_app(app_info):
     app_name = app_info["short_name"]
@@ -1384,6 +1538,8 @@ def init_dynamic_app(app_info):
         return
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
     log_message(" Loading " + app_name + "...")
+    if get_app_block_reason(app_name).startswith(PACKAGE_BLOCK_REASON):
+        delete_file(os.path.join(BLOCKED_APPLICATIONS_FOLDER, app_name))
     # Create user if necessary
     create_application_user(app_info)
     take_over_built_in_install(app_info)
@@ -1391,43 +1547,32 @@ def init_dynamic_app(app_info):
     # A new drive does not have the data folders of the apps on the OS disk
     if app_info["is_installed"] and is_mynode_drive_mounted() and not os.path.isdir(app_info["storage_folder"]):
         create_application_storage_folder(app_info)
-    # Install Service File (if exists)
-    if (os.path.isfile(app_dir+"/"+app_name+".service")):
-        os.system("cp -f {} {}".format(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service"))
+    # Install Service File
+    install_app_service(app_info, app_dir)
     # Install App Icon
-    os.system("cp -f {} {}".format(app_dir+"/"+app_name+".png", "/var/www/mynode/static/images/app_icons/"+app_name+".png"))
+    install_app_file(app_dir+"/"+app_name+".png", "/var/www/mynode/static/images/app_icons/"+app_name+".png")
     # Install Screenshots
-    os.system("rm -rf /var/www/mynode/static/images/screenshots/{}".format(app_name))
-    os.system("mkdir -p /var/www/mynode/static/images/screenshots/{}".format(app_name))
-    if os.path.isdir(app_dir+"/screenshots/"):
-        for s in os.listdir(app_dir+"/screenshots/"):
+    screenshots_dir = "/var/www/mynode/static/images/screenshots/"+app_name
+    run_linux_cmd(["rm", "-rf", screenshots_dir])
+    run_linux_cmd(["mkdir", "-p", screenshots_dir])
+    if os.path.isdir(app_dir+"/screenshots"):
+        for s in os.listdir(app_dir+"/screenshots"):
             if s.endswith(".png") and not s.startswith("."):
-                src=app_dir+"/screenshots/{}".format(s)
-                dst="/var/www/mynode/static/images/screenshots/{}/{}".format(app_name, s)
-                os.system("cp -f {} {}".format(src, dst))
-    # Install scripts (pre, post, install, uninstall)
-    if (os.path.isfile(app_dir+"/scripts/pre_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/pre_"+app_name+".sh",      "/usr/bin/service_scripts/pre_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/post_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/post_"+app_name+".sh",     "/usr/bin/service_scripts/post_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/install_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/install_"+app_name+".sh",  "/usr/bin/service_scripts/install_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/uninstall_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/uninstall_"+app_name+".sh", "/usr/bin/service_scripts/uninstall_"+app_name+".sh"))
-    # Install NGINX config: made from the app's nginx setting, or the file in the app folder
+                install_app_file(app_dir+"/screenshots/"+s, screenshots_dir+"/"+s)
+    # Install scripts
+    for action in ["pre", "post", "install", "uninstall"]:
+        script = "{}_{}.sh".format(action, app_name)
+        install_app_file(app_dir+"/scripts/"+script, "/usr/bin/service_scripts/"+script)
+    # Install NGINX config, made from the app's nginx setting
     if app_info["nginx"] != None:
         install_app_nginx_config(app_info)
-    elif (os.path.isfile(app_dir+"/nginx/https_"+app_name+".conf")):
-        os.system("cp -f {} {}".format(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf"))
-
-    # Install python web files and templates of an app with its own page code. Every other
-    # app gets the standard app page, and page code left by an earlier version is removed
-    # (an upgrade does not delete the old files from the app folder).
-    if app_info["custom_app_page"]:
-        install_app_web_files(app_dir+"/www/python", "/var/www/mynode/app/"+app_name, ".py")
-        install_app_web_files(app_dir+"/www/templates", "/var/www/mynode/templates/app/"+app_name, ".html")
     else:
-        run_linux_cmd(["rm", "-rf", "/var/www/mynode/app/"+app_name, "/var/www/mynode/templates/app/"+app_name])
+        delete_file("/etc/nginx/sites-enabled/https_"+app_name+".conf")
+
+    # Every app gets the standard app page. Page code of an earlier version is removed.
+    if "custom_app_page" in app_info:
+        log_message("  {} sets custom_app_page, which is no longer used: it gets the standard app page".format(app_name))
+    run_linux_cmd(["rm", "-rf", "/var/www/mynode/app/"+app_name, "/var/www/mynode/templates/app/"+app_name])
 
     # For "node" type apps
     #log_message("  TODO: Need node special files???")
@@ -1462,23 +1607,32 @@ def init_dynamic_apps(short_name="all", need_drive=True):
     # Loop over each app
     root_app_dir = get_dynamic_app_dir()
     app_names = get_dynamic_app_names()
+    package_errors = get_dynamic_app_package_errors()
     for app_name in app_names:
         if short_name == "all" or short_name == app_name:
             log_message("Found Application: {}".format(app_name))
             app_dir = root_app_dir + "/" + app_name
             try:
-                app_json_path = app_dir + "/{}.json".format(app_name)
-                with open(app_json_path, 'r') as fp:
-                    app_info = json.load(fp)
-                    app_info = initialize_application_defaults(app_info)
-                    init_dynamic_app(app_info)
+                app_info = load_app_definition(app_dir)
+            except Exception as e:
+                refuse_application(app_name, ["Its JSON file cannot be used ({})".format(str(e))])
+                continue
+            if app_name in package_errors:
+                refuse_application(app_name, package_errors[app_name])
+                continue
+            try:
+                init_dynamic_app(initialize_application_defaults(app_info))
 
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
 
-    # Service restrictions for apps that do not use Docker (all apps, built-in ones included)
+    # Service restrictions for apps that do not use Docker (all apps, built-in ones included), and
+    # the sandbox (dynamic apps, and the built-in apps that set "sandbox")
     try:
-        update_service_restrictions(get_app_definitions())
+        builtin_apps = get_builtin_app_definitions()
+        dynamic_apps = get_dynamic_app_definitions()
+        restricted = update_service_restrictions(builtin_apps + dynamic_apps)
+        update_service_sandboxes(get_sandboxed_builtin_apps(builtin_apps) + dynamic_apps, restricted)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 
@@ -1490,6 +1644,20 @@ def init_dynamic_apps(short_name="all", need_drive=True):
 
     # Mark app db for needing reload
     clear_application_cache()
+
+# Runs the app's install or uninstall script as the app's user, in its install folder. The app's
+# variables are set by the last step, which already runs as that user.
+def run_application_script(app_data, action, home_folder=None):
+    script = "/usr/bin/service_scripts/{}_{}.sh".format(action, app_data["short_name"])
+    cmd = ["sudo", "-u", app_data["linux_user"]]
+    if home_folder != None:
+        cmd += ["--preserve-env", "HOME={}".format(home_folder)]
+    cmd += ["/usr/bin/env"] + get_app_script_variables(app_data) + ["/bin/bash", script]
+    folder = app_data["install_folder"] if os.path.isdir(app_data["install_folder"]) else "/"
+    # Output goes to stderr, so it is visible on the console
+    code = subprocess.call(cmd, cwd=folder, stdout=2)
+    if code != 0:
+        raise ValueError("{} returned {}".format(script, code))
 
 def upgrade_dynamic_apps(short_name="all"):
     log_message("Running upgrade_dynamic_apps...")
@@ -1529,6 +1697,10 @@ def upgrade_dynamic_apps(short_name="all"):
                         if app_data["can_enable_disable"]:
                             restart_app = is_service_enabled(app_name, force_refresh=True) and not is_shutting_down()
                             stop_service(app_name)
+                        if app_data["docker"]:
+                            # Also the containers an older version left, which have no service
+                            subprocess.call(["/usr/bin/mynode-app-docker", "stop", app_name],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
                         try:
                             # Make app linux user
@@ -1543,20 +1715,13 @@ def upgrade_dynamic_apps(short_name="all"):
                             # Download tarball, extract into install folder
                             install_application_tarball(app_data)
 
-                            # Run upgrade script (redirect to err so output is visible on console / print)
-                            my_env = os.environ.copy()
-                            my_env["VERSION"] = app_data["latest_version"]
-                            my_env["INSTALL_FOLDER"] = app_data["install_folder"]
-                            my_env["STORAGE_FOLDER"] = app_data["storage_folder"]
-                            if app_data["install_env_vars"]:
-                                for key in app_data["install_env_vars"]:
-                                    my_env[key] = app_data["install_env_vars"][key]
-                            # Home dir needs to be set to user so it doesn't inherit root home (causes docker issues).
-                            # App users have no home folder, so tools like npm use the install folder instead.
-                            home_folder = "/home/{}".format(app_data["linux_user"])
-                            if app_data["linux_user"] != "root" and not os.path.isdir(home_folder):
-                                home_folder = app_data["install_folder"]
-                            subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME={} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], home_folder, app_name), shell=True, env=my_env)
+                            # Run upgrade script
+                            # Home dir can't be root's (causes docker issues), and app users have no home folder, so
+                            # tools like npm use the install folder instead.
+                            home_folder = app_data["install_folder"]
+                            if app_data["linux_user"] == "root":
+                                home_folder = "/home/root"
+                            run_application_script(app_data, "install", home_folder)
 
                             # Get the image of an app whose container MyNode starts. The install
                             # script has run, so a folder that is built from is ready.
@@ -1607,20 +1772,12 @@ def uninstall_dynamic_app(short_name):
         exit(1)
 
     # Run app-specific uninstall script
-    uninstall_script = "/usr/bin/service_scripts/uninstall_{}.sh".format(short_name)
-    if os.path.isfile(uninstall_script):
+    if os.path.isfile("/usr/bin/service_scripts/uninstall_{}.sh".format(short_name)):
         try:
-            my_env = os.environ.copy()
-            my_env["VERSION"] = app_data["latest_version"]
-            my_env["INSTALL_FOLDER"] = app_data["install_folder"]
-            my_env["STORAGE_FOLDER"] = app_data["storage_folder"]
-            if app_data["install_env_vars"]:
-                for key in app_data["install_env_vars"]:
-                    my_env[key] = app_data["install_env_vars"][key]
-            subprocess.check_output("cd {}; sudo -u {} /bin/bash /usr/bin/service_scripts/uninstall_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], short_name), shell=True, env=my_env)
+            run_application_script(app_data, "uninstall")
         except Exception as e:
             print("  Exception: {}".format(str(e)))
-    
+
     # Remove the container and image of an app whose container MyNode starts
     uninstall_application_docker_image(app_data)
 

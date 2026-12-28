@@ -1,0 +1,4 @@
+# Blockstream Jade and Jade Plus, which are serial ports. ModemManager would send modem commands to them.
+KERNEL=="ttyUSB*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", GROUP="plugdev", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="jade%n"
+KERNEL=="ttyACM*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", GROUP="plugdev", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="jade%n"
+KERNEL=="ttyACM*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="4001", GROUP="plugdev", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1", TAG+="uaccess", TAG+="udev-acl", SYMLINK+="jade%n"

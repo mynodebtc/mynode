@@ -16,17 +16,12 @@ seed_fixture_fs.ensure()
 from mynode import app, start_threads  # noqa: E402 - imports the real app through the shims
 
 import utilities  # noqa: E402
-from application_info import register_dynamic_app_flask_blueprints  # noqa: E402
 import dev_blueprint  # noqa: E402
 
 utilities.set_logger(app.logger)
 
 # Populate the module-global caches so the very first page load is complete.
 dev_blueprint.seed_runtime_data()
-
-# Blueprints for dynamic apps under /usr/share/mynode_apps (normally done in
-# mynode.py's __main__ block).
-register_dynamic_app_flask_blueprints(app)
 
 # Dev-only controls: /dev/* endpoints + floating overlay on every HTML page.
 app.register_blueprint(dev_blueprint.mynode_dev)

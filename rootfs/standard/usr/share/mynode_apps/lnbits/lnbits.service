@@ -1,0 +1,37 @@
+# LNBits service
+# /etc/systemd/system/lnbits.service
+
+[Unit]
+Description=LNBits
+Wants=bitcoin.service lnd.service
+After=bitcoin.service lnd.service
+
+[Service]
+WorkingDirectory=/opt/mynode/lnbits
+
+ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=/usr/bin/is_mainnet.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lnbits
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_lnbits.sh config
+ExecStartPre=+/usr/bin/mynode-app-docker setup lnbits
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_lnbits.sh password
+ExecStartPre=+/usr/bin/mynode-app-docker setup-stop lnbits
+ExecStart=+/usr/bin/mynode-app-docker run lnbits
+ExecStop=+/usr/bin/mynode-app-docker stop lnbits
+ExecStopPost=+/usr/bin/mynode-app-docker setup-stop lnbits
+
+User=lnbits
+Group=lnbits
+Type=simple
+TimeoutSec=300
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lnbits
+
+[Install]
+WantedBy=multi-user.target

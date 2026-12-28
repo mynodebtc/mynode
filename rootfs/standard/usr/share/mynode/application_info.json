@@ -14,6 +14,22 @@
     {
         "name": "LND",
         "short_name": "lnd",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
+        "comment": "===== In sandbox: the last two read_paths are for LND's wallet password and the channel backup's settings, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/home/lnd",
+                "/mnt/hdd/mynode/settings/.lndpw",
+                "/home/bitcoin/.mynode"
+            ],
+            "write_paths": [
+                "/mnt/hdd/mynode/lnd/data",
+                "/home/bitcoin/.lnd",
+                "/home/bitcoin/lnd_backup"
+            ],
+            "tasks_max": 16384
+        },
         "bitcoin_rpc_methods": ["*"],
         "services": ["lnd", "lnd_backup"],
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
@@ -27,6 +43,16 @@
     {
         "name": "Loop",
         "short_name": "loop",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
+        "comment": "===== In sandbox: reads LND's certificate and macaroon, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data"
+            ],
+            "tasks_max": 16384
+        },
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/loop"},
         "description": [
@@ -44,6 +70,16 @@
     {
         "name": "Pool",
         "short_name": "pool",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
+        "comment": "===== In sandbox: reads LND's certificate and macaroon, and lnd/data can be a link to another drive =====",
+        "sandbox": {
+            "read_paths": [
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data"
+            ],
+            "tasks_max": 16384
+        },
         "author": {"name": "Lightning Labs", "link":"https://lightning.engineering/"},
         "website": {"name": "GitHub", "link": "https://github.com/lightninglabs/pool"},
         "description": [
@@ -58,6 +94,30 @@
     {
         "name": "Lightning Terminal",
         "short_name": "lit",
+        "linux_user_in_bitcoin_group": false,
+        "linux_user": "lnd",
+        "comment": "===== In sandbox: makes Loop's and Pool's folders when it starts, runs Faraday and Taproot Assets, and a custom config can name the folders in /home/bitcoin =====",
+        "sandbox": {
+            "read_paths": [
+                "/home/lnd",
+                "/mnt/hdd/mynode/lnd",
+                "/mnt/hdd/mynode/lnd/data",
+                "/mnt/hdd/mynode/settings/.litpw",
+                "/home/bitcoin/.lnd"
+            ],
+            "write_paths": [
+                "/mnt/hdd/mynode/loop",
+                "/mnt/hdd/mynode/pool",
+                "/mnt/hdd/mynode/faraday",
+                "/home/bitcoin/.loop",
+                "/home/bitcoin/.pool",
+                "/home/bitcoin/.lit",
+                "/home/bitcoin/.faraday",
+                "/home/bitcoin/.tapd",
+                "/home/bitcoin/lnd_backup"
+            ],
+            "tasks_max": 16384
+        },
         "bitcoin_rpc_methods": [
             "getrawtransaction"
         ],
@@ -87,6 +147,14 @@
         "short_name": "electrs",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "electrs",
+        "comment": "===== In sandbox: the index folders can be links to another drive, and electrs has a thread for each client (LimitNOFILE in its service) =====",
+        "sandbox": {
+            "write_paths": [
+                "/mnt/hdd/mynode/electrs/bitcoin",
+                "/mnt/hdd/mynode/electrs/testnet"
+            ],
+            "tasks_max": 65536
+        },
         "bitcoin_rpc_methods": [
             "estimatesmartfee",
             "getblock",
@@ -150,6 +218,24 @@
             "validateaddress",
             "verifytxoutproof"
         ],
+        "lnd_permissions": [
+            "uri:/lnrpc.Lightning/GetInfo",
+            "uri:/lnrpc.Lightning/WalletBalance",
+            "uri:/lnrpc.Lightning/ChannelBalance",
+            "uri:/lnrpc.Lightning/ListChannels",
+            "uri:/lnrpc.Lightning/PendingChannels",
+            "uri:/lnrpc.Lightning/AddInvoice",
+            "uri:/lnrpc.Lightning/LookupInvoice",
+            "uri:/lnrpc.Lightning/ListInvoices",
+            "uri:/lnrpc.Lightning/SubscribeInvoices",
+            "uri:/invoicesrpc.Invoices/CancelInvoice",
+            "uri:/lnrpc.Lightning/ListPayments",
+            "uri:/routerrpc.Router/SendPaymentV2",
+            "uri:/routerrpc.Router/TrackPaymentV2",
+            "uri:/lnrpc.Lightning/NewAddress",
+            "uri:/lnrpc.Lightning/ConnectPeer",
+            "uri:/lnrpc.Lightning/OpenChannelSync"
+        ],
         "internal_port": 61392,
         "https_port": 49393,
         "app_page_content": [
@@ -158,6 +244,13 @@
                 "content": [
                     "BTCPay Server asks for an email and password. MyNode created the administrator account shown in the App Default Credentials section on this page, so that nobody else could claim it first.",
                     "You can change the email and password inside BTCPay, under My Settings. MyNode notices when the password is no longer the one it set and stops showing it here. If you lose it, the BTCPay Server section of Settings can set a new one."
+                ]
+            },
+            {
+                "heading": "Lightning Payments",
+                "content": [
+                    "BTCPay Server is already connected to this device's Lightning node, so there is nothing to copy or paste. You only turn Lightning on once for each store.",
+                    "Create a store in BTCPay, then click \"Set up a Lightning node\" on the store's dashboard. Leave \"Use internal node\" selected and click Save."
                 ]
             }
         ],
@@ -182,50 +275,6 @@
         "requires_docker_image_installation": true,
         "show_on_homepage": true,
         "homepage_order": 13
-    },
-    {
-        "name": "Mempool",
-        "short_name": "mempool",
-        "access_account": "mempool",
-        "bitcoin_rpc_methods": [
-            "decoderawtransaction",
-            "estimatesmartfee",
-            "getbestblockhash",
-            "getblock",
-            "getblockchaininfo",
-            "getblockcount",
-            "getblockhash",
-            "getblockheader",
-            "getblockstats",
-            "getchaintips",
-            "getdifficulty",
-            "getindexinfo",
-            "getmempoolancestors",
-            "getmempoolentry",
-            "getmempoolinfo",
-            "getnetworkhashps",
-            "getnetworkinfo",
-            "getrawmempool",
-            "getrawtransaction",
-            "gettxout",
-            "gettxoutsetinfo",
-            "sendrawtransaction",
-            "submitpackage",
-            "testmempoolaccept",
-            "validateaddress"
-        ],
-        "internal_port": 14080,
-        "app_tile_button_text": "Open",
-        "author": {"name": "Mempool", "link":"https://mempool.space/"},
-        "website": {"name": "GitHub", "link": "https://github.com/mempool/mempool"},
-        "description": "Our mempool and blockchain explorer for the Bitcoin community, focusing on the transaction fee market and multi-layer ecosystem, completely self-hosted without any trusted third-parties.",
-        "category": "bitcoin_app",
-        "short_description": "Mempool Viewer",
-        "can_uninstall": true,
-        "show_on_homepage": true,
-        "supports_testnet": true,
-        "requires_docker_image_installation": true,
-        "homepage_order": 14
     },
     {
         "name": "Corsproxy",
@@ -331,6 +380,11 @@
         "linux_user_in_bitcoin_group": false,
         "linux_user_groups": ["debian-tor"],
         "linux_user": "joinmarket",
+        "sandbox": {
+            "read_paths": [
+                "/home/joinmarket"
+            ]
+        },
         "bitcoin_rpc_methods": [
             "createwallet",
             "estimatesmartfee",
@@ -366,70 +420,6 @@
         "show_on_application_page": false,
         "can_reinstall": false,
         "is_premium": true
-    },
-    {
-        "name": "LNbits",
-        "short_name": "lnbits",
-        "lnd_permissions": [
-            "uri:/lnrpc.Lightning/ChannelBalance",
-            "uri:/lnrpc.Lightning/AddInvoice",
-            "uri:/lnrpc.Lightning/LookupInvoice",
-            "uri:/lnrpc.Lightning/SubscribeInvoices",
-            "uri:/routerrpc.Router/SendPaymentV2",
-            "uri:/routerrpc.Router/TrackPaymentV2",
-            "uri:/invoicesrpc.Invoices/AddHoldInvoice",
-            "uri:/invoicesrpc.Invoices/SettleInvoice",
-            "uri:/invoicesrpc.Invoices/CancelInvoice"
-        ],
-        "http_port": 5000,
-        "https_port": 5001,
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/lnbits/info",
-        "login_username": "admin",
-        "short_description": "Lightning Wallet",
-        "author": {"name": "LNbits", "link": "https://lnbits.com"},
-        "website": {"name": "GitHub", "link": "https://github.com/lnbits/lnbits-legend"},
-        "description": "LNbits can run on top of any lightning-network funding source, currently there is support for LND, c-lightning, Spark, LNpay, OpenNode, lntxbot, with more being added regularly.",
-        "category": "lightning_app",
-        "can_uninstall": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 35,
-        "requires_lightning": true,
-        "requires_docker_image_installation": true,
-        "is_premium": true
-    },
-    {
-        "name": "Netdata",
-        "short_name": "netdata",
-        "short_description": "Device Monitor",
-        "author": {"name": "Netdata", "link": "https://www.netdata.cloud/"},
-        "website": {"name": "GitHub", "link": "https://github.com/netdata/netdata"},
-        "description": [
-            "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
-            "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
-            "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
-            "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
-        ],
-        "category": "device_management",
-        "http_port": "19999",
-        "https_port": "20000",
-        "app_tile_button_text": "Info",
-        "app_tile_button_href": "/app/netdata/info",
-        "app_page_content": [
-            {"heading": "Description",
-             "content": [
-                "Netdata's distributed, real-time monitoring Agent collects thousands of metrics from systems, hardware, containers, and applications with zero configuration. It runs permanently on all your physical/virtual servers, containers, cloud deployments, and edge/IoT devices, and is perfectly safe to install on your systems mid-incident without any preparation.",
-                "You can install Netdata on most Linux distributions (Ubuntu, Debian, CentOS, and more), container platforms (Kubernetes clusters, Docker), and many other operating systems (FreeBSD, macOS). No sudo required.",
-                "Netdata is designed by system administrators, DevOps engineers, and developers to collect everything, help you visualize metrics, troubleshoot complex performance problems, and make data interoperable with the rest of your monitoring stack.",
-                "People get addicted to Netdata. Once you use it on your systems, there's no going back! You've been warned..."
-            ]}
-        ],
-        "can_uninstall": true,
-        "can_enable_disable": true,
-        "show_on_status_page": true,
-        "show_on_homepage": true,
-        "homepage_order": 91
     },
     {
         "name": "Premium+",

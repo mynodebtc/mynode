@@ -21,15 +21,10 @@ MARKETPLACE_DIR=rootfs/standard/usr/share/mynode_apps
 APPS="CORSPROXY JOININBOX LOG2RAM"
 
 # Marketplace app short names, using latest_version and download_source_url from their JSON
-MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui pyblock rtl sphinxrelay thunderhub wardenterminal wetty"
+MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui pyblock rtl sphinxrelay thunderhub wetty"
 
 # Docker images pulled by mynode_docker_images.sh: <pin variable> <image> <version variable, or a fixed tag>
 DOCKER_IMAGES="
-NETDATA_DIGEST netdata/netdata NETDATA_VERSION
-MEMPOOL_FRONTEND_DIGEST mempool/frontend MEMPOOL_VERSION
-MEMPOOL_BACKEND_DIGEST mempool/backend MEMPOOL_VERSION
-MARIADB_DIGEST mariadb 10.9.3
-LNBITS_DIGEST lnbits/lnbits LNBITS_VERSION
 NBXPLORER_DIGEST nicolasdorier/nbxplorer NBXPLORER_VERSION
 BTCPAYSERVER_GENERATOR_DIGEST btcpayserver/docker-compose-generator latest
 "
@@ -40,8 +35,14 @@ albyhub IMAGE_DIGEST ghcr.io/getalby/hub {VERSION}
 canary BACKEND_IMAGE_DIGEST schjonhaug/canary-backend {VERSION}
 canary FRONTEND_IMAGE_DIGEST schjonhaug/canary-frontend {VERSION}
 jam IMAGE_DIGEST ghcr.io/joinmarket-webui/jam-ui-only {VERSION}-clientserver-v0.9.11
+lnbits IMAGE_DIGEST lnbits/lnbits {VERSION}
 lndboss IMAGE_DIGEST niteshbalusu/lndboss {VERSION}
+mempool DB_IMAGE_DIGEST mariadb 10.9.3
+mempool API_IMAGE_DIGEST mempool/backend {VERSION}
+mempool WEB_IMAGE_DIGEST mempool/frontend {VERSION}
+netdata IMAGE_DIGEST netdata/netdata {VERSION}
 nostrrsrelay RUST_IMAGE_DIGEST rust 1.99.1-bookworm
+pyblock IMAGE_DIGEST python 3.12.16-slim-bookworm
 "
 
 # Toolchains and binaries installed as root by mynode_post_upgrade.sh and setup_device.sh, one pin

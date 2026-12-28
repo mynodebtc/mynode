@@ -31,7 +31,7 @@ def premium_plus_page():
         "title": "Premium+",
         "product_key_skipped": skipped_product_key(),
         "has_access_token": has_premium_plus_token(),
-        "access_token": get_premium_plus_token(),
+        "access_token_tail": get_premium_plus_token_tail(),
         "premium_plus_settings": get_premium_plus_settings(),
         "status": status,
         "status_text": status_text,

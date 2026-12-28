@@ -11,6 +11,7 @@
 
 import os
 import re
+import glob
 import sys
 import json
 import shlex
@@ -19,9 +20,10 @@ import shutil
 import subprocess
 from argparse import ArgumentParser
 
-# The device's own code makes and checks the nginx config of apps that set "nginx"
+# The device's own code makes and checks what the nginx and sandbox settings ask for
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
-from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_package import APP_NAME_REGEX, RESERVED_PORTS, get_app_package_errors, is_reserved_app_name
+from application_sandbox import get_app_sandbox_settings, has_own_account, uses_docker
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(REPO_DIR, "app_sdk/sampleapp")
@@ -37,7 +39,7 @@ PORT_MAPPING = r'((?:\d{1,3}(?:\.\d{1,3}){3}:)?\d+:\d+(?:/[a-z]+)?)'
 
 # Fields MyNode fills in itself. An app can set them, but they are not settings and are
 # left out of the documented table.
-RUNTIME_FIELDS = ["access", "current_version", "has_custom_version", "is_enabled", "release_version", "screenshots", "tor_address"]
+RUNTIME_FIELDS = ["access", "current_version", "has_custom_version", "is_enabled", "package_errors", "release_version", "screenshots", "tor_address"]
 
 # Documented fields that application_info.py never reads
 DOC_ONLY_FIELDS = ["sdk_version", "supports_app_page"]
@@ -148,6 +150,11 @@ def check_app(short_name, pins_are_errors=False):
     if app_data.get("short_name") != short_name:
         errors.append('short_name in {}.json must be "{}"'.format(short_name, short_name))
 
+    # What the device checks before it loads the app
+    other_apps = [other for name, other in load_all_apps().items() if name != short_name]
+    errors += get_app_package_errors(app_data, app_dir, other_apps)
+    errors += check_reserved_names()
+
     required_files = ["{}.png".format(short_name)]
     # pre and post scripts are optional; the service only runs them if present
     for script in ["install", "uninstall"]:
@@ -156,13 +163,12 @@ def check_app(short_name, pins_are_errors=False):
         if not os.path.isfile(os.path.join(app_dir, f)):
             errors.append("Missing required file: {}".format(f))
 
-    # Page code is loaded only for an app that sets custom_app_page
-    page_code = "www/python/{}.py".format(short_name)
-    has_page_code = os.path.isfile(os.path.join(app_dir, page_code))
-    if app_data.get("custom_app_page", False) == True and not has_page_code:
-        errors.append("custom_app_page is set but {} is missing".format(page_code))
-    elif has_page_code and app_data.get("custom_app_page", False) != True:
-        errors.append("{} is not used unless custom_app_page is true; remove it to use the standard app page".format(page_code))
+    # Every app has the standard app page
+    if os.path.isdir(os.path.join(app_dir, "www")) or "custom_app_page" in app_data:
+        errors.append("Page code (www/ and custom_app_page) is not used: every app has the standard app page, made from its JSON file")
+    secret = app_data.get("app_page_secret")
+    if secret != None and (not isinstance(secret, dict) or not secret.get("title") or not is_safe_app_path(secret.get("file"))):
+        errors.append('app_page_secret needs a title, and a file in the app\'s data folder: {"title": "Pairing Code", "file": "pairing_code.txt"}')
 
     # Leftover template placeholders
     for root, dirs, files in os.walk(app_dir):
@@ -220,6 +226,9 @@ def check_app(short_name, pins_are_errors=False):
     errors += check_app_command(short_name, app_data)
 
     errors += check_app_docker(short_name, app_dir, app_data)
+    errors += check_app_sandbox(short_name, app_dir, app_data)
+    if app_data.get("sandbox") is False and app_data.get("access_note"):
+        warnings.append("Not in the sandbox: {}".format(app_data.get("access_note")))
     warnings += check_compose_files(short_name, app_dir)
 
     # A service that starts Docker itself needs the flag, or it is treated as an app without Docker
@@ -232,14 +241,7 @@ def check_app(short_name, pins_are_errors=False):
     if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M) and not app_data.get("requires_docker_image_installation"):
         errors.append("The service starts Docker, but requires_docker_image_installation is false")
 
-    # A file the service loads is one MyNode writes as root (Service Restrictions in doc/applications.md)
-    for env_file in re.findall(r"^EnvironmentFile=-?(\S+)", service_src, re.M):
-        if not env_file.startswith(("/run/mynode/", "/var/lib/mynode/app_credentials/{}/".format(short_name))):
-            errors.append("EnvironmentFile {} is not in /run/mynode/ or the app's credentials folder".format(env_file))
-    if re.search(r"^Environment=(.*[\s\"'])?PATH=", service_src, re.M):
-        errors.append("Environment sets PATH for every step of the service; set it on the ExecStart line instead")
-
-    return errors, warnings
+    return list(dict.fromkeys(errors)), warnings
 
 # Match apply_version_override() in application_info.py
 VERSION_OVERRIDE_SETTINGS = ["latest_version", "download_source_url", "download_source_sha256",
@@ -303,9 +305,7 @@ def check_app_access(short_name, app_dir, app_data):
     own_user = app_data.get("linux_user", "bitcoin") != "bitcoin" and app_data.get("linux_user_in_bitcoin_group", True) == False
 
     groups = app_data.get("linux_user_groups", [])
-    if not isinstance(groups, list) or not all(g in ["plugdev", "debian-tor"] for g in groups):
-        errors.append('linux_user_groups must be a list with "plugdev", "debian-tor" or both')
-    elif groups and app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
+    if groups and app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
         errors.append("linux_user_groups needs the app to have its own linux_user")
 
     # A command-line tool uses the access of whoever starts it
@@ -324,7 +324,9 @@ def check_app_access(short_name, app_dir, app_data):
                 return i, line
         return None, None
 
-    credentials_line = "ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare {}".format(short_name)
+    # An app in the sandbox runs its root steps through ROOT_STEP_SCRIPT
+    root_step = ROOT_STEP_SCRIPT + " " if get_app_sandbox_settings(app_data) != None else ""
+    credentials_line = "ExecStartPre=+{}/usr/bin/mynode_app_credentials.sh prepare {}".format(root_step, short_name)
     credentials_index, line = find("mynode_app_credentials.sh")
     if line != None and line != credentials_line:
         errors.append("The credentials step must be: {}".format(credentials_line))
@@ -341,19 +343,59 @@ def check_app_access(short_name, app_dir, app_data):
 
     return errors, warnings
 
+def is_safe_app_path(path):
+    # Match SAFE_COMMAND_PATH_REGEX in utilities.py
+    return isinstance(path, str) and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*', path) != None
+
+def check_reserved_names():
+    # The names of MyNode's own services, nginx files and Tor addresses are not for apps, and neither
+    # are the ports in its nginx files
+    names = set()
+    ports = set()
+    for path in glob.glob(os.path.join(REPO_DIR, "rootfs/*/etc/nginx/sites-enabled/*")):
+        with open(path) as f:
+            ports |= set(re.findall(r"(?:^\s*listen\s+(?:\S*:)?|127\.0\.0\.1:)([0-9]+)", f.read(), re.M))
+    for folder in ["etc/systemd/system", "etc/nginx/sites-enabled"]:
+        for path in glob.glob(os.path.join(REPO_DIR, "rootfs/*", folder, "*")):
+            names.add(re.sub(r"^https_|\.(service|conf)$", "", os.path.basename(path)))
+    for path in glob.glob(os.path.join(REPO_DIR, "rootfs/standard/etc/torrc.d/*")):
+        names.add(re.sub(r"^mynode_", "", os.path.basename(path)))
+    errors = ["RESERVED_PORTS in application_package.py needs {}".format(port) for port in sorted(ports, key=int)
+              if int(port) not in RESERVED_PORTS]
+    errors += ["RESERVED_NAMES in application_package.py needs {}".format(name) for name in sorted(names)
+               if APP_NAME_REGEX.fullmatch(name) and not is_reserved_app_name(name) and not os.path.isdir(os.path.join(APPS_DIR, name))]
+    return errors
+
 def check_app_command(short_name, app_data):
     # A command-line tool (see Command-Line Tools in doc/applications.md)
     path = app_data.get("command_path")
     if path == None:
         return []
     errors = []
-    # Match SAFE_COMMAND_PATH_REGEX in utilities.py
-    if not isinstance(path, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*', path):
+    if not is_safe_app_path(path):
         errors.append("command_path must be a file inside the install folder, such as bin/{}".format(short_name))
     if app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
         errors.append("command_path needs the app to have its own linux_user")
     if app_data.get("access_type") != "command_line":
         errors.append('command_path is for command-line tools: set access_type to "command_line"')
+    return errors
+
+# Runs a root step of an app in the sandbox with the device's view of the files
+ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
+
+def check_app_sandbox(short_name, app_dir, app_data):
+    # An app that does not use Docker runs with only its own files (see Sandbox in doc/applications.md)
+    settings = app_data.get("sandbox")
+    errors = []
+    if settings is False:
+        return errors
+    if uses_docker(app_data):
+        return errors + (["sandbox is not for Docker apps"] if settings != None else [])
+
+    if not os.path.isfile(os.path.join(app_dir, "{}.service".format(short_name))):
+        return errors + (["sandbox is set, but {}.service is missing".format(short_name)] if settings != None else [])
+    if not has_own_account(app_data):
+        errors.append("The sandbox needs the app to have its own linux_user, with linux_user_in_bitcoin_group false")
     return errors
 
 def load_docker_launcher():
@@ -374,22 +416,32 @@ def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
     if app_data.get("docker") == None:
         return []
-    errors = load_docker_launcher().check_docker_block(app_data)
-    block = app_data["docker"] if isinstance(app_data["docker"], dict) else {}
+    launcher = load_docker_launcher()
+    errors = launcher.check_docker_block(app_data)
+    if errors:
+        return errors
+    containers = launcher.get_containers(app_data)
 
     if not app_data.get("requires_docker_image_installation"):
         errors.append("docker is set, but requires_docker_image_installation is false")
     gets_credentials = app_data.get("bitcoin_rpc_methods") or app_data.get("lnd_permissions") or app_data.get("loop_macaroon")
-    if block.get("credentials_path") != None and not gets_credentials:
+    if any(c["credentials_path"] != None for c in containers) and not gets_credentials:
         errors.append("docker credentials_path is set, but the app asks for no credentials (bitcoin_rpc_methods, lnd_permissions, loop_macaroon)")
 
     # MyNode gets the image when the app is installed, since the app's own user cannot use Docker
-    if block.get("pull") == None and block.get("build") != True:
-        errors.append("docker needs pull or build, so MyNode can get the image when the app is installed")
-    if isinstance(block.get("pull"), str) and ":" in block["pull"]:
-        image, tag_template = block["pull"].split(":", 1)
-        if ["IMAGE_DIGEST", image, tag_template] not in get_marketplace_docker_images(short_name):
-            errors.append("docker pull needs the line '{} IMAGE_DIGEST {} {}' in MARKETPLACE_DOCKER_IMAGES in {}, and its digest as IMAGE_DIGEST in install_env_vars".format(short_name, image, tag_template, HASHES_SCRIPT))
+    for container in containers:
+        label, digest_name = "docker", "IMAGE_DIGEST"
+        if container["name"] != None:
+            label = "docker container {}".format(container["name"])
+            digest_name = "{}_IMAGE_DIGEST".format(container["name"].upper().replace("-", "_"))
+            if os.path.isdir(os.path.join(os.path.dirname(app_dir), "{}-{}".format(short_name, container["name"]))):
+                errors.append("{} has the name of another app".format(label))
+        if container["pull"] == None and not container["build"]:
+            errors.append("{} needs pull or build, so MyNode can get the image when the app is installed".format(label))
+        if container["pull"] != None:
+            image, tag_template = container["pull"].split(":", 1)
+            if [digest_name, image, tag_template] not in get_marketplace_docker_images(short_name):
+                errors.append("{0} pull needs the line '{1} {2} {3} {4}' in MARKETPLACE_DOCKER_IMAGES in {5}, and its digest as {2} in install_env_vars".format(label, short_name, digest_name, image, tag_template, HASHES_SCRIPT))
     scripts_dir = os.path.join(app_dir, "scripts")
     for script in sorted(os.listdir(scripts_dir)) if os.path.isdir(scripts_dir) else []:
         if not script.endswith(".sh"):
@@ -409,14 +461,12 @@ def check_app_docker(short_name, app_dir, app_data):
         errors.append("The service has EnvironmentFile; with docker set, put the values in docker env instead")
     # The launcher needs root, whatever user the rest of the service runs as
     steps = [("ExecStart", "run"), ("ExecStop", "stop")]
-    if block.get("setup") == True:
+    if containers[0]["setup"]:
         steps += [("ExecStartPre", "setup"), ("ExecStartPre", "setup-stop"), ("ExecStopPost", "setup-stop")]
     for setting, step in steps:
         line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)
         if not re.search(r"^{}\s*$".format(re.escape(line)), service_src, re.M):
             errors.append("The service must have the line: {}".format(line))
-    if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M):
-        errors.append("The service starts Docker itself; with docker set, only mynode-app-docker does")
     return errors
 
 COMPOSE_FILE_REGEX = re.compile(r"^(docker-)?compose[A-Za-z0-9._-]*\.ya?ml$")
@@ -565,49 +615,6 @@ def check_app_ports(short_name, app_dir, app_data):
         elif int(parts[1]) != internal_port:
             errors.append("{} publishes 127.0.0.1:{} but internal_port is {}".format(path, parts[1], internal_port))
 
-    nginx_file = "nginx/https_{}.conf".format(short_name)
-    try:
-        with open(os.path.join(app_dir, nginx_file)) as f:
-            nginx_conf = f.read()
-    except IOError:
-        nginx_conf = ""
-    # An app that sets nginx gets its config made by MyNode, from the same code the device runs
-    if app_data.get("nginx") != None:
-        if nginx_conf != "":
-            errors.append("{} and the nginx setting are both present; keep one".format(nginx_file))
-        nginx_app_data = dict(app_data)
-        nginx_app_data["internal_port"] = internal_port
-        for e in get_app_nginx_errors(nginx_app_data):
-            errors.append(e)
-        nginx_file = "the nginx setting"
-        nginx_conf = get_app_nginx_config(nginx_app_data) or ""
-    nginx_ports = [int(p) for p in re.findall(r'^\s*listen\s+(?:\S+:)?(\d+)', nginx_conf, re.M)]
-    for port in nginx_ports:
-        if port not in public_ports:
-            errors.append("{} listens on {}, which is not http_port, https_port or in extra_ports".format(nginx_file, port))
-    # Ports of every other app
-    other_apps_ports = {}
-    for name, other in load_all_apps().items():
-        if name != short_name:
-            other_internal = get_internal_port(other)
-            other_apps_ports[name] = set(get_public_ports(other) + ([other_internal] if other_internal != None else []))
-
-    for port in sorted(set(re.findall(r'proxy_pass\s+https?://(?:127\.0\.0\.1|localhost):(\d+)', nginx_conf))):
-        # Apps without an internal port, nginx proxying to its own server blocks, and routes to
-        # another app's ports (an API the app depends on) are fine
-        port = int(port)
-        if internal_port == None or port == internal_port or port in nginx_ports:
-            continue
-        if any(port in ports for ports in other_apps_ports.values()):
-            continue
-        warnings.append("{} proxies to port {}, not internal_port {}".format(nginx_file, port, internal_port))
-
-    # No port may be used by another app
-    own_ports = set(public_ports + ([internal_port] if internal_port != None else []))
-    for name, ports in sorted(other_apps_ports.items()):
-        for port in sorted(own_ports & ports):
-            errors.append("Port {} is also used by {}".format(port, name))
-
     return errors, warnings
 
 def get_marketplace_docker_images(short_name):
@@ -722,17 +729,11 @@ def create():
                 break
             print("The HTTP port must be 55535 or lower, so the app's localhost port (HTTP port plus 10000) is valid.")
         https_port = prompt_integer("Enter the HTTPS port for the application?", (http_port+1))
-        local_port = http_port + 10000
         update_app_info(app_json_file, "http_port", http_port)
         update_app_info(app_json_file, "https_port", https_port)
-        # Replace 18000 first: it contains 8000
-        if os.path.isfile(service_file):
-            replace_string_in_file(service_file, "18000", "LOCAL_PORT_PLACEHOLDER")
-            replace_string_in_file(service_file, "8000", http_port)
-            replace_string_in_file(service_file, "8001", https_port)
-            replace_string_in_file(service_file, "LOCAL_PORT_PLACEHOLDER", local_port)
-        print("The app must listen on 127.0.0.1:{} (a Docker app publishes it there).".format(local_port))
+        print("The app must listen on 127.0.0.1:{} (MyNode publishes the port of a Docker app there).".format(http_port + 10000))
     else:
+        http_port = None
         # Remove web template items
         remove_app_info(app_json_file, "nginx")
         update_app_info(app_json_file, "http_port", None)
@@ -745,6 +746,8 @@ def create():
         update_app_info(app_json_file, "requires_bitcoin", True)
         update_app_info(app_json_file, "requires_lightning", True)
         update_app_info(app_json_file, "category", "lightning_app")
+        if is_service:
+            update_app_info(app_json_file, "sandbox", {"read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"]})
         wait_scripts += ["wait_on_bitcoin.sh", "wait_on_lnd.sh"]
     else:
         update_app_info(app_json_file, "requires_lightning", False)
@@ -756,14 +759,26 @@ def create():
             update_app_info(app_json_file, "requires_bitcoin", False)
             update_app_info(app_json_file, "category", "uncategorized")
 
-    # Process application (does it depend on docker?)
-    uses_docker = prompt_yes_no("Does this application depend on Docker?", default_val="n")
-    if uses_docker:
-        # Docker apps pull a pinned image in their install script instead of downloading source
+    # Process application (does it run in docker?)
+    runs_in_docker = is_service and prompt_yes_no("Does this application run in Docker?", default_val="n")
+    if runs_in_docker:
+        # MyNode pulls a pinned image instead of downloading source, and starts its container
+        docker_settings = {"pull": prompt_string("Enter the Docker image, with {VERSION} in its tag (Ex. myorg/myapp:{VERSION})")}
+        if http_port != None:
+            docker_settings["container_port"] = prompt_integer("Enter the port the application uses inside the container?")
+        docker_settings["data_path"] = "/data"
+        update_app_info(app_json_file, "docker", docker_settings)
+        update_app_info(app_json_file, "install_env_vars", {"IMAGE_DIGEST": "v0.0.1 FILL_IN_DIGEST"})
+        replace_string_in_file(service_file, "ExecStart=FILL_IN_EXECSTART\n", "")
+        replace_string_in_file(service_file, "#ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED\n", "")
+        for step in ["ExecStart=+/usr/bin/mynode-app-docker", "ExecStop=+/usr/bin/mynode-app-docker"]:
+            replace_string_in_file(service_file, "#" + step, step)
         update_app_info(app_json_file, "requires_docker_image_installation", True)
         update_app_info(app_json_file, "download_skip", True)
         update_app_info(app_json_file, "download_source_url", "not_required")
         remove_app_info(app_json_file, "download_source_sha256")
+        remove_app_info(app_json_file, "sandbox")
+        replace_string_in_file(service_file, ROOT_STEP_SCRIPT + " ", "")
         wait_scripts += ["wait_on_docker_image_install.sh"]
     else:
         update_app_info(app_json_file, "requires_docker_image_installation", False)
@@ -778,7 +793,7 @@ def create():
     # Wait on dependencies before the app starts
     if os.path.exists(service_file):
         for script in wait_scripts:
-            for line in ["ExecStartPre=+/usr/bin/"+script, "ExecStartPre=/usr/bin/"+script]:
+            for line in ["ExecStartPre=+"+ROOT_STEP_SCRIPT+" /usr/bin/"+script, "ExecStartPre=+/usr/bin/"+script, "ExecStartPre=/usr/bin/"+script]:
                 replace_string_in_file(service_file, "#"+line, line)
 
     # Finally, rename files for app (makes them easier to search for when many apps are loaded)
@@ -816,7 +831,8 @@ def create():
     print(" - Add app screenshots in the screenshots folder")
     if added_to_hashes:
         print(" - Added {} to MARKETPLACE_APPS in {}".format(short_name, HASHES_SCRIPT))
-    if uses_docker:
+    if runs_in_docker:
+        print(" - Set the image and its other settings in \"docker\" (see Docker Launcher in doc/applications.md)")
         print(" - Add your image to MARKETPLACE_DOCKER_IMAGES in {}".format(HASHES_SCRIPT))
     if "wait_on_bitcoin.sh" in wait_scripts:
         print(" - List the Bitcoin RPC methods the app calls in bitcoin_rpc_methods")
@@ -824,9 +840,9 @@ def create():
     if "wait_on_lnd.sh" in wait_scripts:
         print(" - List the LND permissions the app uses in lnd_permissions")
         print("   (see Bitcoin and Lightning Access in doc/applications.md)")
-    if downloads_source or uses_docker:
+    if downloads_source or runs_in_docker:
         print(" - Pin your download: run {} {}".format(HASHES_SCRIPT, short_name))
-        print("   and paste the printed value into your app's JSON or install script")
+        print("   and paste the printed value into your app's JSON")
     print(" - Check your app: app_sdk/create.py check {}".format(short_name))
     print(" - Test it on a device (see doc/applications.md)")
 

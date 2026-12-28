@@ -49,18 +49,16 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
   <tr>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/bitcoin.png" alt="" height="48"><br><sub>Bitcoin Core</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/electrs.png" alt="" height="48"><br><sub>Electrum Server</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/mempool/mempool.png" alt="" height="48"><br><sub>Mempool</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/btcrpcexplorer/btcrpcexplorer.png" alt="" height="48"><br><sub>BTC RPC Explorer</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/specter/specter.png" alt="" height="48"><br><sub>Specter</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/caravan/caravan.png" alt="" height="48"><br><sub>Caravan</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lilywallet/lilywallet.png" alt="" height="48"><br><sub>Lily Wallet</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/joininbox.png" alt="" height="48"><br><sub>JoinMarket</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/joininbox.png" alt="" height="48"><br><sub>JoinMarket</sub></td>
     <td align="center" valign="top" width="14%"><picture><source media="(prefers-color-scheme: dark)" srcset="images/app_icons_dark/jam.png"><img src="rootfs/standard/usr/share/mynode_apps/jam/jam.png" alt="" height="48"></picture><br><sub>Jam</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/ckbunker/ckbunker.png" alt="" height="48"><br><sub>CKBunker</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/canary/canary.png" alt="" height="48"><br><sub>Canary</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/wardenterminal/wardenterminal.png" alt="" height="48"><br><sub>Warden Terminal</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/pyblock/pyblock.png" alt="" height="48"><br><sub>PyBlock</sub></td>
   </tr>
   <tr><th colspan="7" align="left">Lightning</th></tr>
@@ -70,7 +68,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/thunderhub/thunderhub.png" alt="" height="48"><br><sub>Thunderhub</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lit_purple.png" alt="" height="48"><br><sub>Lightning Terminal</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/loop.png" alt="" height="48"><br><sub>Loop</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lnbits.png" alt="" height="48"><br><sub>LNbits</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/lnbits/lnbits.png" alt="" height="48"><br><sub>LNbits</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/lndg.png" alt="" height="48"><br><sub>LNDg</sub></td>
   </tr>
   <tr>
@@ -104,7 +102,7 @@ apps, upgrades and support, so you can use Bitcoin and Lightning privately and s
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/tor.png" alt="" height="48"><br><sub>Tor</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/vpn.png" alt="" height="48"><br><sub>VPN</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/tailscale/tailscale.png" alt="" height="48"><br><sub>Tailscale</sub></td>
-    <td align="center" valign="top" width="14%"><img src="rootfs/standard/var/www/mynode/static/images/app_icons/netdata.png" alt="" height="48"><br><sub>Netdata</sub></td>
+    <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/netdata/netdata.png" alt="" height="48"><br><sub>Netdata</sub></td>
     <td align="center" valign="top" width="14%"><img src="rootfs/standard/usr/share/mynode_apps/wetty/wetty.png" alt="" height="48"><br><sub>Terminal</sub></td>
   </tr>
 </table>

@@ -129,6 +129,43 @@ function check_gpg_signer()
     return 1
 }
 
+# Save an apt signing key as <keyring>, if it is the key with <fingerprint>. Otherwise an existing
+# <keyring> is left as it is.
+function save_apt_key()
+{
+    local file=$1
+    local keyring=$2
+    local fingerprint=$3
+    local fingerprints
+
+    gpg --batch --yes --dearmor -o "$keyring.new" "$file" || true
+    fingerprints=$(gpg --show-keys --with-colons "$keyring.new" 2>/dev/null | awk -F: '$1 == "pub" {want = 1; next} $1 == "fpr" && want {print $10; want = 0}')
+    if [ "$fingerprints" != "$fingerprint" ]; then
+        echo "ERROR: unexpected key for $keyring: $fingerprints"
+        rm -f "$keyring.new"
+        return 1
+    fi
+    chmod 644 "$keyring.new"
+    mv -f "$keyring.new" "$keyring"
+}
+
+# Download an apt signing key and save it with save_apt_key
+function download_apt_key()
+{
+    local url=$1
+    local file
+    local rc=0
+    file=$(mktemp)
+    if curl -fsSL --connect-timeout 30 --max-time 120 -o "$file" "$url"; then
+        save_apt_key "$file" "$2" "$3" || rc=$?
+    else
+        echo "ERROR: could not download $url"
+        rc=1
+    fi
+    rm -f "$file"
+    return $rc
+}
+
 # Set up the NodeSource apt repo with NodeSource's setup script, from the copy in
 # /usr/share/mynode/nodesource (or <script_dir>). Versions chosen by the user
 # download the script. Either way, the repo is removed unless its key is
@@ -254,19 +291,6 @@ ELECTRS_INDEX_RESET_FILE=/mnt/hdd/mynode/electrs/index_last_reset
 ELECTRS_VERSION_FILE=/home/bitcoin/.mynode/electrs_version
 ELECTRS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/electrs_version_latest
 
-MEMPOOL_VERSION="v3.3.2"
-MEMPOOL_FRONTEND_DIGEST="v3.3.2 sha256:83c5d1e20cd4fad358584f5921ca547d69ab80162d0e2f3138c2d142a91dbadd"
-MEMPOOL_BACKEND_DIGEST="v3.3.2 sha256:c358a20591285f77fb11e6f2502441e6b15bc7dd8282433e09bfd948b8ab0aa8"
-if [ "$IS_32_BIT" = "1" ]; then
-    MEMPOOL_VERSION="v2.3.1"
-    MEMPOOL_FRONTEND_DIGEST="v2.3.1 sha256:38c955caeb58014b266904b059bfabbdab8321d20b11e7cccb139be6dfc8e36e"
-    MEMPOOL_BACKEND_DIGEST="v2.3.1 sha256:f7b16a6b00ea8aabf3b71a34ec05bb373fa0b6f1d31c7981b767edb2d1b7cf89"
-fi
-MARIADB_DIGEST="10.9.3 sha256:bb39098029f443e8b02a1736c3cb4be1c5d6663a8355d4f9eb0b05693df4b9a0"
-MEMPOOL_VERSION=$(get_app_version "$MEMPOOL_VERSION" "mempool")
-MEMPOOL_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version
-MEMPOOL_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/mempool_version_latest
-
 CORSPROXY_VERSION="v1.7.0"
 CORSPROXY_SHA256="v1.7.0 984f2f95297b4b098614b32712c359fb6de753ba51cba592560b7ecdd607bafd"
 CORSPROXY_VERSION=$(get_app_version "$CORSPROXY_VERSION" "corsproxy")
@@ -303,23 +327,17 @@ fi
 DOJO_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version
 DOJO_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version_latest
 
-BTCPAYSERVER_VERSION="2.4.7"
-BTCPAYSERVER_DOCKER_COMMIT="6b2b270f7318af19c4e32e92cfc070722165e911"
+BTCPAYSERVER_VERSION="2.5.1"
+BTCPAYSERVER_DOCKER_COMMIT="6e0fb569a678eca203b4e8040458d60136084384"
 # Image btcpayserver-docker's build.sh runs to generate its compose file
-BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:e92303cc1499331974aeb95099348791e6b944d091a028f0cae40ccee5ecc122"
+BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:d0d52ef791335bd377ee26a8b64fae8d007b24b60fea4f1c7159986822a503f6"
 BTCPAYSERVER_VERSION=$(get_app_version "$BTCPAYSERVER_VERSION" "btcpayserver")
 BTCPAYSERVER_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version
 BTCPAYSERVER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version_latest
 # NBXplorer for BTCPay Server, in place of the one BTCPAYSERVER_DOCKER_COMMIT has
-NBXPLORER_VERSION="2.6.21"
-NBXPLORER_DIGEST="2.6.21 sha256:117b061886f7b1f0a9ebdb0792c0195c77abda855b76dd51b0481bb4cae3fdc3"
+NBXPLORER_VERSION="2.6.27"
+NBXPLORER_DIGEST="2.6.27 sha256:83946669c238a99b579d6545b4e928cfaa26104dae18f29bdbe8ec766c06478e"
 NBXPLORER_VERSION_FILE=/home/bitcoin/.mynode/nbxplorer_version
-
-LNBITS_VERSION="v1.7.0"
-LNBITS_DIGEST="v1.7.0 sha256:9fc5157f31339968537beedc9517d22a91b5f2e171fcb42f1ca76f5305502df1"
-LNBITS_VERSION=$(get_app_version "$LNBITS_VERSION" "lnbits")
-LNBITS_VERSION_FILE=/home/bitcoin/.mynode/lnbits_version
-LNBITS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lnbits_version_latest
 
 
 LNDCONNECT_VERSION="v0.2.0"
@@ -332,12 +350,6 @@ LNDCONNECT_LATEST_VERSION_FILE=/home/bitcoin/.mynode/lndconnect_version_latest
 
 LOG2RAM_VERSION="v1.2.2"
 LOG2RAM_SHA256="v1.2.2 60423549533fc6eb1bc02743cbeda300eb0666b30e782d5701834c8e04324299"
-
-NETDATA_VERSION="v2.12.2"
-NETDATA_DIGEST="v2.12.2 sha256:3d00de3756e1e9150c6121080934168ab5f2ceffce6d494573316c09c18adf83"
-NETDATA_VERSION=$(get_app_version "$NETDATA_VERSION" "netdata")
-NETDATA_VERSION_FILE=/mnt/hdd/mynode/settings/netdata_version
-NETDATA_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/netdata_version_latest
 
 # Dependency versions
 PYTHON_VERSION="3.8.9"
@@ -371,6 +383,11 @@ if [ "$DEBIAN_VERSION" -lt "11" ]; then
 fi
 NODE_JS_VERSION=$(get_app_version "$NODE_JS_VERSION" "nodejs")
 NODESOURCE_KEY_FINGERPRINT="6F71F525282841EEDAF851B42F59B5F99B1BE0B4"
+
+# Signing keys of the other apt repos (see download_apt_key)
+I2P_KEY_FINGERPRINT="951928BB317024EFD053D73C66F6C87B98EBCFE2"
+TOR_KEY_FINGERPRINT="A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89"
+DOCKER_KEY_FINGERPRINT="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
 
 RUST_VERSION="1.86.0"
 

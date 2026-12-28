@@ -21,9 +21,9 @@ APP="$1"
 rm -f /home/bitcoin/.mynode/${APP}_version || true
 rm -f /mnt/hdd/mynode/settings/${APP}_version || true
 
-# A reinstalled app gets a new generated login password on its next start. Alby Hub keeps its
-# data across a reinstall, and its password with it.
-if [ "$APP" != "albyhub" ]; then
+# A reinstalled app gets a new generated login password on its next start. Alby Hub, BTCPay Server
+# and LNbits keep their data across a reinstall, and their password with it.
+if [ "$APP" != "albyhub" ] && [ "$APP" != "btcpayserver" ] && [ "$APP" != "lnbits" ]; then
     rm -f /mnt/hdd/mynode/${APP}/.app_password || true
 fi
 
@@ -41,14 +41,7 @@ fi
 docker rm -f "$APP" 2>/dev/null || true
 
 # Custom re-install steps
-if [ "$APP" = "netdata" ]; then
-    systemctl stop netdata
-    # Remove leftover containers, which can point at a deleted Docker network
-    if [ -f /opt/mynode/netdata/netdata-compose.yml ]; then
-        docker-compose -f /opt/mynode/netdata/netdata-compose.yml down --remove-orphans
-    fi
-    remove_docker_images_by_name 'netdata'
-elif [ "$APP" = "btcpayserver" ]; then
+if [ "$APP" = "btcpayserver" ]; then
     # Stop and clean images
     /usr/local/bin/btcpay-down.sh
     #/usr/local/bin/btcpay-clean.sh # This removes WAY too much!
@@ -61,8 +54,13 @@ elif [ "$APP" = "btcpayserver" ]; then
     rm -rf /usr/local/bin/btcpay-*
     rm -rf /usr/local/bin/changedomain.sh
 
-    # Finally remove main folder
-    rm -rf /mnt/hdd/mynode/btcpayserver
+    # Finally remove main folder. The saved login stays with the database it belongs to, which is
+    # kept in a Docker volume.
+    if docker volume inspect generated_postgres_datadir >/dev/null 2>&1; then
+        find /mnt/hdd/mynode/btcpayserver -mindepth 1 -maxdepth 1 ! -name .app_password -exec rm -rf {} +
+    else
+        rm -rf /mnt/hdd/mynode/btcpayserver
+    fi
 elif [ "$APP" = "docker" ]; then
     apt-get install --reinstall docker-ce
 elif [ "$APP" = "tor" ]; then
@@ -93,12 +91,9 @@ elif [ "$APP" = "dojo" ]; then
     rm -rf /opt/download/dojo
     rm -rf /mnt/hdd/mynode/dojo
 elif [ "$APP" = "mempool" ]; then
-    cd /mnt/hdd/mynode/mempool
-    # Remove leftover containers, which can point at a deleted Docker network
-    docker-compose down --remove-orphans
-    rm -rf data
-    rm -rf mysql/data
-    cd ~
+    # Start with an empty database
+    rm -rf /mnt/hdd/mynode/mempool/data
+    rm -rf /mnt/hdd/mynode/mempool/mysql
 else
     echo "No custom re-install steps"
 fi

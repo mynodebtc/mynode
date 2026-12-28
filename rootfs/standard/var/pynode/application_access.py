@@ -12,7 +12,7 @@
 # tools, exceptions and removed apps ("access_type") get their own note instead of the legacy one.
 
 ACCESS_LIMITED = "limited"      # Own account, with the access its settings list
-ACCESS_SHARED = "shared"        # The account Bitcoin and Lightning run as
+ACCESS_SHARED = "shared"        # The account Bitcoin runs as
 ACCESS_FULL = "full"            # root
 ACCESS_COMMAND_LINE = "command_line"    # Runs only when started from a terminal
 ACCESS_EXCEPTION = "exception"  # Needs more than a list of permissions can give, for a stated reason
@@ -164,10 +164,16 @@ APP_GROUP_ICONS = {
     "debian-tor": "fas fa-user-secret",
 }
 
+# A Docker app that sees the device's statistics ("host_monitor" in its docker setting)
+HOST_MONITOR_TEXT = "System statistics"
+HOST_MONITOR_ICON = "fas fa-chart-line"
+HOST_MONITOR_DETAIL = "Read the device's statistics, the programs it runs and its account names"
+
 NO_ACCESS_TEXT = "This app has no Bitcoin or Lightning permissions."
 
 # Apps that do not run on an account of their own
-LEGACY_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin and Lightning."
+LEGACY_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin."
+LEGACY_FULL_TEXT = "Legacy setup: this app has not yet been updated to use an explicit permission list and has broad access to Bitcoin and Lightning."
 LEGACY_DETAIL = "Full permission: legacy setup"
 AREAS = [
     ("Lightning", "Not limited to a list of Lightning permissions"),
@@ -176,7 +182,7 @@ AREAS = [
 ]
 
 COMMAND_LINE_TEXT = "Command-line tool: it runs only when you start it in a terminal, with the access of the account you start it from. For admin that includes full Lightning access."
-COMMAND_LINE_BITCOIN_TEXT = "Command-line tool: it runs only when you start it in a terminal, and then as the account Bitcoin and Lightning run as, so it is not limited to a list of permissions."
+COMMAND_LINE_BITCOIN_TEXT = "Command-line tool: it runs only when you start it in a terminal, and then as the account Bitcoin runs as, so it is not limited to a list of permissions."
 COMMAND_LINE_DETAIL = "Full permission while it runs"
 EXCEPTION_DETAIL = "Full permission: needs full system access"
 FULL_SYSTEM_TEXT = "Full system access"
@@ -193,16 +199,24 @@ PERMISSION_SETTINGS = ["linux_user", "linux_user_in_bitcoin_group", "linux_user_
 def get_app_account(app):
     return app.get("access_account") or app.get("linux_user", "bitcoin")
 
-# A Docker app whose service starts Docker itself does it as the app's user, which needs the
-# docker group for it. MyNode starts the container of an app with "docker" set, so its user does not.
-def is_app_user_in_docker_group(app):
-    return bool(app.get("requires_docker_image_installation")) and not app.get("docker")
+# MyNode starts the container of an app with "docker" set. Any other Docker app starts Docker itself,
+# which only root can do, so one that runs as another user is not run.
+def is_docker_app_without_root(app):
+    return bool(app.get("requires_docker_image_installation")) and not app.get("docker") and get_app_account(app) != "root"
+
+def uses_host_monitor(app):
+    block = app.get("docker") or {}
+    return any(b.get("host_monitor") for b in [block] + (block.get("containers") or []))
+
+# Whether an app reaches Lightning without the permissions it lists
+def reaches_lightning(app):
+    return get_app_account(app) == "root" or is_docker_app_without_root(app)
 
 def get_app_access_level(app):
     user = get_app_account(app)
     if user == "root":
         return ACCESS_FULL
-    if user == "bitcoin" or app.get("linux_user_in_bitcoin_group", True) or is_app_user_in_docker_group(app):
+    if user == "bitcoin" or app.get("linux_user_in_bitcoin_group", True) or is_docker_app_without_root(app):
         return ACCESS_SHARED
     return ACCESS_LIMITED
 
@@ -231,10 +245,10 @@ def get_legacy_reason(app):
     if user == "root":
         return "Runs as root"
     if user == "bitcoin":
-        return "Runs as the account Bitcoin and Lightning run as"
-    if is_app_user_in_docker_group(app):
-        return "Its account can start Docker containers"
-    return "Its account is in the group of the account Bitcoin and Lightning run as"
+        return "Runs as the account Bitcoin runs as"
+    if is_docker_app_without_root(app):
+        return "Starts Docker containers itself, so MyNode does not run it"
+    return "Its account is in the group of the account Bitcoin runs as"
 
 # A Bitcoin login of its own does not hold back an app that can reach Bitcoin's files, but the
 # calls it is made for are still worth seeing
@@ -244,40 +258,54 @@ def get_bitcoin_login_detail(app):
         return []
     return ["Its own Bitcoin login covers " + count_text(methods, "RPC call", "RPC calls") + ": " + ", ".join(methods)]
 
+# The same for a Lightning macaroon of its own
+def get_lightning_login_detail(app):
+    details = get_lightning_access(app.get("lnd_permissions", []))["details"]
+    if not details:
+        return []
+    return ["Its own Lightning login covers " + "; ".join(details)]
+
 def make_full_row(app, name, details):
     if name == "Bitcoin":
         details = details + get_bitcoin_login_detail(app)
+    if name == "Lightning":
+        details = details + get_lightning_login_detail(app)
     return {"name": name, "granted": True, "summary": [], "details": details}
 
 # An app that needs full system access, for the reason in its access_note: a row for each area it
 # uses ("access_uses"), and a Device row that says so
 def get_exception_rows(app):
     uses = app.get("access_uses", []) or []
+    reason = [get_legacy_reason(app)] if get_app_access_level(app) != ACCESS_LIMITED else []
     rows = []
     for name, text in AREAS:
         if name == "Device" or name in uses:
-            rows.append(make_full_row(app, name, [EXCEPTION_DETAIL, get_legacy_reason(app), text]))
+            rows.append(make_full_row(app, name, [EXCEPTION_DETAIL] + reason + [text]))
     rows[-1]["text"] = FULL_SYSTEM_TEXT
     return rows
 
-# The bitcoin group alone reaches Bitcoin and Lightning; root, the bitcoin account and Docker
-# reach the rest of the device as well
+# The bitcoin group alone reaches Bitcoin. The bitcoin account reaches other parts of the device as
+# well, and root and Docker everything. Lightning has an account of its own, so without root or
+# Docker an app has only the Lightning permissions it lists.
 def get_legacy_rows(app, first_detail=LEGACY_DETAIL):
     user = get_app_account(app)
-    whole_device = user in ["root", "bitcoin"] or is_app_user_in_docker_group(app)
+    whole_device = user in ["root", "bitcoin"] or is_docker_app_without_root(app)
     rows = []
     for name, text in AREAS:
         if name == "Device" and not whole_device:
             continue
+        if name == "Lightning" and not reaches_lightning(app):
+            rows.append(get_lightning_access(app.get("lnd_permissions", []), app.get("loop_macaroon", False)))
+            continue
         rows.append(make_full_row(app, name, [first_detail, get_legacy_reason(app), text]))
-    return rows
+    return [row for row in rows if row["granted"]]
 
 # A tool installed as the bitcoin account is started as that account by its launcher. Any other
 # runs as whoever starts it, and its rows are the areas it uses ("access_uses").
 def get_command_line_rows(app):
     if get_app_account(app) == "bitcoin":
-        return [make_full_row(app, name, [COMMAND_LINE_DETAIL, "Started as the account Bitcoin and Lightning run as", text])
-                for name, text in AREAS]
+        return [make_full_row(app, name, [COMMAND_LINE_DETAIL, "Started as the account Bitcoin runs as", text])
+                for name, text in AREAS if name != "Lightning"]
     details = ["Runs only when started from a terminal", "Uses the access of the account that starts it"]
     if get_app_account(app) == "root":
         details.append("Installed as root")
@@ -329,15 +357,23 @@ def get_bitcoin_access(methods):
         details.append(count_text(methods, "RPC call", "RPC calls") + ": " + ", ".join(methods))
     return make_access_row("Bitcoin", get_categories(methods, BITCOIN_METHODS), details)
 
+NO_LOGIN_TEXT = "It can be opened without the MyNode login."
+
 def make_access(level, rows, level_text, note, empty_text=""):
     return {"level": level, "legacy": level in [ACCESS_SHARED, ACCESS_FULL], "rows": rows,
-            "empty_text": empty_text, "level_text": level_text, "note": note}
+            "empty_text": empty_text, "level_text": level_text, "login_text": "", "note": note}
 
-# Returns None for the parts of MyNode itself that run as the bitcoin account or root, which are
+# Returns None for the parts of MyNode itself that run as the bitcoin or lnd account or root, which are
 # not apps a user chooses to add. "rows" holds only the areas the app can reach.
 # "source" is the app named in "access_from", whose services this app's are.
 def get_application_access(app, source=None):
-    own_account = get_app_account(app) not in ["bitcoin", "root"]
+    access = get_access_without_login_text(app, source)
+    if access != None and (app.get("nginx") or {}).get("login", True) == False:
+        access["login_text"] = NO_LOGIN_TEXT
+    return access
+
+def get_access_without_login_text(app, source):
+    own_account = get_app_account(app) not in ["bitcoin", "lnd", "root"]
     if not app.get("can_uninstall", False) and not (own_account and app.get("show_on_application_page", True)):
         return None
 
@@ -359,15 +395,19 @@ def get_application_access(app, source=None):
 
     level = get_app_access_level(app)
     if level != ACCESS_LIMITED:
-        return make_access(level, get_legacy_rows(app), LEGACY_TEXT, note)
+        return make_access(level, get_legacy_rows(app), LEGACY_FULL_TEXT if reaches_lightning(app) else LEGACY_TEXT, note)
 
     rows = []
     rows.append(get_lightning_access(app.get("lnd_permissions", []), app.get("loop_macaroon", False)))
     rows.append(get_bitcoin_access(app.get("bitcoin_rpc_methods", [])))
     groups = [g for g in app.get("linux_user_groups", []) or [] if g in APP_GROUP_TEXT]
-    if groups:
-        rows.append({"name": "Device", "granted": True, "details": [],
-                     "summary": [{"text": APP_GROUP_TEXT[g], "icon": APP_GROUP_ICONS[g]} for g in groups]})
+    device = [{"text": APP_GROUP_TEXT[g], "icon": APP_GROUP_ICONS[g]} for g in groups]
+    details = []
+    if uses_host_monitor(app):
+        device.append({"text": HOST_MONITOR_TEXT, "icon": HOST_MONITOR_ICON})
+        details.append(HOST_MONITOR_DETAIL)
+    if device:
+        rows.append({"name": "Device", "granted": True, "details": details, "summary": device})
     rows = [row for row in rows if row["granted"]]
 
     # The note is for anything the settings above do not show, in the app's own words

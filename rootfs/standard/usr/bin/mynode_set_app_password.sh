@@ -16,7 +16,12 @@ if [ -z "$PASSWORD" ]; then
 fi
 
 # The user already knows this password, so unlike a generated one it is not saved for the app
-# page to show; the page shows it as user configured instead.
+# page to show; the page shows it as user configured instead. Run as the app's own user, which
+# owns the app's storage folder.
+function save_user_set_as_app_user() {
+    runuser -u "$1" -- /bin/bash -e -c 'source /usr/share/mynode/mynode_functions.sh; save_app_password_user_set "$1"' bash "$1"
+}
+
 case "$APP" in
     rtl)
         # Run as RTL's own user
@@ -33,8 +38,8 @@ if count == 0:
 with open(path, "w") as f:
     f.write(text)
 EOF
-        save_app_password_user_set rtl
         unset RTL_PASSWORD
+        save_user_set_as_app_user rtl
         systemctl try-restart --no-block rtl
         ;;
     thunderhub)
@@ -53,8 +58,8 @@ if count == 0:
 with open(path, "w") as f:
     f.write(text)
 EOF
-        save_app_password_user_set thunderhub
         unset THUNDERHUB_PASSWORD
+        save_user_set_as_app_user thunderhub
         systemctl try-restart --no-block thunderhub
         ;;
     lndg)
@@ -67,27 +72,28 @@ admin = get_user_model().objects.get(username='admin')
 admin.set_password(sys.stdin.read())
 admin.save()
 "
-        save_app_password_user_set lndg
+        save_user_set_as_app_user lndg
         ;;
     lndboss)
-        # LndBoss reads auth.json at each login, so no restart is needed
+        # Run as LndBoss's own user. LndBoss reads auth.json at each login, so no restart is needed,
+        # and the new file takes the old one's place in one step.
         export LNDBOSS_PASSWORD="$PASSWORD"
-        /usr/bin/mynode-python - <<'EOF'
+        runuser -u lndboss -- /usr/bin/mynode-python - <<'EOF'
 import bcrypt, json, os
 path = "/mnt/hdd/mynode/lndboss/auth.json"
 try:
     with open(path) as f:
         username = json.load(f).get("username") or "admin"
-except (FileNotFoundError, ValueError, AttributeError):
+except (OSError, ValueError, AttributeError):
     username = "admin"
 password_hash = bcrypt.hashpw(os.environ["LNDBOSS_PASSWORD"].encode("utf-8"), bcrypt.gensalt()).decode("ascii")
-with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
     json.dump({"username": username, "passwordHash": password_hash}, f, indent=2)
-os.chmod(path, 0o600)
+os.chmod(path + ".new", 0o600)
+os.replace(path + ".new", path)
 EOF
-        chown bitcoin:bitcoin /mnt/hdd/mynode/lndboss/auth.json
-        save_app_password_user_set lndboss
         unset LNDBOSS_PASSWORD
+        save_user_set_as_app_user lndboss
         ;;
     specter)
         # Specter keeps users in memory and writes users.json itself, so stop it while the
@@ -139,7 +145,7 @@ write_json(USERS_FILE, users)
 write_json(CONFIG_FILE, config)
 EOF
         unset SPECTER_PASSWORD
-        runuser -u specter -- /bin/bash -c 'source /usr/share/mynode/mynode_functions.sh; save_app_password_user_set specter'
+        save_user_set_as_app_user specter
         ;;
     *)
         echo "ERROR: Unsupported app: $APP"

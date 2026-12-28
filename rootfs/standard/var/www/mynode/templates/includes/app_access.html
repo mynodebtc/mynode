@@ -26,6 +26,9 @@
 {% if app.access.level_text %}
 <p class="app_access_note">{{app.access.level_text}}</p>
 {% endif %}
+{% if app.access.login_text %}
+<p class="app_access_note">{{app.access.login_text}}</p>
+{% endif %}
 {% if app.access.note %}
 <p class="app_access_note">{{app.access.note}}</p>
 {% endif %}

@@ -6,9 +6,9 @@ set -x
 
 # Try to migrate wallet.dat
 if [ -f /mnt/hdd/mynode/bitcoin/wallet.dat ]; then
-    mkdir -p /mnt/hdd/mynode/bitcoin/wallet_folder.dat
-    mv /mnt/hdd/mynode/bitcoin/wallet.dat /mnt/hdd/mynode/bitcoin/wallet_folder.dat/wallet.dat
-    mv /mnt/hdd/mynode/bitcoin/wallet_folder.dat /mnt/hdd/mynode/bitcoin/wallet.dat
+    runuser -u bitcoin -- mkdir -p /mnt/hdd/mynode/bitcoin/wallet_folder.dat
+    runuser -u bitcoin -- mv /mnt/hdd/mynode/bitcoin/wallet.dat /mnt/hdd/mynode/bitcoin/wallet_folder.dat/wallet.dat
+    runuser -u bitcoin -- mv /mnt/hdd/mynode/bitcoin/wallet_folder.dat /mnt/hdd/mynode/bitcoin/wallet.dat
     chown -R bitcoin:bitcoin /mnt/hdd/mynode/bitcoin/wallet.dat
 fi
 
@@ -23,7 +23,7 @@ done
 
 # Bitcoin Core 30 and newer cannot load legacy (BDB) wallets. Move JoinMarket's old watch-only wallet
 # aside; MyNode creates a descriptor wallet with the same name once Bitcoin is synced.
-BTC_MAJOR_VERSION=$(runuser -u bitcoin -- /usr/local/bin/bitcoind --version 2>/dev/null | head -1 | grep -o "v[0-9][0-9]*" | head -1 | tr -d v)
+BTC_MAJOR_VERSION=$(runuser -u bitcoin -- env HOME=/home/bitcoin /usr/local/bin/bitcoind --version 2>/dev/null | head -1 | grep -o "v[0-9][0-9]*" | head -1 | tr -d v)
 if [ "${BTC_MAJOR_VERSION:-0}" -ge 30 ]; then
     for wallet in /mnt/hdd/mynode/bitcoin/joinmarket_wallet.dat /mnt/hdd/mynode/bitcoin/testnet3/wallets/joinmarket_wallet.dat; do
         wallet_file="$wallet"

@@ -90,6 +90,19 @@ class FakeAuthServiceProxy(object):
             "previousblockhash": _fake_block_hash(height - 1),
         }
 
+    def getblockcount(self):
+        return _sync_view()[1]
+
+    def getindexinfo(self, index_name=None):
+        blocks = _sync_view()[1]
+        height = get_knob("tx_index", {}).get("height")
+        return {"txindex": {"synced": height is None, "best_block_height": blocks if height is None else height}}
+
+    def getchaintxstats(self, nblocks=None, block_hash=None):
+        # Roughly how the number of transactions grew
+        height = FakeAuthServiceProxy._hash_to_height.get(block_hash, 0)
+        return {"txcount": 1 + int(1500000000 * (float(height) / _sync_view()[0]) ** 2.5)}
+
     def getpeerinfo(self):
         return fixture("bitcoin.json")["peers"]
 

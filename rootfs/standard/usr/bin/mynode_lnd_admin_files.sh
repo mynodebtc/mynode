@@ -7,7 +7,7 @@ if [ -f $IS_TESTNET_ENABLED_FILE ]; then
     NETWORK=testnet
 fi
 
-# Loop and Pool have their own certificate and macaroon, in folders only the bitcoin user can open.
+# Loop and Pool have their own certificate and macaroon, in folders only the lnd user can open.
 # Admin gets copies of those two files, as for LND, so the loop and pool commands work for admin.
 copy_app_files_for_admin() {
     for app in loop pool; do

@@ -63,7 +63,6 @@ def page_tor():
     general_onion_url = get_onion_url_general()
     btc_onion_url = get_onion_url_btc()
     lnd_onion_url = get_onion_url_lnd()
-    lnbits_onion_url = get_onion_url_lnbits()
     electrs_onion_url = get_onion_url_electrs()
     btcpay_onion_url = get_onion_url_btcpay()
 
@@ -72,7 +71,6 @@ def page_tor():
     v3_services.append(create_v3_service("MyNode Web", general_onion_url, "80", True, ""))
     v3_services.append(create_v3_service("BTC RPC Explorer", general_onion_url, "3002 / 3003", False, "", app="btcrpcexplorer"))
     v3_services.append(create_v3_service("Mempool", general_onion_url, "4080 / 4081", True, "", app="mempool"))
-    v3_services.append(create_v3_service("LNbits", lnbits_onion_url, "80 / 443", True, "", app="lnbits"))
     v3_services.append(create_v3_service("Lightning Terminal", general_onion_url, "8443", True, "", app="lit"))
     v3_services.append(create_v3_service("Netdata", general_onion_url, "19999 / 20000", True, "", app="netdata"))
     v3_services.append(create_v3_service("Glances", general_onion_url, "61208 / 61209", True, ""))

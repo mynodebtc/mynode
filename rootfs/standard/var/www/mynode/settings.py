@@ -201,8 +201,6 @@ def page_status():
     # pool_status_log = get_journalctl_log("pool")
     # tor_status_log = get_journalctl_log("tor@default")
     # electrs_status_log = get_journalctl_log("electrs")
-    # netdata_status_log = get_journalctl_log("netdata")
-    # lnbits_status_log = get_journalctl_log("lnbits")
     # docker_status_log = get_journalctl_log("docker")
     # docker_image_build_status_log = get_journalctl_log("docker_images")
 
@@ -264,15 +262,9 @@ def page_status():
         #"tor_status_log": tor_status_log,
         "tor_status": get_service_status_basic_text("tor@default"),
         "tor_status_color": get_service_status_color("tor@default"),
-        #"netdata_status_log": netdata_status_log,
-        "netdata_status": get_service_status_basic_text("netdata"),
-        "netdata_status_color": get_service_status_color("netdata"),
         #"electrs_status_log": electrs_status_log,
         "electrs_status": get_service_status_basic_text("electrs"),
         "electrs_status_color": get_service_status_color("electrs"),
-        #"lnbits_status_log": lnbits_status_log,
-        "lnbits_status": get_service_status_basic_text("lnbits"),
-        "lnbits_status_color": get_service_status_color("lnbits"),
         #"docker_status_log": docker_status_log,
         "docker_status": get_service_status_basic_text("docker"),
         "docker_status_color": get_service_status_color("docker"),
@@ -1490,18 +1482,6 @@ def set_background_page():
     set_ui_setting("background", bg)
 
     flash("Background Updated", category="message")
-    return redirect("/settings")
-
-@mynode_settings.route("/settings/toggle-netdata")
-def toggle_netdata_page():
-    check_logged_in()
-
-    if is_service_enabled("netdata"):
-        disable_service("netdata")
-    else:
-        enable_service("netdata")
-
-    flash("Netdata Setting Updated", category="message")
     return redirect("/settings")
 
 @mynode_settings.route("/settings/toggle-check-external-drive")

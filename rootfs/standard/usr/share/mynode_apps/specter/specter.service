@@ -8,19 +8,17 @@ After=bitcoin.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
-ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare specter
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare specter
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_specter.sh
 WorkingDirectory=/opt/mynode/specter
-Environment="SPECTER_API_ACTIVE=True"
-Environment=SPECTER_DATA_FOLDER=/mnt/hdd/mynode/specter
 # Specter's own Bitcoin RPC login, made by the credentials step above. Specter uses it for a
 # node that is set to autodetect.
 EnvironmentFile=-/var/lib/mynode/app_credentials/specter/bitcoin_rpc.env
 
 # nginx serves 25441 (HTTPS) behind the MyNode login. Only Specter itself gets its own programs
 # on the path.
-ExecStart=/usr/bin/env PATH=/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 127.0.0.1 --port 25442
+ExecStart=/usr/bin/env SPECTER_API_ACTIVE=True SPECTER_DATA_FOLDER=/mnt/hdd/mynode/specter PATH=/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 127.0.0.1 --port 25442
 
 User=specter
 Group=specter

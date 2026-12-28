@@ -18,12 +18,12 @@
 - The web UI lives in `rootfs/standard/var/www/mynode`. `mynode.py` creates the Flask app and registers the built-in blueprints, `www.service` launches it through `/usr/bin/mynode_www.sh`, and nginx uses the shared config in `rootfs/standard/usr/share/mynode/nginx.conf`.
 - Shared backend logic lives in `rootfs/standard/var/pynode`. The Flask routes import heavily from these modules for device state, service control, app metadata, and shell helpers instead of duplicating that logic in the route files.
 - Application metadata is split across two layers: built-in/legacy apps are declared in `rootfs/standard/usr/share/mynode/application_info.json`, while version pins and version-file locations live in `rootfs/standard/usr/share/mynode/mynode_app_versions.sh`.
-- Dynamic apps live under `rootfs/standard/usr/share/mynode_apps/<short_name>/`. `application_info.py` loads each `<short_name>.json`, and `mynode-manage-apps init` installs that app's service file, icon, screenshots, optional nginx config, Flask blueprint/templates, and install/uninstall scripts into the live filesystem.
+- Dynamic apps live under `rootfs/standard/usr/share/mynode_apps/<short_name>/`. `application_info.py` loads each `<short_name>.json`, and `mynode-manage-apps init` installs that app's service file, icon, screenshots, the nginx config made from its JSON, and install/uninstall scripts into the live filesystem.
 
 ## Key conventions
 
 - Put shared changes in `rootfs/standard/` unless they are truly hardware-specific. Device overlays in `rootfs/<device>/` are for per-device differences, and `raspi5` intentionally reuses the `raspi4` overlay during rootfs builds.
 - Do not treat the repo as the source of runtime state. Installed/enabled/version state is often derived from marker files under `/home/bitcoin/.mynode/` and `/mnt/hdd/mynode/settings/`, so UI or status changes often need matching changes to marker-file or service logic.
-- When changing app wiring, keep all of the metadata layers aligned: built-in apps need `application_info.json` and often `mynode_app_versions.sh`; dynamic apps need `<app>.json` and usually matching `.service`, `scripts/`, `nginx/`, and `www/` assets under `usr/share/mynode_apps/<app>/`.
+- When changing app wiring, keep all of the metadata layers aligned: built-in apps need `application_info.json` and often `mynode_app_versions.sh`; dynamic apps need `<app>.json` and usually a matching `.service` and `scripts/` under `usr/share/mynode_apps/<app>/`.
 - Prefer metadata flags over hardcoded UI logic. Existing app definitions rely on fields like `supported_archs`, `minimum_debian_version`, `requires_bitcoin`, `requires_lightning`, `requires_electrs`, `supports_testnet`, and the homepage/status visibility flags.
 - Keep Flask page modules thin when possible. The existing pattern is to put reusable system/app logic in `var/pynode` and let the `var/www/mynode` blueprints focus on routing and template rendering.

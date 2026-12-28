@@ -8,7 +8,7 @@ After=bitcoin.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_ckbunker.sh
 WorkingDirectory=/opt/mynode/ckbunker
 # nginx serves 9823 (HTTP) and 9824 (HTTPS) behind the MyNode login

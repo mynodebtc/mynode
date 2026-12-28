@@ -1,3 +1,24 @@
+=== v0.3.57 ===
+- Released 12/26/26
+- Upgrade LND to v0.22.0
+- Upgrade Loop to v0.36.2
+- Upgrade Lightning Terminal to v0.18.0
+- Upgrade BTCPay Server to v2.5.1
+- Upgrade LNbits to v1.7.1
+- Upgrade Canary to v1.7.4
+- Update LNDg to support LND v0.22
+- Run most apps as their own users with limited access
+- Give apps their own Lightning and Bitcoin logins
+- Show App Permissions on app pages
+- Improve USB support for Ledger and BitBox hardware wallets
+- Manage Bitcoin wallets that are not loaded
+- Warn when Bitcoin is stuck on a stale chain
+- Reduce Bitcoin memory usage while Mempool syncs
+- Update Lightning's announced addresses when network settings change
+- Stop Bitcoin's built-in wallet from broadcasting transactions
+- Bug Fixes
+- Security Updates
+
 === v0.3.56 ===
 - Released 12/06/26
 - Upgrade Canary to v1.7.3

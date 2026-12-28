@@ -1,6 +1,8 @@
 {
     "name": "Lily Wallet",
     "short_name": "lilywallet",
+    "access_type": "removed",
+    "access_note": "Your wallet file stays in /mnt/hdd/mynode/lilywallet.",
     "author": {
         "name": "Lily Technologies",
         "link": "https://github.com/Lily-Technologies"
@@ -16,50 +18,26 @@
     ],
     "latest_version": "v1.3.0",
     "linux_user": "bitcoin",
-    "supported_archs": null,
-    "download_skip": false,
-    "download_type": "source",
-    "download_source_url": "https://github.com/Lily-Technologies/lily-wallet/archive/refs/tags/lily-wallet-{VERSION}.tar.gz",
-    "download_source_sha256": "v1.3.0 add298bf141a3d4ee81d6b4d4c8869442ad664b1bf4289201e0bdb64c5c5c4bd",
-    "download_binary_url": {
-        "aarch64": "download_url",
-        "x86_64": "download_url"
-    },
-    "install_env_vars": {},
-    "supports_app_page": true,
-    "supports_testnet": false,
-    "http_port": 5030,
-    "https_port": 5031,
-    "nginx": {},
-    "requires_bitcoin": true,
-    "requires_docker_image_installation": true,
-    "requires_electrs": true,
-    "requires_lightning": false,
-    "show_on_marketplace_page": false,
+    "download_skip": true,
+    "is_deprecated": true,
+    "deprecated_reason": "Lily Wallet has not been updated by its developers since 2023. It can't be installed and no longer runs on MyNode. Your wallet file stays in /mnt/hdd/mynode/lilywallet, even after you uninstall Lily Wallet.",
+    "can_uninstall": true,
+    "can_reinstall": false,
+    "can_enable_disable": false,
     "show_on_application_page": true,
     "show_on_homepage": true,
-    "show_on_status_page": true,
-    "hide_status_icon": false,
     "app_tile_name": "Lily Wallet",
-    "app_tile_running_status_text": "Running",
     "app_tile_button_text": "Info",
     "app_tile_button_href": "/app/lilywallet/info",
-    "app_page_show_open_button": true,
     "app_page_content": [
         {
-            "heading": "Instructions",
+            "heading": "No Longer Available",
             "content": [
-                "Open Lilywallet by clicking the button on the left. Once open, setup a fresh password for the Lilywallet application. You will need this password each time you login.",
-                "You can add hardware wallets and create multisig wallets. To use your local Lightning wallet, add it in Lily Wallet with a connection string from the Lightning page.",
-                "Enjoy!"
+                "Lily Wallet no longer runs on MyNode. You can uninstall it from its Marketplace page or the Manage Apps page.",
+                "Your wallet file, lily-config-encrypted.txt, stays in /mnt/hdd/mynode/lilywallet, even after you uninstall Lily Wallet."
             ]
         }
     ],
-    "can_uninstall": true,
-    "can_reinstall": false,
-    "can_enable_disable": true,
-    "is_beta": false,
-    "is_premium": true,
     "homepage_section": "apps",
     "homepage_order": 91,
     "app_type": "custom",

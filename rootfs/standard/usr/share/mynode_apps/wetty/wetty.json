@@ -27,6 +27,8 @@
     "supports_testnet": true,
     "http_port": null,
     "https_port": 2225,
+    "internal_port": 2224,
+    "nginx": {},
     "requires_bitcoin": false,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

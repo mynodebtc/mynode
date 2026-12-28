@@ -33,7 +33,8 @@ switcher:
   `drive_missing`, `drive_formatting`, `choose_network`, `quicksync_*`,
   `upgrading`, `shutting_down`, ...) to render every state page.
 - **Bitcoin** — synced / syncing at an arbitrary progress (renders the real
-  syncing page), or the "Launching MyNode Services" starting page.
+  syncing page), the transaction index being built, or the "Launching MyNode
+  Services" starting page.
 - **Lightning** — LND ready/not-ready, wallet exists/missing (wallet-create flow).
 - **Warnings** — undervoltage / throttled / capped / fsck / usb warning pages, and the
   kernel security warning, and the Bitcoin Chain health check (`rejected_chain`).

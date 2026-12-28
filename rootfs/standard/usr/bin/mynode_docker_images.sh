@@ -37,14 +37,20 @@ stop_disabled_app_containers() {
     done
 }
 
-# Dojo no longer runs. Remove the containers it left, which Docker starts by itself when they
-# have a restart policy. Its data stays until Dojo is uninstalled.
-remove_dojo_containers() {
-    local containers
-    containers=$( { docker ps -a -q --filter label=com.docker.compose.project.working_dir=/mnt/hdd/mynode/dojo/docker/my-dojo
-                    docker ps -a -q --filter label=com.docker.compose.project=my-dojo; } | sort -u )
+# Remove the containers and networks left by an app that no longer runs. Docker starts containers
+# with a restart policy by itself. The app's data and images stay.
+remove_old_app_containers() {
+    local project="$1"
+    local folder="$2"
+    local containers networks
+    containers=$( { docker ps -a -q --filter label=com.docker.compose.project.working_dir=$folder
+                    docker ps -a -q --filter label=com.docker.compose.project=$project; } | sort -u )
     if [ -n "$containers" ]; then
         docker rm -f $containers
+    fi
+    networks=$(docker network ls -q --filter label=com.docker.compose.project=$project)
+    if [ -n "$networks" ]; then
+        docker network rm $networks
     fi
 }
 
@@ -59,29 +65,68 @@ remove_btcpayserver_containers() {
     docker rm $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
 }
 
-# Install the apps outside the built-in list that install a Docker image, are marked installed
-# and have no version. Resetting Docker leaves them that way, and so does an install that was
-# cut short.
-install_apps_without_version() {
+# The apps outside the built-in list that install a Docker image and are marked installed
+get_installed_docker_apps() {
     local json app
     for json in /usr/share/mynode_apps/*/*.json; do
         app=$(basename "$(dirname "$json")")
         if [ "$(basename "$json")" != "$app.json" ] || ! should_install_app "$app"; then
             continue
         fi
+        if [ "$(jq -r '.requires_docker_image_installation == true and .can_reinstall != false' "$json" 2> /dev/null)" = "true" ]; then
+            echo "$app"
+        fi
+    done
+}
+
+# Install the ones that have no version. Resetting Docker leaves them that way, and so does an
+# install that was cut short.
+install_apps_without_version() {
+    local app
+    for app in $(get_installed_docker_apps); do
         if [ -f "/home/bitcoin/.mynode/${app}_version" ] || [ -f "/mnt/hdd/mynode/settings/${app}_version" ]; then
             continue
         fi
-        if [ "$(jq -r '.requires_docker_image_installation == true and .can_reinstall != false' "$json" 2> /dev/null)" = "true" ]; then
-            mynode-manage-apps upgrade "$app" || true
+        mynode-manage-apps upgrade "$app" || true
+    done
+}
+
+# Remove what is left of the images an app is built from, such as those of an older version. An app
+# that still has to be installed keeps them, and Docker keeps one that something else needs.
+remove_base_images() {
+    local app="$1"
+    local repository="$2"
+    local name tag digest
+    if should_install_app "$app" && [ ! -f "/home/bitcoin/.mynode/${app}_version" ] && [ ! -f "/mnt/hdd/mynode/settings/${app}_version" ]; then
+        return 0
+    fi
+    docker images --digests --format '{{.Repository}} {{.Tag}} {{.Digest}}' "$repository" | while read -r name tag digest; do
+        if [ "$tag" != "<none>" ]; then
+            docker rmi "$name:$tag" || true
+        elif [ "$digest" != "<none>" ]; then
+            docker rmi "$name@$digest" || true
         fi
+    done
+}
+
+# Leave them without a version, to be installed again
+clear_docker_app_versions() {
+    local app
+    for app in $(get_installed_docker_apps); do
+        rm -f "/home/bitcoin/.mynode/${app}_version" "/mnt/hdd/mynode/settings/${app}_version"
     done
 }
 
 # Drive should be mounted, let's still wait a bit
 sleep 10s
 
-remove_dojo_containers
+# Dojo and Lily Wallet no longer run
+remove_old_app_containers my-dojo /mnt/hdd/mynode/dojo/docker/my-dojo
+remove_old_app_containers lilywallet /opt/mynode/lilywallet
+# Mempool does not run on a 32-bit device. On others mynode-app-docker removes its old containers.
+if [ -n "$(get_mempool_block_reason)" ]; then
+    remove_old_app_containers mempool /mnt/hdd/mynode/mempool
+fi
 
 (sleep 5m; stop_disabled_app_containers) &
 
@@ -114,84 +159,17 @@ while true; do
         # Remove containers known to cause problems if cached
         remove_docker_images_by_name 'debian:buster-slim'
 
-        # Mark mempool and dojo for re-install
+        # The images of the apps outside the built-in list are gone, so install those again
+        clear_docker_app_versions
+
+        # Mark dojo for re-install
         #  Must reset version for Dojo or it will fully re-install and break rather than 'upgrade'
-        echo "reset" > $NETDATA_VERSION_FILE
-        echo "reset" > $MEMPOOL_VERSION_FILE
         echo "reset" > $DOJO_VERSION_FILE
     fi
     echo $CURRENT_ARCH > $DEVICE_ARCHITECTURE_FILE
 
     # Pull images that don't need to be built
     # ???
-
-    # Upgrade Netdata
-    echo "Checking for new netdata..."
-    enabled=$(systemctl is-enabled netdata)
-    if [ "$enabled" = "enabled" ]; then
-        touch /mnt/hdd/mynode/settings/install_netdata
-        sync
-    fi
-    if should_install_app "netdata" ; then
-        CURRENT=""
-        if [ -f $NETDATA_VERSION_FILE ]; then
-            CURRENT=$(cat $NETDATA_VERSION_FILE)
-        fi
-        if [ "$CURRENT" != "$NETDATA_VERSION" ]; then
-            remove_docker_images_by_name 'netdata'
-
-            if pull_app_docker_image netdata/netdata "$NETDATA_VERSION" netdata "$NETDATA_DIGEST"; then
-                echo $NETDATA_VERSION > $NETDATA_VERSION_FILE
-            fi
-        fi
-        touch /run/mynode/need_application_refresh
-    fi
-
-
-    # Upgrade mempool
-    MEMPOOL_UPGRADE_URL=https://github.com/mempool/mempool/archive/${MEMPOOL_VERSION}.tar.gz
-    echo "Checking for new mempool..."
-    if should_install_app "mempool" ; then
-        CURRENT=""
-        if [ -f $MEMPOOL_VERSION_FILE ]; then
-            CURRENT=$(cat $MEMPOOL_VERSION_FILE)
-        fi
-        if [ "$CURRENT" != "$MEMPOOL_VERSION" ]; then
-            remove_docker_images_by_name 'mempoolspace' # Remove old v1 image
-            remove_docker_images_by_name 'mempool'      # Remove v2 images
-
-            cd /mnt/hdd/mynode/mempool
-            rm -rf data
-            rm -rf mysql
-            mkdir -p data mysql/data
-
-            rm -rf /opt/download/mempool
-            mkdir -p /opt/download/mempool
-            cd /opt/download/mempool
-            wget $MEMPOOL_UPGRADE_URL -O mempool.tar.gz
-            tar -xvf mempool.tar.gz
-            rm mempool.tar.gz
-            mv mempool-* mempool
-
-            MEMPOOL_PULLED=1
-            pull_app_docker_image mempool/frontend "$MEMPOOL_VERSION" mempool "$MEMPOOL_FRONTEND_DIGEST" || MEMPOOL_PULLED=0
-            pull_app_docker_image mempool/backend "$MEMPOOL_VERSION" mempool "$MEMPOOL_BACKEND_DIGEST" || MEMPOOL_PULLED=0
-            if [ $IS_RASPI -eq 0 ] || [ $IS_ARM64 -eq 1 ]; then
-                pull_app_docker_image mariadb 10.9.3 mariadb "$MARIADB_DIGEST" || MEMPOOL_PULLED=0
-            fi
-
-            if [ $MEMPOOL_PULLED = 1 ]; then
-                enabled=$(systemctl is-enabled mempool)
-                if [ "$enabled" = "enabled" ]; then
-                    systemctl restart mempool &
-                fi
-
-                echo $MEMPOOL_VERSION > $MEMPOOL_VERSION_FILE
-            fi
-        fi
-    fi
-    touch /run/mynode/need_application_refresh
-
 
     # Upgrade BTCPay Server
     BTCPAYSERVER_BLOCK_REASON=$(get_btcpayserver_block_reason)
@@ -234,12 +212,13 @@ while true; do
                 export NBITCOIN_NETWORK="mainnet"
                 export BTCPAYGEN_CRYPTO1="btc"
                 export BTCPAYGEN_ADDITIONAL_FRAGMENTS="btcpayserver-noreverseproxy;bitcoin.custom;lnd.custom;nbxplorer"
-                export BTCPAYGEN_EXCLUDE_FRAGMENTS="opt-add-tor;bitcoin;bitcoin-lnd;"
+                # MyNode installs BTCPay's updates, so it needs no SSH access to the device (btcpay-host)
+                export BTCPAYGEN_EXCLUDE_FRAGMENTS="opt-add-tor;bitcoin;bitcoin-lnd;btcpay-host;opt-apparmor-gosu"
                 export BTCPAYGEN_REVERSEPROXY="none"
                 export NOREVERSEPROXY_HTTP_PORT=49392
                 export REVERSEPROXY_HTTP_PORT=49392
                 export BTCPAYGEN_LIGHTNING="lnd"
-                export BTCPAY_ENABLE_SSH=false
+                export BTCPAY_IPV4_OPTIONS_FILTER=false
                 export BTCPAY_IMAGE=btcpayserver/btcpayserver:$BTCPAYSERVER_VERSION
                 export BTCPAYGEN_DOCKER_IMAGE="btcpayserver/docker-compose-generator@${BTCPAYSERVER_GENERATOR_DIGEST##* }"
                 # Tagged, so build.sh's cleanup of untagged generator images leaves it in place
@@ -254,6 +233,9 @@ while true; do
 
                 #. ./btcpay-setup.sh # Install and run
                 bash -c ". ./btcpay-setup.sh --install-only --no-startup-register --no-systemd-reload"
+
+                # The setup makes an SSH key for btcpay-host even when that is left out
+                bash -c '. /etc/profile.d/btcpay-env.sh && . ./helpers.sh && btcpay_teardown_ssh'
 
                 # Make the NBXplorer variables file (needed to pull containers). pre_btcpayserver.sh
                 # writes the Bitcoin RPC login into it every time BTCPay Server starts.
@@ -280,38 +262,16 @@ while true; do
     fi
     touch /run/mynode/need_application_refresh
 
-
-    # Upgrade LNbits
-    if should_install_app "lnbits" ; then
-        CURRENT=""
-        if [ -f $LNBITS_VERSION_FILE ]; then
-            CURRENT=$(cat $LNBITS_VERSION_FILE)
-        fi
-        if [ "$CURRENT" != "$LNBITS_VERSION" ]; then
-            remove_docker_images_by_name 'lnbits'
-
-            if [ ! -d "/opt/mynode/lnbits" ]; then
-                mkdir -p "/opt/mynode/lnbits"
-            fi
-
-            # Copy over config file
-            # Handled in pre_lnbits.sh
-
-            # Pull lnbits docker container
-            if pull_app_docker_image lnbits/lnbits "$LNBITS_VERSION" lnbits "$LNBITS_DIGEST"; then
-                docker tag lnbits/lnbits:$LNBITS_VERSION lnbits
-                echo $LNBITS_VERSION > $LNBITS_VERSION_FILE
-            fi
-        fi
-    fi
-    touch /run/mynode/need_application_refresh
-
     rm -f /run/mynode/installing_docker_images
     touch /run/mynode/installing_docker_images_completed_once
 
     # After the file above is removed: the services of these apps wait on it, and each app is
     # started as soon as it is installed
     install_apps_without_version
+    remove_base_images lnbits lnbits/lnbits
+    remove_base_images mempool mempool/backend
+    remove_base_images mempool mempool/frontend
+    remove_base_images netdata netdata/netdata
 
     if [ $INSTALL_FAILED = 1 ]; then
         # Something transient - come back in five minutes instead of a day

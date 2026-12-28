@@ -33,6 +33,7 @@
     "supports_testnet": false,
     "http_port": 4200,
     "https_port": 4201,
+    "nginx": {"login": false, "paths": {"/api/": 3334}},
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

@@ -18,6 +18,11 @@
     ],
     "linux_user": "btcrpcexplorer",
     "linux_user_in_bitcoin_group": false,
+    "sandbox": {
+        "read_paths": [
+            "/mnt/hdd/mynode/settings/.btcrpcexplorer_disable_token"
+        ]
+    },
     "bitcoin_rpc_methods": [
         "estimatesmartfee",
         "getblock",
@@ -54,8 +59,9 @@
     "download_source_url": "https://github.com/janoside/btc-rpc-explorer/archive/{VERSION}.tar.gz",
     "download_source_sha256": "v3.5.1 731aa12573d541f00a27117784c86307c4c3833d27d2cf33565f71a34b3aa38f",
     "supports_testnet": true,
-    "http_port": null,
-    "https_port": null,
+    "http_port": 3002,
+    "https_port": 3003,
+    "nginx": {},
     "extra_ports": [
         3002,
         3003

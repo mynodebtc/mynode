@@ -327,6 +327,9 @@ if [ "$(findmnt -no FSTYPE /mnt/hdd)" = "btrfs" ]; then
     fi
 fi
 
+# The drive can come from another device or an older version
+/usr/bin/mynode_set_folder_owners.sh
+
 # Check USB drivers again now that the drive's settings can be read. A reboot here comes before the
 # network choice and the rest of setup.
 /usr/bin/mynode-python /usr/bin/mynode_usb_driver_check.py
@@ -354,6 +357,10 @@ if [ -f /home/bitcoin/reset_docker ]; then
 fi
 
 
+# Remove an old transaction index. This can free the space that the check below needs.
+/usr/bin/mynode_check_txindex.sh || true
+
+
 # Check drive usage
 mb_available=$(df --block-size=M /mnt/hdd | grep /dev | awk '{print $4}' | cut -d'M' -f1)
 while [ $mb_available -le 2000 ]; do
@@ -373,6 +380,7 @@ mkdir -p /mnt/hdd/mynode/loop
 mkdir -p /mnt/hdd/mynode/pool
 mkdir -p /mnt/hdd/mynode/faraday
 mkdir -p /mnt/hdd/mynode/lit
+mkdir -p /mnt/hdd/mynode/tapd
 mkdir -p /mnt/hdd/mynode/redis
 mkdir -p /mnt/hdd/mynode/mongodb
 mkdir -p /mnt/hdd/mynode/electrs
@@ -380,11 +388,23 @@ mkdir -p /mnt/hdd/mynode/docker
 mkdir -p /mnt/hdd/mynode/containerd
 mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
-mkdir -p /mnt/hdd/mynode/lnbits
 mkdir -p /mnt/hdd/mynode/joinmarket
-mkdir -p /mnt/hdd/mynode/mempool
 mkdir -p /mnt/hdd/mynode/tor_backup
 mkdir -p /run/mynode/flask_uploads
+
+# The bitcoin user's folders
+for FOLDER in .config bitcoin whirlpool; do
+    if [ "$(stat -c '%U' /mnt/hdd/mynode/$FOLDER)" != "bitcoin" ]; then
+        chown -R bitcoin:bitcoin /mnt/hdd/mynode/$FOLDER
+    fi
+done
+# The lnd user's folders. A folder can be a link to another drive, LND's data folder too.
+/usr/bin/mynode_move_tapd.sh || true
+for FOLDER in /mnt/hdd/mynode/{lnd,lnd/data,loop,pool,faraday,lit,tapd} /home/bitcoin/.tapd* /home/bitcoin/lnd_backup; do
+    set_lnd_folder_owner $FOLDER
+done
+# Loop, Pool, Faraday, LiT and LiT's tapd keep their macaroons and databases here, for the lnd user only
+chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit /mnt/hdd/mynode/tapd
 
 # Migrate any containerd data left on the OS drive to the external drive
 # (config.toml now points containerd's root at /mnt/hdd/mynode/containerd, but
@@ -404,13 +424,8 @@ rm -rf $MYNODE_DIR/.mynode_bitcoin_synced
 # Sync product key (SD preferred)
 for f in /home/bitcoin/.mynode/.product_key*; do cp -f "$f" /mnt/hdd/mynode/settings/ || true; done
 for f in /mnt/hdd/mynode/settings/.product_key*; do cp -f "$f" /home/bitcoin/.mynode/ || true; done
-for f in /home/bitcoin/.mynode/.product_key /mnt/hdd/mynode/settings/.product_key \
-         /home/bitcoin/.mynode/.premium_plus_token /mnt/hdd/mynode/settings/.premium_plus_token; do
-    if [ -f "$f" ]; then
-        chown bitcoin:bitcoin "$f"
-        chmod 600 "$f"
-    fi
-done
+set_private_settings_owner /home/bitcoin/.mynode
+set_private_settings_owner /mnt/hdd/mynode/settings
 # Upgrade logs written by older versions hold the product key
 if [ -d /home/admin/upgrade_logs ]; then
     chmod 700 /home/admin/upgrade_logs
@@ -443,9 +458,8 @@ while [ ! -f /mnt/hdd/mynode/settings/.btcrpcpw ] || [ ! -s /mnt/hdd/mynode/sett
 do
     # Write random pw to .btcrpcpw
     sleep 10s
+    install -m 600 -o root -g root /dev/null /mnt/hdd/mynode/settings/.btcrpcpw
     < /dev/urandom tr -dc A-Za-z0-9 | head -c${1:-24} > /mnt/hdd/mynode/settings/.btcrpcpw
-    chown bitcoin:bitcoin /mnt/hdd/mynode/settings/.btcrpcpw
-    chmod 600 /mnt/hdd/mynode/settings/.btcrpcpw
 done
 
 
@@ -488,7 +502,7 @@ for u in $users; do
             if [ -d /home/$u/.$s ]; then
                 mv /home/$u/.$s /home/$u/.${s}_backup || true # Backup just in case
             fi
-            sudo -u $u ln -s /mnt/hdd/mynode/$s /home/$u/.$s
+            ln -s /mnt/hdd/mynode/$s /home/$u/.$s
         fi
     done
 done
@@ -522,37 +536,51 @@ fi
 #         cp -r /home/bitcoin/.joinmarket/$f /home/joinmarket/.joinmarket/
 #     fi
 # done
-if [ ! -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ]; then
-    cp /usr/share/mynode/joinmarket.cfg /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+# The folder is joinmarket's, so its files are written as that user. A new folder is still root's here.
+chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
+chmod 700 /mnt/hdd/mynode/joinmarket
+sudo -u joinmarket /bin/bash -e <<'EOF' || echo "WARNING: could not update JoinMarket's config"
+cd /mnt/hdd/mynode/joinmarket
+if [ ! -f joinmarket.cfg ]; then
+    cp /usr/share/mynode/joinmarket.cfg joinmarket.cfg
 fi
 JOINMARKET_CONFIG_UPDATE_NUM=1
-if [ ! -f /mnt/hdd/mynode/joinmarket/update_settings_$JOINMARKET_CONFIG_UPDATE_NUM ]; then
-    cp /usr/share/mynode/joinmarket.cfg /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    touch /mnt/hdd/mynode/joinmarket/update_settings_$JOINMARKET_CONFIG_UPDATE_NUM
+if [ ! -f update_settings_$JOINMARKET_CONFIG_UPDATE_NUM ]; then
+    cp /usr/share/mynode/joinmarket.cfg joinmarket.cfg
+    touch update_settings_$JOINMARKET_CONFIG_UPDATE_NUM
 fi
-sed -i "s/#max_cj_fee_abs = x/max_cj_fee_abs = 2000/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-sed -i "s/#max_cj_fee_rel = x/max_cj_fee_rel = 0.001/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-sed -i "s/directory_nodes =.*/directory_nodes = coinjointovy3eq5fjygdwpkbcdx63d7vd4g32mw7y553uj3kjjzkiqd.onion:5222,odpwaf67rs5226uabcamvypg3y4bngzmfk7255flcdodesqhsvkptaid.onion:5222,jmarketxf5wc4aldf3slm5u6726zsky52bqnfv6qyxe5hnafgly6yuyd.onion:5222,nakamotourflxwjnjpnrk7yc2nhkf6r62ed4gdfxmmn5f4saw5q5qoyd.onion:5222,jmrust7bgdbdl6skkvuzhqost4jkikrluj6alemspeifm5hvgqz2qaad.onion:5222,nok55gjlqw6h76zi6gigukoztpx7xgo5r3w5csu362nys5yukzrxpgad.onion:5222,satoshi2vcg5e2ept7tjkzlkpomkobqmgtsjzegg6wipnoajadissead.onion:5222/g" /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+sed -i "s/#max_cj_fee_abs = x/max_cj_fee_abs = 2000/g" joinmarket.cfg
+sed -i "s/#max_cj_fee_rel = x/max_cj_fee_rel = 0.001/g" joinmarket.cfg
+sed -i "s/directory_nodes =.*/directory_nodes = coinjointovy3eq5fjygdwpkbcdx63d7vd4g32mw7y553uj3kjjzkiqd.onion:5222,odpwaf67rs5226uabcamvypg3y4bngzmfk7255flcdodesqhsvkptaid.onion:5222,jmarketxf5wc4aldf3slm5u6726zsky52bqnfv6qyxe5hnafgly6yuyd.onion:5222,nakamotourflxwjnjpnrk7yc2nhkf6r62ed4gdfxmmn5f4saw5q5qoyd.onion:5222,jmrust7bgdbdl6skkvuzhqost4jkikrluj6alemspeifm5hvgqz2qaad.onion:5222,nok55gjlqw6h76zi6gigukoztpx7xgo5r3w5csu362nys5yukzrxpgad.onion:5222,satoshi2vcg5e2ept7tjkzlkpomkobqmgtsjzegg6wipnoajadissead.onion:5222/g" joinmarket.cfg
+EOF
 if [ -f /home/joinmarket/install.selfsignedcert.sh ]; then
     sudo -u joinmarket /home/joinmarket/install.selfsignedcert.sh || true
 fi
-chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
-chmod 700 /mnt/hdd/mynode/joinmarket
 
-# Setup Mempool
-# Moved to pre_mempool.sh
-# MariaDB's image sets the owner of its database folder when the container starts
-find /mnt/hdd/mynode/mempool -path /mnt/hdd/mynode/mempool/mysql -prune -o -exec chown -h mempool:mempool {} +
+# Lily Wallet no longer runs. An upgrade does not delete its old files, so remove them before the
+# apps are set up. Its data stays, also after it is uninstalled.
+systemctl stop lilywallet || true
+systemctl disable lilywallet || true
+rm -f /etc/systemd/system/lilywallet.service || true
+rm -f /usr/share/mynode_apps/lilywallet/lilywallet.service || true
+rm -rf /usr/share/mynode_apps/lilywallet/app_data /usr/share/mynode_apps/lilywallet/nginx || true
+rm -f /usr/share/mynode_apps/lilywallet/scripts/pre_lilywallet.sh /usr/share/mynode_apps/lilywallet/scripts/post_lilywallet.sh || true
+rm -f /usr/bin/service_scripts/pre_lilywallet.sh /usr/bin/service_scripts/post_lilywallet.sh || true
+rm -f /etc/nginx/sites-enabled/https_lilywallet.conf /etc/torrc.d/lilywallet || true
+rm -f /mnt/hdd/mynode/settings/lilywallet_enabled /home/bitcoin/.mynode/.lilywallet_stopped || true
+# A config that was never set up is plain JSON. It no longer keeps the node's Lightning wallet.
+LILY_CONFIG=/mnt/hdd/mynode/lilywallet/lily-config-encrypted.txt
+if [ -s $LILY_CONFIG ] && jq -e '.lightning | length > 0' $LILY_CONFIG > /dev/null 2>&1; then
+    sudo -u bitcoin bash -c "umask 077; jq '.lightning = []' $LILY_CONFIG > $LILY_CONFIG.tmp && \
+        jq -e '.lightning == []' $LILY_CONFIG.tmp > /dev/null && mv -f $LILY_CONFIG.tmp $LILY_CONFIG" || true
+    rm -f $LILY_CONFIG.tmp || true
+fi
 
-# Setup Netdata
-mkdir -p /opt/mynode/netdata
-cp -f /usr/share/mynode/netdata-compose.yml /opt/mynode/netdata/netdata-compose.yml
-echo "NETDATA_VERSION=${NETDATA_VERSION}" > /opt/mynode/netdata/.env
-cp -f /usr/share/mynode/netdata.conf /opt/mynode/netdata/netdata.conf
-
-# Setup lnbits
-mkdir -p /opt/mynode/lnbits
-# Folder needs to exist for service to run, other setup done in pre_lnbits.sh
+# Warden Terminal no longer runs either
+rm -f /usr/bin/mynode-warden-terminal /etc/nginx/sites-enabled/https_wardenterminal.conf || true
+rm -f /usr/share/mynode/venvs/wardenterminal.in /usr/share/mynode/venvs/wardenterminal.lock || true
+rm -rf /usr/share/mynode_apps/wardenterminal/app_data /usr/share/mynode_apps/wardenterminal/screenshots || true
+rm -f /usr/share/mynode/wardenterminal.ini /var/www/mynode/wardenterminal.py /var/www/mynode/templates/wardenterminal.html || true
 
 # Initialize Dynamic Apps
 mynode-manage-apps init || true
@@ -588,28 +616,27 @@ fi
 
 # JoinMarket has its own Bitcoin RPC login, made above with Bitcoin's config. JoininBox reads
 # joinmarket.cfg without a service starting, so the login is written here.
-# The password goes to sed on stdin, since command lines are visible to every user.
+# The password goes to sed on stdin, since command lines are visible to every user, and the config
+# is written as joinmarket, which owns it.
 set +x
 JOINMARKET_RPC_PASSWORD_FILE=/var/lib/mynode/app_credentials/joinmarket/bitcoin_rpc_password
-if /usr/bin/mynode_app_credentials.sh prepare joinmarket && \
-   [ -f /mnt/hdd/mynode/joinmarket/joinmarket.cfg ] && [ -s $JOINMARKET_RPC_PASSWORD_FILE ]; then
-    sed -i 's/^rpc_user = .*/rpc_user = joinmarket/' /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    printf 's/^rpc_password = .*/rpc_password = %s/\n' "$(head -n 1 $JOINMARKET_RPC_PASSWORD_FILE)" | sed -i -f - /mnt/hdd/mynode/joinmarket/joinmarket.cfg
-    chmod 600 /mnt/hdd/mynode/joinmarket/joinmarket.cfg
+if /usr/bin/mynode_app_credentials.sh prepare joinmarket && [ -s $JOINMARKET_RPC_PASSWORD_FILE ]; then
+    {
+        echo 's/^rpc_user = .*/rpc_user = joinmarket/'
+        printf 's/^rpc_password = .*/rpc_password = %s/\n' "$(head -n 1 $JOINMARKET_RPC_PASSWORD_FILE)"
+    } | sudo -u joinmarket /bin/bash -c 'cd /mnt/hdd/mynode/joinmarket && chmod 600 joinmarket.cfg && sed -i -f - joinmarket.cfg' || \
+        echo "WARNING: could not write JoinMarket's Bitcoin login"
 fi
 
 BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
 # Services installed before no longer read the password from this file, but may still load it
-install -m 600 -o bitcoin -g bitcoin /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
+install -m 600 -o root -g root /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
 # Upgrade logs written by older versions can hold the RPC password
 if [ -n "$BTCRPCPW" ] && [ -d /home/admin/upgrade_logs ]; then
     # The password is passed on stdin, never in a command line
     grep -lFf <(printf '%s\n' "$BTCRPCPW") /home/admin/upgrade_logs/* 2>/dev/null | while read -r f; do
         printf 's/%s/<hidden>/g\n' "$BTCRPCPW" | sed -i -f - "$f"
     done || true
-fi
-if [ -f /mnt/hdd/mynode/bitcoin/bitcoin.conf ]; then
-    sed -i "s/rpcauth=.*/$RPCAUTH/g" /mnt/hdd/mynode/bitcoin/bitcoin.conf
 fi
 # Dojo no longer runs, so its config no longer gets the RPC password
 for DOJO_CONF in docker-bitcoind.conf docker-bitcoind.conf.tpl; do
@@ -627,63 +654,11 @@ echo "BITCOIN_UID=$BITCOIN_UID" >> /mnt/hdd/mynode/settings/.btcrpc_environment
 echo "BITCOIN_GID=$BITCOIN_GID" >> /mnt/hdd/mynode/settings/.btcrpc_environment
 
 
-# Reset BTCARGS
-echo "BTCARGS=" > /mnt/hdd/mynode/bitcoin/env
+# Bitcoin has no environment file any more, and Loop's and Pool's are in /run/mynode
+rm -f /mnt/hdd/mynode/bitcoin/env /mnt/hdd/mynode/loop/env /mnt/hdd/mynode/pool/env
 
 
-# Set proper permissions on drive
-USER=$(stat -c '%U' /mnt/hdd/mynode/settings)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/settings
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/.config)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/.config
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/bitcoin)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/bitcoin
-fi
-USER=$(stat -c '%U' /home/bitcoin)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R --no-dereference bitcoin:bitcoin /home/bitcoin
-fi
-USER=$(stat -c '%U' /home/bitcoin/.mynode)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /home/bitcoin/.mynode
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lnd)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lnd
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/loop)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/loop
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/pool)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/pool
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/faraday)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/faraday
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lit)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lit
-fi
-# Loop, Pool, Faraday, LiT and LiT's tapd keep their macaroons and databases here, for bitcoin only
-mkdir -p /home/bitcoin/.tapd
-chown bitcoin:bitcoin /home/bitcoin/.tapd
-chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit /home/bitcoin/.tapd
-USER=$(stat -c '%U' /mnt/hdd/mynode/whirlpool)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/whirlpool
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/lnbits)
-if [ "$USER" != "bitcoin" ]; then
-    chown -R bitcoin:bitcoin /mnt/hdd/mynode/lnbits
-fi
+# Set proper permissions on drive (the folders of the bitcoin and lnd users are done above)
 # RTL's channel backups are outside its data folder
 if id -u rtl > /dev/null 2>&1; then
     USER=$(stat -c '%U' /mnt/hdd/mynode/rtl_backup)
@@ -699,7 +674,12 @@ for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub specter ckbunke
         chmod 700 /mnt/hdd/mynode/$APP_FOLDER
     fi
 done
-# Sphinx Relay keeps its connection string with its program files
+# Setting LndBoss's password used to give its login file to the bitcoin user
+if [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss 2> /dev/null)" = "lndboss" ] && \
+   [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss/auth.json 2> /dev/null)" = "bitcoin" ]; then
+    chown -h lndboss:lndboss /mnt/hdd/mynode/lndboss/auth.json || true
+fi
+# Sphinx Relay kept its connection string with its program files before
 if [ -d /opt/mynode/sphinxrelay ]; then
     chmod 700 /opt/mynode/sphinxrelay
 fi
@@ -723,10 +703,6 @@ chown -R redis:redis /etc/redis/
 #    chown -R mongodb:mongodb /mnt/hdd/mynode/mongodb
 #fi
 # The owners in /mnt/hdd/mynode/electrs are set by pre_electrs.sh
-chown bitcoin:bitcoin /mnt/hdd/
-chown bitcoin:bitcoin /mnt/hdd/mynode/
-mkdir -p $LND_BACKUP_FOLDER
-chown -R bitcoin:bitcoin $LND_BACKUP_FOLDER
 
 
 # Setup swap on new HDD
@@ -860,19 +836,21 @@ for OLD_SERVICE in dojo whirlpool; do
 done
 rm -f /usr/bin/mynode_gen_dojo_config.sh /usr/bin/service_scripts/post_dojo.sh || true
 rm -f /usr/bin/service_scripts/pre_whirlpool.sh || true
-# BTCPay Server needs a 64-bit device on Debian 11 or newer. On any other device it stays
-# installed but does not run, and its data stays until it is uninstalled. The file tells the
-# service and the web interface why.
+# BTCPay Server needs a 64-bit device on Debian 11 or newer, and Mempool a 64-bit device. On any
+# other device they stay installed but do not run, and their data stays until they are
+# uninstalled. The file tells the service and the web interface why.
 mkdir -p /var/lib/mynode/blocked_apps || true
-BTCPAYSERVER_BLOCK_REASON=$(get_btcpayserver_block_reason) || true
-if [ -n "$BTCPAYSERVER_BLOCK_REASON" ]; then
-    echo "$BTCPAYSERVER_BLOCK_REASON" > /var/lib/mynode/blocked_apps/btcpayserver || true
-    systemctl stop btcpayserver || true
-    systemctl disable btcpayserver || true
-    rm -f /mnt/hdd/mynode/settings/btcpayserver_enabled || true
-else
-    rm -f /var/lib/mynode/blocked_apps/btcpayserver || true
-fi
+for APP in btcpayserver mempool; do
+    BLOCK_REASON=$(get_${APP}_block_reason) || true
+    if [ -n "$BLOCK_REASON" ]; then
+        echo "$BLOCK_REASON" > /var/lib/mynode/blocked_apps/$APP || true
+        systemctl stop $APP || true
+        systemctl disable $APP || true
+        rm -f /mnt/hdd/mynode/settings/${APP}_enabled || true
+    else
+        rm -f /var/lib/mynode/blocked_apps/$APP || true
+    fi
+done
 # These apps are in /usr/share/mynode_apps now
 rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsyslog.d/caravan.conf || true
 rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true
@@ -882,6 +860,13 @@ rm -f /etc/rsyslog.d/rtl.conf /usr/share/mynode/RTL-Config.json /usr/share/mynod
 rm -f /etc/rsyslog.d/btc_rpc_explorer.conf /usr/share/mynode/btcrpcexplorer_env || true
 rm -f /usr/share/mynode/specter.conf /usr/share/mynode/venvs/specter.in /usr/share/mynode/venvs/specter.lock /usr/share/mynode/patches/specter-v2.3.0.patch || true
 rm -f /usr/share/mynode/ckbunker_settings.yaml /usr/share/mynode/venvs/ckbunker.in /usr/share/mynode/venvs/ckbunker.lock || true
+rm -f /usr/share/mynode/venvs/pyblock.in /usr/share/mynode/venvs/pyblock.lock /usr/share/mynode/venvs/pyblock.uv.toml || true
+rm -f /usr/share/mynode_apps/pyblock/app_data/*.conf || true
+rm -f /usr/share/mynode/lnbits.env /usr/share/mynode/lnbits_password.py || true
+rm -f /usr/share/mynode/netdata.conf /usr/share/mynode/netdata-compose.yml || true
+rm -f /usr/share/mynode/mempool.env /usr/share/mynode/mempool-docker-compose.yml /usr/bin/service_scripts/post_mempool.sh || true
+rm -f /etc/nginx/sites-enabled/https_mempoolspace.conf || true
+rm -rf /opt/download/mempool || true
 # Public apps (rathole) have been removed
 systemctl stop rathole || true
 systemctl disable rathole || true
@@ -895,7 +880,6 @@ systemctl daemon-reload || true
 if [ -f /usr/share/joininbox/menu.update.sh ] && [ -f /home/joinmarket/menu.update.sh ]; then
     sudo -u joinmarket cp -f /usr/share/joininbox/menu.update.sh /home/joinmarket/menu.update.sh
 fi
-chown bitcoin:bitcoin /mnt/hdd/mynode/settings/.lndpw || true
 
 # Custom startup hook - post-startup
 if [ -f /usr/local/bin/mynode_hook_post_startup.sh ]; then

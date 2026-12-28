@@ -3,7 +3,7 @@
 
 [Unit]
 Description=wetty
-# pre_wetty.sh lists the device's addresses as allowed origins, so wait for the network to have them
+# Its start lists the device's addresses, so wait for the network to have them
 Wants=www.service network-online.target
 After=www.service network-online.target
 
@@ -11,11 +11,13 @@ After=www.service network-online.target
 WorkingDirectory=/opt/mynode/wetty
 
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-# Runs as root ("+") to read the Tor address and write the allowed origins file
-ExecStartPre=+/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_wetty.sh ]; then /bin/bash /usr/bin/service_scripts/pre_wetty.sh; fi'
-Environment=NODE_ENV=production
+# Lists the addresses the device can be opened at
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_address.sh wetty
+ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_wetty.sh ]; then /bin/bash /usr/bin/service_scripts/pre_wetty.sh; fi'
+# From mynode_app_address.sh
 EnvironmentFile=-/run/mynode/wetty.env
-ExecStart=/usr/bin/node build/main.js -p 2224 --host 127.0.0.1 -b /
+# WeTTY only accepts browser connections from the addresses it is given
+ExecStart=/usr/bin/env NODE_ENV=production ALLOWEDORIGINS=${APP_ADDRESSES} /usr/bin/node build/main.js -p 2224 --host 127.0.0.1 -b /
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_wetty.sh ]; then /bin/bash /usr/bin/service_scripts/post_wetty.sh; fi'
 #ExecStop=TODO
 

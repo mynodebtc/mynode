@@ -166,8 +166,8 @@
                             <th>Access Token</th>
                             <td>
                                 {% if has_access_token %}
-                                    <!-- Used to show token, now show starts for security -->
-                                    ************************
+                                    <!-- Only show the end of the token, same as the Devices page on mynodebtc.com -->
+                                    ************<span style="font-family: monospace;">{{access_token_tail}}</span>
                                     <button id="change_token_button" class="ui-button ui-widget ui-corner-all settings_button_small">Change</button>
                                     <button id="clear_token_button" class="ui-button ui-widget ui-corner-all settings_button_small">Clear</button>
                                 {% else %}

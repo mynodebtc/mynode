@@ -1,0 +1,30 @@
+# netdata service
+# /etc/systemd/system/netdata.service
+
+[Unit]
+Description=Netdata
+Wants=mynode.service docker_images.service
+After=mynode.service docker_images.service
+
+[Service]
+WorkingDirectory=/opt/mynode/netdata
+
+ExecStartPre=/usr/bin/is_not_shutting_down.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
+ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_netdata.sh
+ExecStart=+/usr/bin/mynode-app-docker run netdata
+ExecStop=+/usr/bin/mynode-app-docker stop netdata
+
+User=netdata
+Group=netdata
+Type=simple
+TimeoutSec=240
+Restart=always
+RestartSec=60
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=netdata
+
+[Install]
+WantedBy=multi-user.target

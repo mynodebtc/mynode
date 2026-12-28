@@ -55,8 +55,7 @@ fi
 # Changing the domain changes the file names below, so every device issues a new certificate
 domain=mynode.local
 
-# The CA key must stay readable by root only. /home/bitcoin/.mynode and /mnt/hdd/mynode/settings
-# are both chowned to bitcoin recursively, so it lives in its own folder on the drive.
+# The CA key must stay readable by root only. It lives in its own folder on the drive.
 CA_DIR="/mnt/hdd/mynode/https_ca"
 CA_KEY="$CA_DIR/mynode_ca.key"
 CA_CRT="$CA_DIR/mynode_ca.crt"

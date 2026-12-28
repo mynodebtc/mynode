@@ -1,6 +1,19 @@
 #!/bin/bash
 
 # mynode-pyblock
-# This script needs to be run with sudo so it can run as the bitcoin user
+# Starts PyBlock in its container ("docker" in pyblock.json). This script needs to be run with sudo.
 
-sudo -u bitcoin bash -c "cd /opt/mynode/pyblock/; source env/bin/activate; python3 pybitblock/PyBlock.py"
+if [ "$(id -u)" != "0" ]; then
+    echo "Run PyBlock with sudo: sudo mynode-pyblock"
+    exit 1
+fi
+if [ ! -d /opt/mynode/pyblock ]; then
+    echo "PyBlock is not installed"
+    exit 1
+fi
+
+/usr/bin/mynode_app_credentials.sh prepare pyblock || exit 1
+
+# Closing the terminal ends the container too
+trap "/usr/bin/mynode-app-docker stop pyblock > /dev/null 2>&1" EXIT
+/usr/bin/mynode-app-docker run pyblock

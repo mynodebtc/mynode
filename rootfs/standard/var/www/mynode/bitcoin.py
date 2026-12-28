@@ -87,6 +87,7 @@ def bitcoin_status_page():
         "block_num": info["blocks"],
         "header_num": info["headers"],
         "disk_usage": get_bitcoin_disk_usage(),
+        "tx_index_percent": get_bitcoin_tx_index_percent(),
         "mempool_tx": mempool["count"],
         "mempool_size": mempool["display_bytes"],
         "is_testnet_enabled": is_testnet_enabled(),
