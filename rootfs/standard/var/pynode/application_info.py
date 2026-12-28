@@ -10,6 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access, is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_package import get_app_folder_errors, get_app_script_variables, load_app_definition
 from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside
 import copy
 import glob
@@ -440,10 +441,8 @@ def initialize_applications():
     dynamic_app_names = get_dynamic_app_names()
     for app_name in dynamic_app_names:
         try:
-            app_dir = dynamic_app_dir + "/" + app_name
-            with open(app_dir + "/" + app_name + ".json", 'r') as app_info_file:
-                app = json.load(app_info_file)
-                apps.append(initialize_application_defaults(app))
+            app = load_app_definition(dynamic_app_dir + "/" + app_name)
+            apps.append(initialize_application_defaults(app))
 
         except Exception as e:
             log_message("ERROR: Could not initialize dynamic app {} - {}".format(app_name, str(e)))
@@ -1198,7 +1197,11 @@ def install_application_tarball(app_data):
             run_linux_cmd(["sync"])
             check_app_download_hash(app_data, tarball)
             run_linux_cmd(["sudo", "-u", linux_user, "tar", "-xvf", tarball, "-C", extract_dir + "/"])
+            # Root's from here, so the app's user cannot change what is checked and copied
+            run_linux_cmd(["chown", "root:root", extract_dir])
             run_linux_cmd(["mv"] + glob.glob(extract_dir + "/*") + [extract_dir + "/app"])
+            if os.path.islink(extract_dir + "/app") or not os.path.isdir(extract_dir + "/app"):
+                raise ValueError("The download of {} is not a folder".format(app_data["short_name"]))
 
             # Move tarball contents to app folder
             run_linux_cmd(["rsync", "-var", "--delete-after", extract_dir + "/app/", app_data["install_folder"] + "/"])
@@ -1461,8 +1464,7 @@ def get_dynamic_app_definitions():
     apps = []
     for app_name in get_dynamic_app_names():
         try:
-            with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
-                apps.append(json.load(f))
+            apps.append(load_app_definition(get_dynamic_app_dir() + "/" + app_name))
         except Exception as e:
             log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
     return apps
@@ -1501,6 +1503,11 @@ def install_app_web_files(src_dir, dst_dir, extension):
     for filename in filenames:
         run_linux_cmd(["cp", "-f", src_dir+"/"+filename, dst_dir+"/"+filename])
 
+# Copies one of the app's files to where it is used, if the app has it
+def install_app_file(src, dst):
+    if os.path.isfile(src):
+        run_linux_cmd(["cp", "-f", src, dst], ignore_failure=True)
+
 def init_dynamic_app(app_info):
     app_name = app_info["short_name"]
     if not is_safe_name(app_name):
@@ -1508,6 +1515,10 @@ def init_dynamic_app(app_info):
         return
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
     log_message(" Loading " + app_name + "...")
+    errors = get_app_folder_errors(app_dir)
+    if errors:
+        log_message("  ERROR: {} is not loaded: {}".format(app_name, "; ".join(errors)))
+        return
     # Stops the app while its user can still stop its container
     update_application_block(app_info)
     # Create user if necessary
@@ -1517,34 +1528,27 @@ def init_dynamic_app(app_info):
     # A new drive does not have the data folders of the apps on the OS disk
     if app_info["is_installed"] and is_mynode_drive_mounted() and not os.path.isdir(app_info["storage_folder"]):
         create_application_storage_folder(app_info)
-    # Install Service File (if exists)
-    if (os.path.isfile(app_dir+"/"+app_name+".service")):
-        os.system("cp -f {} {}".format(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service"))
+    # Install Service File
+    install_app_file(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service")
     # Install App Icon
-    os.system("cp -f {} {}".format(app_dir+"/"+app_name+".png", "/var/www/mynode/static/images/app_icons/"+app_name+".png"))
+    install_app_file(app_dir+"/"+app_name+".png", "/var/www/mynode/static/images/app_icons/"+app_name+".png")
     # Install Screenshots
-    os.system("rm -rf /var/www/mynode/static/images/screenshots/{}".format(app_name))
-    os.system("mkdir -p /var/www/mynode/static/images/screenshots/{}".format(app_name))
-    if os.path.isdir(app_dir+"/screenshots/"):
-        for s in os.listdir(app_dir+"/screenshots/"):
+    screenshots_dir = "/var/www/mynode/static/images/screenshots/"+app_name
+    run_linux_cmd(["rm", "-rf", screenshots_dir])
+    run_linux_cmd(["mkdir", "-p", screenshots_dir])
+    if os.path.isdir(app_dir+"/screenshots"):
+        for s in os.listdir(app_dir+"/screenshots"):
             if s.endswith(".png") and not s.startswith("."):
-                src=app_dir+"/screenshots/{}".format(s)
-                dst="/var/www/mynode/static/images/screenshots/{}/{}".format(app_name, s)
-                os.system("cp -f {} {}".format(src, dst))
-    # Install scripts (pre, post, install, uninstall)
-    if (os.path.isfile(app_dir+"/scripts/pre_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/pre_"+app_name+".sh",      "/usr/bin/service_scripts/pre_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/post_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/post_"+app_name+".sh",     "/usr/bin/service_scripts/post_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/install_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/install_"+app_name+".sh",  "/usr/bin/service_scripts/install_"+app_name+".sh"))
-    if (os.path.isfile(app_dir+"/scripts/uninstall_"+app_name+".sh")):
-        os.system("cp -f {} {}".format(app_dir+"/scripts/uninstall_"+app_name+".sh", "/usr/bin/service_scripts/uninstall_"+app_name+".sh"))
+                install_app_file(app_dir+"/screenshots/"+s, screenshots_dir+"/"+s)
+    # Install scripts
+    for action in ["pre", "post", "install", "uninstall"]:
+        script = "{}_{}.sh".format(action, app_name)
+        install_app_file(app_dir+"/scripts/"+script, "/usr/bin/service_scripts/"+script)
     # Install NGINX config: made from the app's nginx setting, or the file in the app folder
     if app_info["nginx"] != None:
         install_app_nginx_config(app_info)
-    elif (os.path.isfile(app_dir+"/nginx/https_"+app_name+".conf")):
-        os.system("cp -f {} {}".format(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf"))
+    else:
+        install_app_file(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf")
 
     # Install python web files and templates of an app with its own page code. Every other
     # app gets the standard app page, and page code left by an earlier version is removed
@@ -1593,11 +1597,8 @@ def init_dynamic_apps(short_name="all", need_drive=True):
             log_message("Found Application: {}".format(app_name))
             app_dir = root_app_dir + "/" + app_name
             try:
-                app_json_path = app_dir + "/{}.json".format(app_name)
-                with open(app_json_path, 'r') as fp:
-                    app_info = json.load(fp)
-                    app_info = initialize_application_defaults(app_info)
-                    init_dynamic_app(app_info)
+                app_info = initialize_application_defaults(load_app_definition(app_dir))
+                init_dynamic_app(app_info)
 
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
@@ -1620,6 +1621,20 @@ def init_dynamic_apps(short_name="all", need_drive=True):
 
     # Mark app db for needing reload
     clear_application_cache()
+
+# Runs the app's install or uninstall script as the app's user, in its install folder. The app's
+# variables are set by the last step, which already runs as that user.
+def run_application_script(app_data, action, home_folder=None):
+    script = "/usr/bin/service_scripts/{}_{}.sh".format(action, app_data["short_name"])
+    cmd = ["sudo", "-u", app_data["linux_user"]]
+    if home_folder != None:
+        cmd += ["--preserve-env", "HOME={}".format(home_folder)]
+    cmd += ["/usr/bin/env"] + get_app_script_variables(app_data) + ["/bin/bash", script]
+    folder = app_data["install_folder"] if os.path.isdir(app_data["install_folder"]) else "/"
+    # Output goes to stderr, so it is visible on the console
+    code = subprocess.call(cmd, cwd=folder, stdout=2)
+    if code != 0:
+        raise ValueError("{} returned {}".format(script, code))
 
 def upgrade_dynamic_apps(short_name="all"):
     log_message("Running upgrade_dynamic_apps...")
@@ -1677,20 +1692,13 @@ def upgrade_dynamic_apps(short_name="all"):
                             # Download tarball, extract into install folder
                             install_application_tarball(app_data)
 
-                            # Run upgrade script (redirect to err so output is visible on console / print)
-                            my_env = os.environ.copy()
-                            my_env["VERSION"] = app_data["latest_version"]
-                            my_env["INSTALL_FOLDER"] = app_data["install_folder"]
-                            my_env["STORAGE_FOLDER"] = app_data["storage_folder"]
-                            if app_data["install_env_vars"]:
-                                for key in app_data["install_env_vars"]:
-                                    my_env[key] = app_data["install_env_vars"][key]
+                            # Run upgrade script
                             # Home dir can't be root's (causes docker issues), and app users have no home folder, so
                             # tools like npm use the install folder instead.
                             home_folder = app_data["install_folder"]
                             if app_data["linux_user"] == "root":
                                 home_folder = "/home/root"
-                            subprocess.check_output("cd {}; sudo -u {} --preserve-env HOME={} /bin/bash /usr/bin/service_scripts/install_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], home_folder, app_name), shell=True, env=my_env)
+                            run_application_script(app_data, "install", home_folder)
 
                             # Get the image of an app whose container MyNode starts. The install
                             # script has run, so a folder that is built from is ready.
@@ -1741,20 +1749,12 @@ def uninstall_dynamic_app(short_name):
         exit(1)
 
     # Run app-specific uninstall script
-    uninstall_script = "/usr/bin/service_scripts/uninstall_{}.sh".format(short_name)
-    if os.path.isfile(uninstall_script):
+    if os.path.isfile("/usr/bin/service_scripts/uninstall_{}.sh".format(short_name)):
         try:
-            my_env = os.environ.copy()
-            my_env["VERSION"] = app_data["latest_version"]
-            my_env["INSTALL_FOLDER"] = app_data["install_folder"]
-            my_env["STORAGE_FOLDER"] = app_data["storage_folder"]
-            if app_data["install_env_vars"]:
-                for key in app_data["install_env_vars"]:
-                    my_env[key] = app_data["install_env_vars"][key]
-            subprocess.check_output("cd {}; sudo -u {} /bin/bash /usr/bin/service_scripts/uninstall_{}.sh 1>&2".format(app_data["install_folder"], app_data["linux_user"], short_name), shell=True, env=my_env)
+            run_application_script(app_data, "uninstall")
         except Exception as e:
             print("  Exception: {}".format(str(e)))
-    
+
     # Remove the container and image of an app whose container MyNode starts
     uninstall_application_docker_image(app_data)
 

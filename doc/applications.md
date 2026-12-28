@@ -66,6 +66,8 @@ We reserve the right to reject any apps for any reason. We will review it as par
 
 Each application lives in its own folder under `rootfs/standard/usr/share/mynode_apps/<short name>`. The template app is named "sampleapp" and `create.py` renames every file to the short name of the app being created. Replace *sampleapp* below with your app's short name.
 
+The folder holds plain files and folders only. An app with a link in its folder is not loaded, nor is one whose folder does not have the name in `short_name`. The log of `mynode-manage-apps init` says why.
+
 ### sampleapp.png
 This is the app icon. It should be updated to your app's icon. It must be a PNG file and should have a transparent background. If squarish, it should have rounded corners.
 

@@ -23,6 +23,7 @@ from argparse import ArgumentParser
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
 from application_access import is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_package import get_app_folder_errors
 from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, has_own_account, uses_docker
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -149,6 +150,8 @@ def check_app(short_name, pins_are_errors=False):
 
     if app_data.get("short_name") != short_name:
         errors.append('short_name in {}.json must be "{}"'.format(short_name, short_name))
+
+    errors += get_app_folder_errors(app_dir)
 
     required_files = ["{}.png".format(short_name)]
     # pre and post scripts are optional; the service only runs them if present
