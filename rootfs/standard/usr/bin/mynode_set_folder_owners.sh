@@ -55,20 +55,14 @@ for name in .cache .config .local; do
     fi
 done
 
-# Folders of the lnd user that stay in /home/bitcoin: LiT's Taproot Assets data (.tapd) and the
-# channel backup (lnd_backup). mynode_startup.sh sets the owner of ones that are already there,
-# since LiT can be running during an upgrade.
-for name in .tapd lnd_backup; do
-    if [ ! -e "$BITCOIN_HOME/$name" ] && [ ! -L "$BITCOIN_HOME/$name" ]; then
-        install -d -m 755 -o lnd -g lnd "$BITCOIN_HOME/$name"
-    fi
-done
-if [ ! -L $BITCOIN_HOME/.tapd ]; then
-    chmod 700 $BITCOIN_HOME/.tapd
+# The channel backup is the lnd user's. mynode_startup.sh sets the owner of a folder that is already
+# there, since LND can be running during an upgrade.
+if [ ! -e $BITCOIN_HOME/lnd_backup ] && [ ! -L $BITCOIN_HOME/lnd_backup ]; then
+    install -d -m 755 -o lnd -g lnd $BITCOIN_HOME/lnd_backup
 fi
 
 # The lnd user's home folder is root's and only has links to its folders, where LND, Loop, Pool and
-# LiT look for their files
+# LiT look for their files. mynode_move_tapd.sh makes /home/bitcoin/.tapd.
 mkdir -p $LND_HOME
 set_top_folder_owner $LND_HOME
 for name in lnd loop pool lit faraday; do

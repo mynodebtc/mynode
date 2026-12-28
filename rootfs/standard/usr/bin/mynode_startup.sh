@@ -376,6 +376,7 @@ mkdir -p /mnt/hdd/mynode/loop
 mkdir -p /mnt/hdd/mynode/pool
 mkdir -p /mnt/hdd/mynode/faraday
 mkdir -p /mnt/hdd/mynode/lit
+mkdir -p /mnt/hdd/mynode/tapd
 mkdir -p /mnt/hdd/mynode/redis
 mkdir -p /mnt/hdd/mynode/mongodb
 mkdir -p /mnt/hdd/mynode/electrs
@@ -394,11 +395,12 @@ for FOLDER in .config bitcoin whirlpool; do
     fi
 done
 # The lnd user's folders. A folder can be a link to another drive.
-for FOLDER in /mnt/hdd/mynode/{lnd,loop,pool,faraday,lit} /home/bitcoin/.tapd /home/bitcoin/lnd_backup; do
+/usr/bin/mynode_move_tapd.sh || true
+for FOLDER in /mnt/hdd/mynode/{lnd,loop,pool,faraday,lit,tapd} /home/bitcoin/.tapd* /home/bitcoin/lnd_backup; do
     set_lnd_folder_owner $FOLDER
 done
-# Loop, Pool, Faraday and LiT keep their macaroons and databases here, for the lnd user only
-chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit
+# Loop, Pool, Faraday, LiT and LiT's tapd keep their macaroons and databases here, for the lnd user only
+chmod 700 /mnt/hdd/mynode/loop /mnt/hdd/mynode/pool /mnt/hdd/mynode/faraday /mnt/hdd/mynode/lit /mnt/hdd/mynode/tapd
 
 # Migrate any containerd data left on the OS drive to the external drive
 # (config.toml now points containerd's root at /mnt/hdd/mynode/containerd, but

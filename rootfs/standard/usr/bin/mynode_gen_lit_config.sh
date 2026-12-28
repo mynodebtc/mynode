@@ -31,6 +31,18 @@ fi
 sed -i -e '/^[[:space:]]*httpslisten[[:space:]]*=/d' -e '/^[[:space:]]*insecure-httplisten[[:space:]]*=/d' $NEW_LIT_CONF
 sed -i '1i httpslisten=127.0.0.1:8444' $NEW_LIT_CONF
 
+# LiT's Taproot Assets daemon keeps its data on the data drive and an encrypted backup of the assets
+# in one file. Have that file on the OS drive, next to LND's channel backup, unless a custom config
+# has a place for it. LiT before v0.18 does not start with this setting.
+TAPD_BACKUP_FILE=/home/bitcoin/lnd_backup/taproot_assets.backup
+if [ -f /mnt/hdd/mynode/settings/.testnet_enabled ]; then
+    TAPD_BACKUP_FILE=/home/bitcoin/lnd_backup/taproot_assets_testnet.backup
+fi
+if ! grep -q '^[[:space:]]*taproot-assets.backup.filepath[[:space:]]*=' $NEW_LIT_CONF && \
+   litd --help 2>&1 | grep 'taproot-assets.backup.filepath' > /dev/null; then
+    sed -i "1i taproot-assets.backup.filepath=$TAPD_BACKUP_FILE" $NEW_LIT_CONF
+fi
+
 # Faraday reads Bitcoin Core over RPC with LiT's own login (see mynode_app_credentials.sh), custom
 # config or not. The password goes to sed on stdin with tracing off (startup sources this script),
 # so it stays out of command lines and logs.

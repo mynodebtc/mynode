@@ -710,8 +710,8 @@ CURRENT=""
 if [ -f $LIT_VERSION_FILE ]; then
     CURRENT=$(cat $LIT_VERSION_FILE)
 fi
-# Also install when frcli is missing (devices with LiT from before it was installed)
-if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
+# Also install when frcli or tapcli is missing (devices with LiT from before they were installed)
+if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ] || [ ! -f /usr/local/bin/tapcli ]; then
     # Download and install lit
     rm -rf /opt/download
     mkdir -p /opt/download
@@ -729,7 +729,7 @@ if [ "$CURRENT" != "$LIT_VERSION" ] || [ ! -f /usr/local/bin/frcli ]; then
         # Install lit
         tar -xzf lightning-terminal-*.tar.gz
         mv $LIT_ARCH-$LIT_VERSION lightning-terminal
-        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli
+        install -m 0755 -o root -g root -t /usr/local/bin lightning-terminal/lit* lightning-terminal/frcli lightning-terminal/tapcli
 
         # Mark current version
         echo $LIT_VERSION > $LIT_VERSION_FILE
