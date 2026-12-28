@@ -33,9 +33,10 @@ mkdir -p /opt/upgrade/
 mkdir -p /home/admin/upgrade_logs/
 chmod 700 /home/admin/upgrade_logs/
 
-# Download a release file, keeping the product key in its URL out of wget's output
+# Download a release file, keeping the product key in its URL out of wget's output. The timeout only
+# applies while no data arrives at all, so it does not stop a slow download.
 download_release_file() {
-    { torify wget "$1" -O "$2" || wget "$1" -O "$2"; } 2>&1 | sed -E "s/product_key=[^&' ]*/product_key=<hidden>/g"
+    { torify wget --read-timeout=120 "$1" -O "$2" || wget --read-timeout=120 "$1" -O "$2"; } 2>&1 | sed -E "s/product_key=[^&' ]*/product_key=<hidden>/g"
     return ${PIPESTATUS[0]}
 }
 
