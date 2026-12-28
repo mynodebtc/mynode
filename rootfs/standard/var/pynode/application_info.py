@@ -8,9 +8,9 @@ from systemctl_info import *
 from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
-from application_access import get_application_access, is_docker_app_without_root
+from application_access import get_application_access
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_package import get_app_folder_errors, get_app_script_variables, load_app_definition
+from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_reserved_app_name, load_app_definition
 from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside
 import copy
 import glob
@@ -25,7 +25,7 @@ import tempfile
 # Globals
 DYNAMIC_APPLICATIONS_FOLDER = "/usr/share/mynode_apps"
 BLOCKED_APPLICATIONS_FOLDER = "/var/lib/mynode/blocked_apps"
-DOCKER_APP_BLOCK_REASON = "Needs an update to use Docker"
+PACKAGE_BLOCK_REASON = "Needs an update"    # For an app that cannot be loaded (see application_package.py)
 
 # Cached data
 JSON_APPLICATION_CACHE_FILE = "/run/mynode/app_cache.json"
@@ -208,8 +208,9 @@ def get_app_not_supported_reason(app):
     if is_app_removed(app):
         return "No longer available"
 
-    if is_docker_app_without_root(app):
-        return DOCKER_APP_BLOCK_REASON
+    # An app that cannot be loaded. Its Marketplace page lists the reasons.
+    if app["package_errors"]:
+        return PACKAGE_BLOCK_REASON
 
     # Check device architecture
     if app["supported_archs"] and get_device_arch() not in app["supported_archs"]:
@@ -226,7 +227,7 @@ def get_app_not_supported_reason(app):
         for required_app_short_name in app["installed_app_dependencies"]:
             if not is_installed(required_app_short_name):
                 required_app = get_application(required_app_short_name)
-                return f"Requires {required_app['name']} to be installed"
+                return "Requires {} to be installed".format(required_app["name"] if required_app else required_app_short_name)
     return ""
 
 def is_app_supported(app):
@@ -235,7 +236,7 @@ def is_app_supported(app):
 def get_app_block_reason(short_name):
     # Startup leaves a file here for an app that can't run on this device, holding the reason.
     # The app's service has a condition on the same file. Loading the apps leaves one for an app
-    # that starts Docker without being root (see update_application_block).
+    # that cannot be loaded (see refuse_application).
     try:
         with open(os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)) as f:
             reason = f.readline().strip()
@@ -304,6 +305,7 @@ def initialize_application_defaults(app):
     if not "minimum_debian_version" in app: app["minimum_debian_version"] = 10
     if not "installed_app_dependencies" in app: app["installed_app_dependencies"] = []    # Prevents installation unless these apps are installed
     if not "version_overrides" in app: app["version_overrides"] = []    # Other versions for older devices
+    if not "package_errors" in app: app["package_errors"] = []
     apply_version_override(app)
     if not "previous_install_folder" in app: app["previous_install_folder"] = None
     if not "command_path" in app: app["command_path"] = None    # A command-line tool's program in its install folder
@@ -393,7 +395,7 @@ def initialize_application_defaults(app):
         app["app_page_content"][i] = section
 
     # What the app can reach, for the app pages and the install prompt
-    app["access"] = get_application_access(app)
+    app["access"] = get_application_access(app) if not app["package_errors"] else None
 
     # This data will be initialized once all apps are loaded
     app["is_supported"] = None
@@ -438,14 +440,17 @@ def initialize_applications():
     # Load dynamic app JSON files
     dynamic_app_dir = get_dynamic_app_dir()
     dynamic_app_names = get_dynamic_app_names()
+    package_errors = get_dynamic_app_package_errors()
     for app_name in dynamic_app_names:
         try:
             app = load_app_definition(dynamic_app_dir + "/" + app_name)
+            app["package_errors"] = package_errors.get(app_name, [])
             apps.append(initialize_application_defaults(app))
 
         except Exception as e:
             log_message("ERROR: Could not initialize dynamic app {} - {}".format(app_name, str(e)))
             app = {"name":"???", "short_name": app_name, "error": "APP INIT EXCEPTION: {}".format(str(e))}
+            app["package_errors"] = ["Its JSON file cannot be used ({})".format(str(e))]
             apps.append( initialize_application_defaults( app ) )
 
     # An app whose services are another entry's shows that entry's permissions
@@ -908,9 +913,6 @@ def clear_custom_app_version(short_name):
 ######################################################################################
 ## Single Application Actions
 ######################################################################################
-# plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
-APP_USER_GROUPS = ["plugdev", "debian-tor"]
-
 # Where the commands of command-line tools are linked (see command_path)
 APP_COMMANDS_FOLDER = "/usr/local/bin"
 
@@ -933,7 +935,7 @@ def create_application_user(app_data):
 
     # Other groups an app's own user can ask for with linux_user_groups
     if username not in ["bitcoin", "root", "admin"]:
-        for group in APP_USER_GROUPS:
+        for group in LINUX_USER_GROUPS:
             if group not in app_data["linux_user_groups"]:
                 remove_user_from_group(username, group)
             elif linux_group_exists(group):
@@ -941,21 +943,8 @@ def create_application_user(app_data):
             else:
                 log_message("  Group {} does not exist, {} was not added to it".format(group, username))
         for group in app_data["linux_user_groups"]:
-            if group not in APP_USER_GROUPS:
+            if group not in LINUX_USER_GROUPS:
                 log_message("  ERROR: linux_user_groups of {} has unknown group {}".format(app_data["short_name"], group))
-
-def update_application_block(app_data):
-    # Turn off a Docker app that MyNode does not run, and leave the reason for the web interface.
-    # It can be enabled again once an update of the app sets "docker" (or runs it as root).
-    short_name = app_data["short_name"]
-    block_file = os.path.join(BLOCKED_APPLICATIONS_FOLDER, short_name)
-    if is_docker_app_without_root(app_data):
-        log_message("  ERROR: {} starts Docker itself but does not run as root (see Docker Launcher in doc/applications.md)".format(short_name))
-        os.makedirs(BLOCKED_APPLICATIONS_FOLDER, exist_ok=True)
-        set_file_contents(block_file, DOCKER_APP_BLOCK_REASON + "\n")
-        disable_service(short_name)
-    elif get_app_block_reason(short_name) == DOCKER_APP_BLOCK_REASON:
-        delete_file(block_file)
 
 def update_application_folder_owner(app_data):
     # Folders of an app that moved from the bitcoin user to its own user, or back, keep their old
@@ -1028,6 +1017,14 @@ def create_application_folders(app_data):
 def get_application_command_link(app_data):
     return "{}/{}".format(APP_COMMANDS_FOLDER, app_data["short_name"])
 
+# Whether there is a command of this name that is not the one in this install folder
+def is_other_command(name, install_folder):
+    for folder in ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]:
+        path = "{}/{}".format(folder, name)
+        if os.path.lexists(path) and not (os.path.islink(path) and os.readlink(path).startswith(install_folder + "/")):
+            return True
+    return False
+
 def install_application_command(app_data):
     # Put a command-line tool on the PATH, under the app's short name. Its install script runs as
     # the app's own user, which can't write there. The finished install folder is given to root, and
@@ -1043,6 +1040,10 @@ def install_application_command(app_data):
         raise ValueError("The install did not make {}".format(program))
     if os.path.lexists(link) and not os.path.islink(link):
         raise ValueError("{} exists and is not a link".format(link))
+    # Only an app that comes with MyNode replaces a command, such as its older version
+    if app_data["short_name"] not in (get_shipped_app_names() or [app_data["short_name"]]) and \
+            is_other_command(app_data["short_name"], install_folder):
+        raise ValueError("There already is a command named {}".format(app_data["short_name"]))
 
     log_message("  Adding command {}...".format(link))
     run_linux_cmd(["chown", "-R", "root:root", install_folder])
@@ -1313,7 +1314,9 @@ def get_dynamic_app_names():
     app_names = []
     for app_folder_name in os.listdir( app_dir ):
         if os.path.isdir(app_dir + "/" +app_folder_name):
-            if not is_safe_name(app_folder_name):
+            # Nothing is done with an app that has a name of MyNode's own, since the files to use or
+            # remove would be MyNode's
+            if not is_safe_name(app_folder_name) or is_reserved_app_name(app_folder_name):
                 log_message("Skipping app folder with unusable name: {}".format(app_folder_name))
                 continue
             app_names.append(app_folder_name)
@@ -1459,6 +1462,18 @@ def get_dynamic_app_definitions():
             log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))
     return apps
 
+# The reasons for each app that cannot be loaded, by its name
+def get_dynamic_app_package_errors():
+    try:
+        apps = get_dynamic_app_definitions()
+        installed = [app["short_name"] for app in apps if is_installed(app["short_name"])]
+        with open("/usr/share/mynode/application_info.json", "r") as f:
+            builtin_apps = json.load(f)
+        return get_all_app_package_errors(apps, get_dynamic_app_dir(), builtin_apps, installed, get_shipped_app_names())
+    except Exception as e:
+        log_message("  ERROR: Apps could not be checked ({})".format(str(e)))
+        return {app_name: ["Its files could not be checked"] for app_name in get_dynamic_app_names()}
+
 def install_app_nginx_config(app_info):
     app_name = app_info["short_name"]
     config = get_app_nginx_config(app_info)
@@ -1482,6 +1497,32 @@ def install_app_file(src, dst):
     if os.path.isfile(src):
         run_linux_cmd(["cp", "-f", src, dst], ignore_failure=True)
 
+# Turns off an app that cannot be loaded, and leaves the reasons for the web interface. Its data stays,
+# and it can be enabled again once an update of the app can be loaded.
+def refuse_application(app_name, errors):
+    for error in errors:
+        log_message("  ERROR: {} cannot be used: {}".format(app_name, error))
+    os.makedirs(BLOCKED_APPLICATIONS_FOLDER, exist_ok=True)
+    set_file_contents(os.path.join(BLOCKED_APPLICATIONS_FOLDER, app_name), PACKAGE_BLOCK_REASON + "\n" + "\n".join(errors) + "\n")
+    disable_service(app_name)
+
+    # What an earlier version of the app installed
+    files = ["/etc/systemd/system/{}.service", "/etc/nginx/sites-enabled/https_{}.conf", "/etc/torrc.d/{}"]
+    files += ["/usr/bin/service_scripts/" + action + "_{}.sh" for action in ["pre", "post", "install", "uninstall"]]
+    for path in files:
+        delete_file(path.format(app_name))
+
+def install_app_service(app_info, app_dir):
+    # The lines that can be used, not the app's own file
+    contents = get_app_service(app_info, app_dir)
+    if contents == None:
+        return
+    path = "/etc/systemd/system/{}.service".format(app_info["short_name"])
+    with open(path + ".new", "w") as f:
+        f.write(contents)
+    os.chmod(path + ".new", 0o644)
+    os.rename(path + ".new", path)
+
 def init_dynamic_app(app_info):
     app_name = app_info["short_name"]
     if not is_safe_name(app_name):
@@ -1489,12 +1530,8 @@ def init_dynamic_app(app_info):
         return
     app_dir = DYNAMIC_APPLICATIONS_FOLDER + "/" + app_name
     log_message(" Loading " + app_name + "...")
-    errors = get_app_folder_errors(app_dir)
-    if errors:
-        log_message("  ERROR: {} is not loaded: {}".format(app_name, "; ".join(errors)))
-        return
-    # Stops the app while its user can still stop its container
-    update_application_block(app_info)
+    if get_app_block_reason(app_name).startswith(PACKAGE_BLOCK_REASON):
+        delete_file(os.path.join(BLOCKED_APPLICATIONS_FOLDER, app_name))
     # Create user if necessary
     create_application_user(app_info)
     take_over_built_in_install(app_info)
@@ -1503,7 +1540,7 @@ def init_dynamic_app(app_info):
     if app_info["is_installed"] and is_mynode_drive_mounted() and not os.path.isdir(app_info["storage_folder"]):
         create_application_storage_folder(app_info)
     # Install Service File
-    install_app_file(app_dir+"/"+app_name+".service", "/etc/systemd/system/"+app_name+".service")
+    install_app_service(app_info, app_dir)
     # Install App Icon
     install_app_file(app_dir+"/"+app_name+".png", "/var/www/mynode/static/images/app_icons/"+app_name+".png")
     # Install Screenshots
@@ -1562,13 +1599,21 @@ def init_dynamic_apps(short_name="all", need_drive=True):
     # Loop over each app
     root_app_dir = get_dynamic_app_dir()
     app_names = get_dynamic_app_names()
+    package_errors = get_dynamic_app_package_errors()
     for app_name in app_names:
         if short_name == "all" or short_name == app_name:
             log_message("Found Application: {}".format(app_name))
             app_dir = root_app_dir + "/" + app_name
             try:
-                app_info = initialize_application_defaults(load_app_definition(app_dir))
-                init_dynamic_app(app_info)
+                app_info = load_app_definition(app_dir)
+            except Exception as e:
+                refuse_application(app_name, ["Its JSON file cannot be used ({})".format(str(e))])
+                continue
+            if app_name in package_errors:
+                refuse_application(app_name, package_errors[app_name])
+                continue
+            try:
+                init_dynamic_app(initialize_application_defaults(app_info))
 
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))

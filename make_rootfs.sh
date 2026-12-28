@@ -43,6 +43,8 @@ for i in "${DEVICES[@]}" ; do
 	rsync -r -u rootfs/standard/* out/rootfs_$i/
 	rsync -r -u rootfs/$src_rootfs/* out/rootfs_$i/
 	rsync -r -u CHANGELOG out/rootfs_$i/usr/share/mynode/changelog
+	# The apps that come with MyNode, to tell them from apps added on the device
+	ls rootfs/standard/usr/share/mynode_apps > out/rootfs_$i/usr/share/mynode/shipped_apps
 	cp -f setup/setup_device.sh out/setup_device.sh
     #cp -f rootfs/standard/usr/share/mynode/mynode_app_versions.sh out/mynode_app_versions.sh
 

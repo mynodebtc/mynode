@@ -10,19 +10,14 @@ After=lnd.service
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sphinxrelay
-ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/service_scripts/pre_sphinxrelay.sh
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_address.sh sphinxrelay
+ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_sphinxrelay.sh
 WorkingDirectory=/opt/mynode/sphinxrelay
-Environment=USE_PASSWORD=true
-# Behind nginx on 53001; its rate limit counts clients by nginx's X-Forwarded-For
-Environment=PORT=63001
-Environment=RATE_LIMIT_TRUST_PROXY=1
-# These replace what app.json has
-Environment=MACAROON_LOCATION=/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon
-Environment=TLS_LOCATION=/mnt/hdd/mynode/lnd/tls.cert
-Environment=CONNECTION_STRING_PATH=/mnt/hdd/mynode/sphinxrelay/connection_string.txt
-# PUBLIC_URL, from pre_sphinxrelay.sh
+# From mynode_app_address.sh
 EnvironmentFile=-/run/mynode/sphinxrelay.env
-ExecStart=/usr/bin/npm run prod
+# These replace what app.json has. It is behind nginx on 53001, and its rate limit counts clients by
+# nginx's X-Forwarded-For. PUBLIC_URL is the address phones connect to.
+ExecStart=/usr/bin/env PORT=63001 PUBLIC_URL=${APP_PUBLIC_ADDRESS}:53001 USE_PASSWORD=true RATE_LIMIT_TRUST_PROXY=1 MACAROON_LOCATION=/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon TLS_LOCATION=/mnt/hdd/mynode/lnd/tls.cert CONNECTION_STRING_PATH=/mnt/hdd/mynode/sphinxrelay/connection_string.txt /usr/bin/npm run prod
 
 User=sphinxrelay
 Group=sphinxrelay

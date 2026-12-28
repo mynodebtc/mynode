@@ -66,7 +66,15 @@ We reserve the right to reject any apps for any reason. We will review it as par
 
 Each application lives in its own folder under `rootfs/standard/usr/share/mynode_apps/<short name>`. The template app is named "sampleapp" and `create.py` renames every file to the short name of the app being created. Replace *sampleapp* below with your app's short name.
 
-The folder holds plain files and folders only. An app with a link in its folder is not loaded, nor is one whose folder does not have the name in `short_name`. The log of `mynode-manage-apps init` says why.
+The folder holds plain files and folders only, and its name is the app's `short_name`.
+
+**Apps that cannot be loaded.** MyNode checks each app before it loads it, with the same rules as `app_sdk/create.py check`, so that App Permissions says all an app can do. An app that does not pass is turned off. Its tile says "Needs an update", its Marketplace page and the log of `mynode-manage-apps init` list the reasons, and it cannot be installed. Its data stays, and it can be enabled again after an update. The rules are in `application_package.py`:
+- There are no links in its folder.
+- `short_name` has lowercase letters, digits and underscores, and starts with a letter. An app with a name MyNode uses itself, such as `settings` or `mynode_...`, is skipped, with a line in the log only.
+- Every setting holds the kind of value listed under Application Data: text, a number, true or false, or a list. Links start with `https://`, `http://` or `/`.
+- `linux_user` is the app's own name, `bitcoin` or `root`.
+- Its ports and `tor_service_name` are not MyNode's or another app's. When two apps want the same one, the app that comes with MyNode keeps it, then the one that is installed.
+- Its service file has only what is listed under sampleapp.service below.
 
 ### sampleapp.png
 This is the app icon. It should be updated to your app's icon. It must be a PNG file and should have a transparent background. If squarish, it should have rounded corners.
@@ -75,7 +83,22 @@ This is the app icon. It should be updated to your app's icon. It must be a PNG 
 This is the core file that controls your application information. It will require several updates. Details are specified in the Application Data section below.
 
 ### sampleapp.service
-This is the systemd service file that will launch your application. It can be customised as necessary. Updating the "ExecStart" line is required. Uncomment the `wait_on_*.sh` lines for any services your app depends on. The service runs as the `linux_user` from the JSON file; lines that start with `ExecStartPre=+` are MyNode's own steps and run as root (see Bitcoin and Lightning Access).
+This is the systemd service file that will launch your application. Updating the "ExecStart" line is required. Uncomment the `wait_on_*.sh` lines for any services your app depends on. An app has one service, named after it, and MyNode installs its own copy of the lines, without the comments. A command-line tool has none.
+
+- **`User=` and `Group=`** are the `linux_user` from the JSON file.
+- **Lines that start with `+`** run as root and can only be MyNode's own steps, for this app: `wait_on_bitcoin.sh`, `wait_on_lnd.sh`, `mynode_app_credentials.sh prepare` (see Bitcoin and Lightning Access), `mynode_app_address.sh`, and `mynode-app-docker` for a Docker app (see Docker Launcher). Without Docker they go through `mynode_root_step.sh` (see Sandbox).
+- **`Wants=` and `After=`** can have MyNode's services and the apps in `installed_app_dependencies`.
+- **Variables** go on the `ExecStart` line, `ExecStart=/usr/bin/env PORT=17000 /usr/bin/node app.js`, not in `Environment=`. `EnvironmentFile=` can be the app's `bitcoin_rpc.env` or `/run/mynode/sampleapp.env`, both with a dash in front.
+- **The other settings** it can have are `Description`, `WorkingDirectory`, `UMask` (0022, 0027 or 0077), `Type`, `KillMode`, `Restart`, `RestartSec`, `TimeoutSec`, `LimitNOFILE`, `StandardOutput` and `StandardError` (journal), `SyslogIdentifier`, the `Exec` lines with one command each and no quotes around the command itself, and `WantedBy=multi-user.target`. A line cannot go on in the next one.
+
+An app that has to know the addresses it can be opened at runs `mynode_app_address.sh`, which writes them to `/run/mynode/sampleapp.env`: `APP_ADDRESSES` has all of them, separated by commas, and `APP_PUBLIC_ADDRESS` the Tor address, or the local IP when Tor remote access is off. Terminal is an example:
+```
+ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_address.sh wetty
+EnvironmentFile=-/run/mynode/wetty.env
+ExecStart=/usr/bin/env ALLOWEDORIGINS=${APP_ADDRESSES} /usr/bin/node build/main.js
+```
+
+These rules are not for an app whose `linux_user` is root, which App Permissions shows with full access. Its file is used as it is.
 
 ### screenshots/*.png
 All PNG files within the screenshots folder will be copied to the proper MyNode folders to be displayed on the Marketplace page for the app.
@@ -288,7 +311,7 @@ MyNode keeps one file of systemd settings for the services of apps that do not u
 - `NoNewPrivileges=yes`: setuid and setgid programs such as `sudo` run without their extra rights.
 - `SystemCallFilter=~@debug`: no `ptrace` or other debugging calls.
 
-Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted by these three settings. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. A file a service loads with `EnvironmentFile=` has to be one MyNode writes as root: the app's `bitcoin_rpc.env`, or a file in `/run/mynode/` that a root step of the service writes. The check reports any other path. `Environment=` must not set `PATH`, which would apply to the root steps too: put `/usr/bin/env PATH=...` in front of the program on the `ExecStart=` line, as Specter does. An app with more than one service, or with a service not named after the app, lists them in `services`.
+Lines that start with `+` (`ExecStartPre=+`, and the `ExecStart=+` of the Docker launcher) run as root and are not restricted by these three settings. `systemctl cat <service>` shows a service file together with these settings. An app that needs Docker must set `requires_docker_image_installation`; `app_sdk/create.py check <app>` reports a service that starts Docker without it. The service file of an app can only have the lines listed under sampleapp.service in Application Contents.
 
 ## Sandbox
 
@@ -417,7 +440,7 @@ Every container started this way runs as the app's user with no capabilities and
 
 On the device they are named `<app>-<name>`, and so are their images. They share the app's network and reach each other by `name`. They start in the order they are listed, each once the one before it runs (which does not mean it is ready to answer), and stop in reverse. When one ends, the others are stopped and the service starts all of them again. Only one can have `container_port`, `setup` is not available, and the data folder of one cannot be inside another's. The digest of an image from `pull` goes in `<NAME>_IMAGE_DIGEST`, such as `DB_IMAGE_DIGEST`, and `build` uses the folder with the container's name in the install folder. Mempool and Canary are examples.
 
-**Apps that start Docker themselves.** Only root and `admin` can use Docker. An app that sets `requires_docker_image_installation` without `docker` needs `"linux_user": "root"`, and App Permissions shows it with full access. MyNode does not run one with any other user: it turns the app off when it loads the apps, and the app's tile and Marketplace page show "Needs an update to use Docker". The app's data stays, and the app can be enabled again once an update moves it to `docker`.
+**Apps that start Docker themselves.** Only root and `admin` can use Docker. An app that sets `requires_docker_image_installation` without `docker` needs `"linux_user": "root"`, and App Permissions shows it with full access. MyNode does not run one with any other user: it turns the app off when it loads the apps, and shows "Needs an update" (see Application Contents).
 
 **Setup before the port is published.** An app whose first start must be finished by MyNode, such as Alby Hub, which MyNode sets up with a generated password, sets `setup`. Until the app has a saved password (`.app_password` in its data folder, see `save_app_default_password`), MyNode first starts a copy of the container named `<app>-setup` that publishes no port, and writes its address, `http://<ip>:<container_port>` on the app's network, to `/run/mynode/<app>_setup_address`. The app's pre-start script reads that file and sets the app up, then the copy is stopped and the app starts as usual. An app that needs a file in place before the copy starts, such as LNbits and its `.env`, writes it in a step above `setup`. The service file has three more lines around the pre-start script:
 
@@ -470,7 +493,7 @@ An app installs `latest_version` on every device. If some devices need another v
 
 ## Application Data
 
-All application data is managed via a JSON file stored in the main application folder. A variety of settings allow control of the application, its dependencies, and how it appears within MyNode. Below is a table of the available settings and a description. Defaults for settings that are left out are set in `rootfs/standard/var/pynode/application_info.py`.
+All application data is managed via a JSON file stored in the main application folder. A variety of settings allow control of the application, its dependencies, and how it appears within MyNode. Below is a table of the available settings and a description. Defaults for settings that are left out are set in `rootfs/standard/var/pynode/application_info.py`. A setting that is not in the table is left out.
 
 After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to confirm the table below still matches `application_info.py`.
 
@@ -483,9 +506,9 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>category                           | <sub>lightning_app | <sub>This defines the section the app appears within the Marketplace. Options are bitcoin_app, lightning_app, communication, networking, device_management, and uncategorized. |
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
-| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed. It cannot use Docker, unless it is root (see Docker Launcher). It cannot be lnd, the user of LND, Loop, Pool and Lightning Terminal. Must match User= in the service file. Defaults to bitcoin if not set. |
+| <sub>linux_user                         | <sub>sampleapp | <sub>The Linux user the app is installed and run as. It is created if needed. It cannot use Docker, unless it is root (see Docker Launcher). It can be the app's own name, bitcoin or root, and must match User= in the service file. Defaults to bitcoin if not set. |
 | <sub>linux_user_in_bitcoin_group        | <sub>true | <sub>Whether linux_user is added to the bitcoin group, which can read Bitcoin's files but not LND's. The template sets false, and the app lists what it uses in bitcoin_rpc_methods and lnd_permissions instead (see Bitcoin and Lightning Access). When an installed app changes this to false, its install and data folders are handed from the bitcoin user to linux_user the next time apps are loaded. |
-| <sub>linux_user_groups                  | <sub>[] | <sub>Other groups for the app's own user: "plugdev" to reach USB hardware wallets, "debian-tor" to use Tor's control port. Any other group is ignored. A group left out is taken away again. |
+| <sub>linux_user_groups                  | <sub>[] | <sub>Other groups for the app's own user: "plugdev" to reach USB hardware wallets, "debian-tor" to use Tor's control port. No other group can be used. A group left out is taken away again. |
 | <sub>bitcoin_rpc_methods                | <sub>[] | <sub>The Bitcoin RPC methods of the login MyNode makes for the app, such as "getblockchaininfo" (see Bitcoin and Lightning Access). Empty means no login. ["*"] is every method, which MyNode accepts from LND and Specter only. |
 | <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
 | <sub>loop_macaroon                      | <sub>false | <sub>Gives the app a copy of Loop's macaroon (see Bitcoin and Lightning Access). |
@@ -494,10 +517,10 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>access_uses                        | <sub>[] | <sub>For a command-line tool that runs as whoever starts it, or an app with "access_type" "exception": the areas it uses, "Lightning" and "Bitcoin". Each gets a row under App Permissions; an exception also always gets a Device row that says it has full system access. |
 | <sub>access_from                        | <sub>"" | <sub>Built-in apps only: the short name of the app entry whose services are this app's, for App Permissions to show that entry's account and permissions. |
 | <sub>access_account                     | <sub>"" | <sub>Built-in apps only: the account the app's services run as, when it is not linux_user. App Permissions reads it, and root gets the app's LND macaroon when it is root; other parts of MyNode keep using linux_user. |
-| <sub>services                           | <sub>[short_name] | <sub>The app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
+| <sub>services                           | <sub>[short_name] | <sub>Built-in apps only: the app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>version_overrides                  | <sub>[] | <sub>Other versions for devices that can't run latest_version (see Versions for Older Devices). |
-| <sub>previous_install_folder            | <sub>null | <sub>For apps that used to be built into MyNode: the name their folder in /opt/mynode had, if it was not the short name. It is renamed when the app is loaded. |
+| <sub>previous_install_folder            | <sub>null | <sub>For apps that used to be built into MyNode: the name their folder in /opt/mynode had, if it was not the short name. It is renamed when the app is loaded. Only for apps that come with MyNode. |
 | <sub>command_path                       | <sub>null | <sub>For a command-line tool: its program inside the install folder, such as "bin/myapp" (see Command-Line Tools). |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |

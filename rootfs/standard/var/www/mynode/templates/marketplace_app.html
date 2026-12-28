@@ -63,6 +63,18 @@
             </div>
         {% endif %}
 
+        {% if app.package_errors %}
+            <div class="main_page_warning_block" style="text-align: left;">
+                <b>{{app.name}} needs an update before it can be used.</b>
+                {% if app.is_installed %}Its data is kept.{% endif %} Whoever made the app can fix this:
+                <ul style="margin: 5px 0;">
+                    {% for error in app.package_errors %}
+                        <li style="overflow-wrap: anywhere;">{{error}}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
         <div class="marketplace_app_page_container">
             <div class="marketplace_app_page_block_header">&nbsp;</div>
             <div class="marketplace_app_page_block_contents">

@@ -11,6 +11,7 @@
 
 import os
 import re
+import glob
 import sys
 import json
 import shlex
@@ -21,10 +22,9 @@ from argparse import ArgumentParser
 
 # The device's own code makes and checks what the nginx and sandbox settings ask for
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs/standard/var/pynode"))
-from application_access import is_docker_app_without_root
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_package import get_app_folder_errors
-from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, has_own_account, uses_docker
+from application_package import APP_NAME_REGEX, RESERVED_PORTS, get_app_package_errors, is_reserved_app_name
+from application_sandbox import get_app_sandbox_settings, has_own_account, uses_docker
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(REPO_DIR, "app_sdk/sampleapp")
@@ -40,7 +40,7 @@ PORT_MAPPING = r'((?:\d{1,3}(?:\.\d{1,3}){3}:)?\d+:\d+(?:/[a-z]+)?)'
 
 # Fields MyNode fills in itself. An app can set them, but they are not settings and are
 # left out of the documented table.
-RUNTIME_FIELDS = ["access", "current_version", "has_custom_version", "is_enabled", "release_version", "screenshots", "tor_address"]
+RUNTIME_FIELDS = ["access", "current_version", "has_custom_version", "is_enabled", "package_errors", "release_version", "screenshots", "tor_address"]
 
 # Documented fields that application_info.py never reads
 DOC_ONLY_FIELDS = ["sdk_version", "supports_app_page"]
@@ -151,7 +151,10 @@ def check_app(short_name, pins_are_errors=False):
     if app_data.get("short_name") != short_name:
         errors.append('short_name in {}.json must be "{}"'.format(short_name, short_name))
 
-    errors += get_app_folder_errors(app_dir)
+    # What the device checks before it loads the app
+    other_apps = [other for name, other in load_all_apps().items() if name != short_name]
+    errors += get_app_package_errors(app_data, app_dir, other_apps)
+    errors += check_reserved_names()
 
     required_files = ["{}.png".format(short_name)]
     # pre and post scripts are optional; the service only runs them if present
@@ -239,14 +242,7 @@ def check_app(short_name, pins_are_errors=False):
     if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M) and not app_data.get("requires_docker_image_installation"):
         errors.append("The service starts Docker, but requires_docker_image_installation is false")
 
-    # A file the service loads is one MyNode writes as root (Service Restrictions in doc/applications.md)
-    for env_file in re.findall(r"^EnvironmentFile=-?(\S+)", service_src, re.M):
-        if not env_file.startswith(("/run/mynode/", "/var/lib/mynode/app_credentials/{}/".format(short_name))):
-            errors.append("EnvironmentFile {} is not in /run/mynode/ or the app's credentials folder".format(env_file))
-    if re.search(r"^Environment=(.*[\s\"'])?PATH=", service_src, re.M):
-        errors.append("Environment sets PATH for every step of the service; set it on the ExecStart line instead")
-
-    return errors, warnings
+    return list(dict.fromkeys(errors)), warnings
 
 # Match apply_version_override() in application_info.py
 VERSION_OVERRIDE_SETTINGS = ["latest_version", "download_source_url", "download_source_sha256",
@@ -308,13 +304,9 @@ def check_app_access(short_name, app_dir, app_data):
         errors.append('lnd_permissions must be a list of LND permissions, such as "uri:/lnrpc.Lightning/GetInfo" or "info:read"')
         permissions = []
     own_user = app_data.get("linux_user", "bitcoin") != "bitcoin" and app_data.get("linux_user_in_bitcoin_group", True) == False
-    if app_data.get("linux_user") == "lnd":
-        errors.append("linux_user cannot be lnd: that user is LND's own, and MyNode runs the app as bitcoin instead")
 
     groups = app_data.get("linux_user_groups", [])
-    if not isinstance(groups, list) or not all(g in ["plugdev", "debian-tor"] for g in groups):
-        errors.append('linux_user_groups must be a list with "plugdev", "debian-tor" or both')
-    elif groups and app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
+    if groups and app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
         errors.append("linux_user_groups needs the app to have its own linux_user")
 
     # A command-line tool uses the access of whoever starts it
@@ -356,6 +348,25 @@ def is_safe_app_path(path):
     # Match SAFE_COMMAND_PATH_REGEX in utilities.py
     return isinstance(path, str) and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*', path) != None
 
+def check_reserved_names():
+    # The names of MyNode's own services, nginx files and Tor addresses are not for apps, and neither
+    # are the ports in its nginx files
+    names = set()
+    ports = set()
+    for path in glob.glob(os.path.join(REPO_DIR, "rootfs/*/etc/nginx/sites-enabled/*")):
+        with open(path) as f:
+            ports |= set(re.findall(r"(?:^\s*listen\s+(?:\S*:)?|127\.0\.0\.1:)([0-9]+)", f.read(), re.M))
+    for folder in ["etc/systemd/system", "etc/nginx/sites-enabled"]:
+        for path in glob.glob(os.path.join(REPO_DIR, "rootfs/*", folder, "*")):
+            names.add(re.sub(r"^https_|\.(service|conf)$", "", os.path.basename(path)))
+    for path in glob.glob(os.path.join(REPO_DIR, "rootfs/standard/etc/torrc.d/*")):
+        names.add(re.sub(r"^mynode_", "", os.path.basename(path)))
+    errors = ["RESERVED_PORTS in application_package.py needs {}".format(port) for port in sorted(ports, key=int)
+              if int(port) not in RESERVED_PORTS]
+    errors += ["RESERVED_NAMES in application_package.py needs {}".format(name) for name in sorted(names)
+               if APP_NAME_REGEX.fullmatch(name) and not is_reserved_app_name(name) and not os.path.isdir(os.path.join(APPS_DIR, name))]
+    return errors
+
 def check_app_command(short_name, app_data):
     # A command-line tool (see Command-Line Tools in doc/applications.md)
     path = app_data.get("command_path")
@@ -376,26 +387,16 @@ ROOT_STEP_SCRIPT = "/usr/bin/mynode_root_step.sh"
 def check_app_sandbox(short_name, app_dir, app_data):
     # An app that does not use Docker runs with only its own files (see Sandbox in doc/applications.md)
     settings = app_data.get("sandbox")
-    errors = get_app_sandbox_errors(app_data)
+    errors = []
     if settings is False:
         return errors
     if uses_docker(app_data):
         return errors + (["sandbox is not for Docker apps"] if settings != None else [])
 
-    try:
-        with open(os.path.join(app_dir, "{}.service".format(short_name))) as f:
-            service_src = re.sub(r"\\\n", " ", f.read())
-    except IOError:
+    if not os.path.isfile(os.path.join(app_dir, "{}.service".format(short_name))):
         return errors + (["sandbox is set, but {}.service is missing".format(short_name)] if settings != None else [])
     if not has_own_account(app_data):
         errors.append("The sandbox needs the app to have its own linux_user, with linux_user_in_bitcoin_group false")
-    if app_data.get("services", [short_name]) != [short_name]:
-        errors.append("The sandbox needs the app to have one service, named {}".format(short_name))
-    for setting, command in re.findall(r"^(Exec\w+)\s*=\s*[-@:!]*\+[-@:!+]*\s*(.*)$", service_src, re.M):
-        if not command.startswith(ROOT_STEP_SCRIPT + " /"):
-            errors.append("In the sandbox, a root step must go through {}: {}=+{} {}".format(ROOT_STEP_SCRIPT, setting, ROOT_STEP_SCRIPT, command))
-    if re.search(r"^(StandardInput\s*=\s*tty|TTYPath\s*=)", service_src, re.M):
-        errors.append("The service uses a terminal device (StandardInput=tty or TTYPath), which is not there in the sandbox")
     return errors
 
 def load_docker_launcher():
@@ -414,8 +415,6 @@ DOCKER_HELPER_REGEX = re.compile(r"^[^#\n]*\b(?:pull_app_docker_image|remove_doc
 
 def check_app_docker(short_name, app_dir, app_data):
     # An app started by mynode-app-docker (see Docker Launcher in doc/applications.md)
-    if is_docker_app_without_root(app_data):
-        return ['A Docker app needs the "docker" setting, or linux_user "root", which App Permissions shows as full access. MyNode does not run it otherwise']
     if app_data.get("docker") == None:
         return []
     launcher = load_docker_launcher()
@@ -469,8 +468,6 @@ def check_app_docker(short_name, app_dir, app_data):
         line = "{}=+/usr/bin/mynode-app-docker {} {}".format(setting, step, short_name)
         if not re.search(r"^{}\s*$".format(re.escape(line)), service_src, re.M):
             errors.append("The service must have the line: {}".format(line))
-    if re.search(r"^Exec\w+=.*(^|[\s/=;'\"])docker(-compose)?\s", service_src, re.M):
-        errors.append("The service starts Docker itself; with docker set, only mynode-app-docker does")
     return errors
 
 COMPOSE_FILE_REGEX = re.compile(r"^(docker-)?compose[A-Za-z0-9._-]*\.ya?ml$")
@@ -655,12 +652,6 @@ def check_app_ports(short_name, app_dir, app_data):
         if any(port in ports for ports in other_apps_ports.values()):
             continue
         warnings.append("{} proxies to port {}, not internal_port {}".format(nginx_file, port, internal_port))
-
-    # No port may be used by another app
-    own_ports = set(public_ports + ([internal_port] if internal_port != None else []))
-    for name, ports in sorted(other_apps_ports.items()):
-        for port in sorted(own_ports & ports):
-            errors.append("Port {} is also used by {}".format(port, name))
 
     return errors, warnings
 
