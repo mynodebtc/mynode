@@ -18,7 +18,6 @@ import re
 import json
 import time
 import subprocess
-import importlib
 import os
 import stat
 import tempfile
@@ -373,7 +372,7 @@ def initialize_application_defaults(app):
     if not "app_page_show_open_button" in app: app["app_page_show_open_button"] = True
     if not "app_page_additional_buttons" in app: app["app_page_additional_buttons"] = []
     if not "app_page_content" in app: app["app_page_content"] = []
-    if not "custom_app_page" in app: app["custom_app_page"] = False     # The app has its own page code in www/python instead of the standard app page
+    if not "app_page_secret" in app: app["app_page_secret"] = None     # A value the app page shows on request, from a file in the app's data folder
     if not "data_manageable" in app: app["data_manageable"] = False
     if not "login_username" in app: app["login_username"] = ""     # Shown with the generated app password, if the app has a username
 
@@ -1238,6 +1237,21 @@ def restart_application(short_name):
     finally:
         clear_service_status_cache()
 
+# The value an app's page shows on request (app_page_secret), such as a code to pair a phone. It is
+# read as the app's user, since the file is in the app's own folder.
+def get_application_page_secret(short_name):
+    app = get_application(short_name)
+    if app == None or not app["is_installed"] or not isinstance(app["app_page_secret"], dict):
+        return ""
+    filename = app["app_page_secret"].get("file")
+    if not is_safe_command_path(filename):
+        return ""
+    path = "{}/{}".format(app["storage_folder"], filename)
+    try:
+        return to_string(subprocess.check_output(["runuser", "-u", app["linux_user"], "--", "head", "-c", "4096", path], stderr=subprocess.DEVNULL)).strip()
+    except Exception:
+        return ""
+
 def backup_data_folder(app_data):
     log_message("  Running backup_data_folder...")
     
@@ -1304,30 +1318,6 @@ def get_dynamic_app_names():
                 continue
             app_names.append(app_folder_name)
     return app_names
-
-# Read from the app's JSON file, since this is asked before the app list is loaded
-def app_has_custom_page(app_name):
-    try:
-        with open("{}/{}/{}.json".format(get_dynamic_app_dir(), app_name, app_name), "r") as f:
-            return json.load(f).get("custom_app_page", False) == True
-    except Exception:
-        return False
-
-def register_dynamic_app_flask_blueprints(flask_app):
-    try:
-        app_names = get_dynamic_app_names()
-        for app_name in app_names:
-            if not app_has_custom_page(app_name):
-                continue
-            if os.path.isfile("/var/www/mynode/app/{}/{}.py".format(app_name, app_name)):
-                log_message("Registering Flask Blueprint for {}".format(app_name))
-                try:
-                    mynode_app = getattr(importlib.import_module("app.{}.{}".format(app_name, app_name)), "mynode_{}".format(app_name))
-                    flask_app.register_blueprint(mynode_app, url_prefix="/app/{}".format(app_name))
-                except Exception as e:
-                    log_message("register_dynamic_app_flask_blueprints import error - ({})".format(str(e)))
-    except Exception as e:
-        log_message("register_dynamic_app_flask_blueprints error - ({})".format(str(e)))
 
 SERVICE_RESTRICTIONS_FILE = "/usr/share/mynode/mynode_service_restrictions.conf"
 SERVICE_RESTRICTIONS_LINK = "mynode_restrictions.conf"
@@ -1487,22 +1477,6 @@ def install_app_nginx_config(app_info):
         return False
     return True
 
-# Copies the app's files with this extension, and removes the ones a previous version of the
-# app had and this one does not
-def install_app_web_files(src_dir, dst_dir, extension):
-    filenames = []
-    if os.path.isdir(src_dir):
-        filenames = [f for f in os.listdir(src_dir) if f.endswith(extension) and not f.startswith(".")]
-    if len(filenames) == 0:
-        run_linux_cmd(["rm", "-rf", dst_dir])
-        return
-    run_linux_cmd(["mkdir", "-p", dst_dir])
-    for filename in os.listdir(dst_dir):
-        if filename.endswith(extension) and filename not in filenames:
-            run_linux_cmd(["rm", "-f", dst_dir+"/"+filename])
-    for filename in filenames:
-        run_linux_cmd(["cp", "-f", src_dir+"/"+filename, dst_dir+"/"+filename])
-
 # Copies one of the app's files to where it is used, if the app has it
 def install_app_file(src, dst):
     if os.path.isfile(src):
@@ -1550,14 +1524,10 @@ def init_dynamic_app(app_info):
     else:
         install_app_file(app_dir+"/nginx/https_"+app_name+".conf", "/etc/nginx/sites-enabled/https_"+app_name+".conf")
 
-    # Install python web files and templates of an app with its own page code. Every other
-    # app gets the standard app page, and page code left by an earlier version is removed
-    # (an upgrade does not delete the old files from the app folder).
-    if app_info["custom_app_page"]:
-        install_app_web_files(app_dir+"/www/python", "/var/www/mynode/app/"+app_name, ".py")
-        install_app_web_files(app_dir+"/www/templates", "/var/www/mynode/templates/app/"+app_name, ".html")
-    else:
-        run_linux_cmd(["rm", "-rf", "/var/www/mynode/app/"+app_name, "/var/www/mynode/templates/app/"+app_name])
+    # Every app gets the standard app page. Page code of an earlier version is removed.
+    if "custom_app_page" in app_info:
+        log_message("  {} sets custom_app_page, which is no longer used: it gets the standard app page".format(app_name))
+    run_linux_cmd(["rm", "-rf", "/var/www/mynode/app/"+app_name, "/var/www/mynode/templates/app/"+app_name])
 
     # For "node" type apps
     #log_message("  TODO: Need node special files???")

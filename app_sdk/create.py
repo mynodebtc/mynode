@@ -161,13 +161,12 @@ def check_app(short_name, pins_are_errors=False):
         if not os.path.isfile(os.path.join(app_dir, f)):
             errors.append("Missing required file: {}".format(f))
 
-    # Page code is loaded only for an app that sets custom_app_page
-    page_code = "www/python/{}.py".format(short_name)
-    has_page_code = os.path.isfile(os.path.join(app_dir, page_code))
-    if app_data.get("custom_app_page", False) == True and not has_page_code:
-        errors.append("custom_app_page is set but {} is missing".format(page_code))
-    elif has_page_code and app_data.get("custom_app_page", False) != True:
-        errors.append("{} is not used unless custom_app_page is true; remove it to use the standard app page".format(page_code))
+    # Every app has the standard app page
+    if os.path.isdir(os.path.join(app_dir, "www")) or "custom_app_page" in app_data:
+        errors.append("Page code (www/ and custom_app_page) is not used: every app has the standard app page, made from its JSON file")
+    secret = app_data.get("app_page_secret")
+    if secret != None and (not isinstance(secret, dict) or not secret.get("title") or not is_safe_app_path(secret.get("file"))):
+        errors.append('app_page_secret needs a title, and a file in the app\'s data folder: {"title": "Pairing Code", "file": "pairing_code.txt"}')
 
     # Leftover template placeholders
     for root, dirs, files in os.walk(app_dir):
@@ -353,14 +352,17 @@ def check_app_access(short_name, app_dir, app_data):
 
     return errors, warnings
 
+def is_safe_app_path(path):
+    # Match SAFE_COMMAND_PATH_REGEX in utilities.py
+    return isinstance(path, str) and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*', path) != None
+
 def check_app_command(short_name, app_data):
     # A command-line tool (see Command-Line Tools in doc/applications.md)
     path = app_data.get("command_path")
     if path == None:
         return []
     errors = []
-    # Match SAFE_COMMAND_PATH_REGEX in utilities.py
-    if not isinstance(path, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*', path):
+    if not is_safe_app_path(path):
         errors.append("command_path must be a file inside the install folder, such as bin/{}".format(short_name))
     if app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
         errors.append("command_path needs the app to have its own linux_user")

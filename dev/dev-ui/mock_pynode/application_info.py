@@ -73,6 +73,12 @@ def uninstall_app(app):
     _write_install_log("Uninstall", app, "/home/admin/upgrade_logs/uninstall_{}.txt".format(app))
 
 
+def get_application_page_secret(short_name):
+    # A device reads this as the app's user, which does not exist here
+    app = _real.get_application(short_name)
+    return "example-{}-value".format(short_name) if app and app["app_page_secret"] else ""
+
+
 def get_app_screenshots(short_name):
     # A device copies a dynamic app's screenshots into the static folder; here
     # they are listed from the app's own folder (served by serve_app_assets)
@@ -96,5 +102,6 @@ _real.reinstall_app = reinstall_app
 _real.uninstall_app = uninstall_app
 _real.remove_app = remove_app
 _real.get_app_screenshots = get_app_screenshots
+_real.get_application_page_secret = get_application_page_secret
 
 export(globals(), _real)

@@ -675,7 +675,7 @@ if [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss 2> /dev/null)" = "lndboss" ] && \
    [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss/auth.json 2> /dev/null)" = "bitcoin" ]; then
     chown -h lndboss:lndboss /mnt/hdd/mynode/lndboss/auth.json || true
 fi
-# Sphinx Relay keeps its connection string with its program files
+# Sphinx Relay kept its connection string with its program files before
 if [ -d /opt/mynode/sphinxrelay ]; then
     chmod 700 /opt/mynode/sphinxrelay
 fi

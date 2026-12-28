@@ -60,9 +60,24 @@
     "show_on_status_page": true,
     "app_tile_button_text": "Info",
     "app_tile_button_href": "/app/sphinxrelay/info",
-    "custom_app_page": true,
     "app_tile_running_status_text": "Running",
     "app_page_show_open_button": false,
+    "app_page_secret": {
+        "title": "Connection String",
+        "file": "connection_string.txt"
+    },
+    "app_page_content": [
+        {
+            "heading": "Instructions",
+            "content": [
+                "1. Make sure Sphinx Relay is enabled and running",
+                "2. Download and install the Sphinx app from https://sphinx.chat/",
+                "3. Paste the Connection String into the Sphinx app",
+                "Reset Data deletes all chat data and accounts. You will need to pair your apps again."
+            ]
+        }
+    ],
+    "data_manageable": true,
     "can_uninstall": true,
     "can_reinstall": true,
     "can_enable_disable": true,

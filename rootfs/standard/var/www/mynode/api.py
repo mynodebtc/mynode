@@ -221,8 +221,8 @@ def api_reveal_secret():
         value = get_bitcoin_rpc_password()
     elif secret == "lit_password":
         value = get_lnd_lit_password()
-    elif secret == "sphinxrelay_connection_string":
-        value = get_sphinxrelay_connection_string()
+    elif secret == "app_page_secret":
+        value = get_application_page_secret(request.form.get("app"))
     elif secret == "app_password":
         app_name = request.form.get("app")
         if get_application_password_state(app_name) == "hidden":

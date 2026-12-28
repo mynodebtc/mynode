@@ -157,6 +157,17 @@
                                 </td>
                             </tr>
                             {% endif %}
+                            {% if app.app_page_secret and app.is_installed %}
+                            <tr>
+                                <th>{{app.app_page_secret.title}}</th>
+                                <td>
+                                    <span class="reveal_secret" data-secret="app_page_secret" data-app="{{ app.short_name }}">
+                                        <span class="reveal_secret_value" style="display: none;"><span class="reveal_secret_text" style="overflow-wrap: anywhere;"></span> <span class="reveal_secret_copy ui-icon ui-icon-copy" style="cursor: pointer;" title="Copy"></span></span>
+                                        <a class="reveal_secret_button ui-button ui-widget ui-corner-all mynode_button_small" style="width: 100px;">show</a>
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endif %}
                         </table>
                     </div>
 

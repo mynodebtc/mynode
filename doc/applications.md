@@ -92,11 +92,8 @@ This script is optional. If present, it will run prior to launching the applicat
 ### scripts/post_sampleapp.sh
 This script is optional. If present, it will run after launching the application.
 
-### www/python/sampleapp.py
-This file is optional, and the template does not include it. Every app gets the standard app page at "/app/sampleapp/info", built from the JSON file (`app_page_content`, `app_page_additional_buttons` and so on), with no code of its own. Add this file only when the app needs more than that page, such as its own routes, and set `"custom_app_page": true` in the JSON: without that setting the file is not loaded. It is a Flask blueprint named `mynode_sampleapp`, registered under "/app/sampleapp", and its "/info" route replaces the standard page. Sphinx Relay is an example.
-
-### www/templates/
-This folder is optional, and holds the HTML / Jinja templates used by `www/python/sampleapp.py`. They are available to it as `/app/sampleapp/<file>.html`.
+### The app page
+Every app gets the standard app page at "/app/sampleapp/info", made from the JSON file: `app_page_content`, `app_page_additional_buttons`, `app_page_secret`, `data_manageable` and so on. An app has no page code of its own.
 
 ### nginx/https_sampleapp.conf
 This file is optional, and the template does not include it. A web app made from the template sets `"nginx": {}` in its JSON instead, and MyNode makes the nginx config for it: `http_port` and `https_port` both require the MyNode login and go to the app on `127.0.0.1:<internal_port>`. Two settings change it:
@@ -540,7 +537,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>app_tile_button_always_shown | <sub>false | <sub>Shows the app tile button on the home page even while the app is disabled, instead of an Enable button. For apps whose own page has an on/off control. |
 | <sub>app_page_show_open_button          | <sub>true | <sub>This toggles whether or not the Open button is displayed on the application page. It should be true for web-based applications. |
 | <sub>app_page_content                   | <sub>Sample Data | <sub>This defines the application page content if using the generic application page (ex. /app/[app]/info). It is a list of dictionaries with two items - heading and content. Content can be a list of string to be displayed as paragraphs. |
-| <sub>custom_app_page                    | <sub>false | <sub>The app has its own page code in www/python/sampleapp.py (and templates in www/templates), loaded into the MyNode web interface in place of the standard app page. Leave it false unless the app needs its own routes. |
+| <sub>app_page_secret                    | <sub>None | <sub>A value the app page shows after the owner enters the MyNode password, such as a code to pair a phone: `{"title": "Connection String", "file": "connection_string.txt"}`. The file is in the app's data folder (/mnt/hdd/mynode/[app]), where the app writes it. |
 | <sub>app_page_additional_buttons       | <sub>[] | <sub>Extra buttons on the app page. A list of dictionaries with a title and an href. |
 | <sub>login_username                     | <sub>"" | <sub>The username shown on the app page next to the app password, for apps whose pre script sets a password with save_app_default_password (see mynode_functions.sh). |
 | <sub>can_uninstall                      | <sub>true | <sub>Indicates if the application can be uninstalled. |

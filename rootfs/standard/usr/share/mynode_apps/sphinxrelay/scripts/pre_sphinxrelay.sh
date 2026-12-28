@@ -27,6 +27,9 @@ APP=/opt/mynode/sphinxrelay
 # Only Sphinx Relay uses these folders
 chmod 700 $DATA $APP
 
+# The connection string was kept here before. It is written again at every start.
+rm -f $APP/connection_string.txt
+
 # The settings are kept with the data
 if [ ! -f $DATA/update_settings_1 ]; then
     cp -f /usr/share/mynode_apps/sphinxrelay/app_data/app.json $DATA/app.json

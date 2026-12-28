@@ -39,7 +39,6 @@ from os_upgrade import get_os_release_upgrade_info
 from application_info import *
 from price_info import *
 from utilities import *
-import importlib
 import pam
 import re
 import glob
@@ -1480,9 +1479,6 @@ if __name__ == "__main__":
 
     # Setup and start threads
     start_threads()
-
-    # Register blueprints for dynamic apps
-    register_dynamic_app_flask_blueprints(app)
 
     try:
         app.run(host='0.0.0.0', port=80)

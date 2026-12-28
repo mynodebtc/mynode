@@ -19,6 +19,7 @@ Environment=RATE_LIMIT_TRUST_PROXY=1
 # These replace what app.json has
 Environment=MACAROON_LOCATION=/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon
 Environment=TLS_LOCATION=/mnt/hdd/mynode/lnd/tls.cert
+Environment=CONNECTION_STRING_PATH=/mnt/hdd/mynode/sphinxrelay/connection_string.txt
 # PUBLIC_URL, from pre_sphinxrelay.sh
 EnvironmentFile=-/run/mynode/sphinxrelay.env
 ExecStart=/usr/bin/npm run prod

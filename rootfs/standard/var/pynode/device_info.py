@@ -1957,15 +1957,6 @@ def reset_thunderhub_config():
         os.system("systemctl restart thunderhub")
 
 #==================================
-# Sphinx Relay Server Functions
-#==================================
-def get_sphinxrelay_connection_string():
-    s = to_string( get_file_contents("/opt/mynode/sphinxrelay/connection_string.txt") )
-    if ".onion" in s and not is_tor_remote_access_enabled():
-        return "Not available - Tor Remote Access is disabled"
-    return s
-
-#==================================
 # Mempool Functions
 #==================================
 def clear_mempool_cache():
