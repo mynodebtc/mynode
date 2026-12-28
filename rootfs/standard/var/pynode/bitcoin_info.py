@@ -34,6 +34,7 @@ header_tip_time_cache = {"height": None, "time": None}
 reindex_log_cache = None
 bitcoin_rejected_chain = None
 bitcoin_rejected_chain_check_time = 0
+bitcoin_tx_index_percent = None
 BITCOIN_CACHE_FILE = "/run/mynode/bitcoin_info.json"
 
 # Header sync progress lines written to debug.log by bitcoind (pre-sync was added in Bitcoin Core v24)
@@ -49,6 +50,8 @@ LOG_TAIL_BYTES = 256 * 1024
 # chain tips holds up Bitcoin for a moment, so it is not done while the node is in sync.
 REJECTED_CHAIN_MIN_TIP_AGE = 6 * 60 * 60
 REJECTED_CHAIN_CHECK_INTERVAL = 10 * 60
+# The transaction index can be a few blocks behind for a moment after Bitcoin starts
+TX_INDEX_MIN_BLOCKS_BEHIND = 144
 
 # Functions
 def get_bitcoin_rpc_username():
@@ -352,6 +355,8 @@ def update_bitcoin_other_info():
 
         rpc_connection = AuthServiceProxy("http://%s:%s@127.0.0.1:8332"%(rpc_user, rpc_pass), timeout=60)
 
+        update_bitcoin_tx_index_percent(rpc_connection)
+
         # Get other less important info
         try:
             # Recent blocks
@@ -473,6 +478,30 @@ def update_bitcoin_other_info():
 
     update_bitcoin_json_cache()
     return True
+
+def update_bitcoin_tx_index_percent(rpc_connection):
+    # Bitcoin builds its transaction index in the background, from the first block. Progress is the
+    # share of transactions, since early blocks have few and say little about the time left.
+    global bitcoin_tx_index_percent
+    try:
+        index = rpc_connection.getindexinfo("txindex").get("txindex")
+        if index == None or index["synced"]:
+            bitcoin_tx_index_percent = None
+            return
+        height = rpc_connection.getblockcount()
+        if height - index["best_block_height"] < TX_INDEX_MIN_BLOCKS_BEHIND:
+            bitcoin_tx_index_percent = None
+            return
+        indexed = rpc_connection.getchaintxstats(0, rpc_connection.getblockhash(index["best_block_height"]))
+        total = rpc_connection.getchaintxstats(0, rpc_connection.getblockhash(height))
+        bitcoin_tx_index_percent = int(100 * indexed["txcount"] / total["txcount"])
+    except Exception as e:
+        # Keep the last result, since Bitcoin can be too busy to answer
+        log_message("ERROR: In update_bitcoin_tx_index_percent - {}".format(str(e)))
+
+def get_bitcoin_tx_index_percent():
+    # None when the index is complete or turned off
+    return bitcoin_tx_index_percent
 
 def find_rejected_chain(chain_tips):
     # Highest chain marked invalid that is longer than the active one, or None. Bitcoin never tries a

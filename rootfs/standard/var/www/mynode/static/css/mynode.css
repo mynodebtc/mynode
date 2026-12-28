@@ -612,6 +612,12 @@ table.bitcoin_table td {
     vertical-align: middle;
     padding: 5px 10px 5px 10px;
 }
+.tx_index_note {
+    max-width: 260px;
+    margin: 6px auto 4px auto;
+    font-size: 13px;
+    text-align: center;
+}
 
 .content_block {
     width: 600px;

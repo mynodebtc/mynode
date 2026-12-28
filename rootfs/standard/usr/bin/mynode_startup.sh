@@ -357,6 +357,10 @@ if [ -f /home/bitcoin/reset_docker ]; then
 fi
 
 
+# Remove an old transaction index. This can free the space that the check below needs.
+/usr/bin/mynode_check_txindex.sh || true
+
+
 # Check drive usage
 mb_available=$(df --block-size=M /mnt/hdd | grep /dev | awk '{print $4}' | cut -d'M' -f1)
 while [ $mb_available -le 2000 ]; do

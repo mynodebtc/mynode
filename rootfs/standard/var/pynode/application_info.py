@@ -610,6 +610,10 @@ def get_application_status_special(short_name):
             return "Setting up..."
     elif short_name == "electrs":
         return get_electrs_status()
+    elif short_name in ["btcrpcexplorer", "mempool"]:
+        # They look up transactions in Bitcoin's index
+        if get_bitcoin_tx_index_percent() != None:
+            return "Indexing, {}%".format(get_bitcoin_tx_index_percent())
     elif short_name == "jam":
         if not is_installed("joininbox"):
             return "Requires JoinMarket"
@@ -665,6 +669,10 @@ def get_application_status_color_special(short_name):
             return "yellow"
     elif short_name == "lnd":
         return get_lnd_status_color()
+    elif short_name == "mempool":
+        # It stops at the first new block until Bitcoin's transaction index is complete
+        if get_service_status_code("mempool") == 0 and get_bitcoin_tx_index_percent() != None:
+            return "yellow"
     elif short_name == "premium_plus":
         if has_premium_plus_token():
             if get_premium_plus_is_connected():

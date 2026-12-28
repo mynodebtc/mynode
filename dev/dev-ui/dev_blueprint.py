@@ -178,6 +178,7 @@ def dev_status():
         "bitcoin_synced": os.path.isfile(BITCOIN_SYNCED_FILE),
         "bitcoin_knob": get_knob("bitcoin", {"behind_blocks": 0}),
         "bitcoin_reindex": bitcoin_info.read_bitcoin_reindex_type(),
+        "tx_index": get_knob("tx_index", {}).get("height"),
         "starting": bool(get_knob("misc", {}).get("starting")),
         "lnd_ready": bool(get_knob("lnd", {"ready": True}).get("ready", True)),
         "lnd_wallet": lightning_info.lnd_wallet_exists(),
@@ -377,6 +378,16 @@ def dev_reindex():
     bitcoin_info.update_bitcoin_main_info()
     open("/tmp/homepage_needs_refresh", "a").close()
     return _ok(reindex=reindex_type)
+
+
+@mynode_dev.route("/dev/txindex")
+def dev_txindex():
+    """Mock Bitcoin building its transaction index: height=650000 is the block it has reached,
+    height=none is a complete index."""
+    height = request.args.get("height", "650000")
+    set_knob("tx_index", {} if height == "none" else {"height": int(height)})
+    bitcoin_info.update_bitcoin_other_info()
+    return _ok(tx_index=height)
 
 
 @mynode_dev.route("/dev/starting")
@@ -580,6 +591,7 @@ def dev_reset():
     set_knob("kernel", {})
     set_knob("memory", {})
     set_knob("wallets", {})
+    set_knob("tx_index", {})
     _set_rejected_chain(False)
     real("lightning_info").lnd_ready = True
     real("device_info").cached_data["get_throttled_data"] = ""
@@ -726,6 +738,9 @@ _OVERLAY_JS = r"""
     button(s2, "full reindex", function () { act("/dev/reindex?type=full&file=1234&total=5000"); }, st.bitcoin_reindex === "full");
     button(s2, "full reindex: files read", function () { act("/dev/reindex?type=full&finished=1"); });
     button(s2, "rebuild chainstate", function () { act("/dev/reindex?type=chainstate"); }, st.bitcoin_reindex === "chainstate");
+    button(s2, "tx index " + (st.tx_index ? "complete" : "building"), function () {
+      act("/dev/txindex?height=" + (st.tx_index ? "none" : "650000"));
+    }, st.tx_index);
     button(s2, "starting page " + (st.starting ? "off" : "on"), function () {
       act("/dev/starting?value=" + (st.starting ? "0" : "1"));
     }, st.starting);
