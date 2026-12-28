@@ -67,7 +67,7 @@ def page_lnd():
 
     wallet_exists = lnd_wallet_exists()
     wallet_logged_in = is_lnd_logged_in()
-    channel_backup_exists = lnd_channel_backup_exists()
+    channel_backups = get_channel_backup_list()
 
     lnd_has_error = get_service_status_code("lnd") != 0
 
@@ -76,6 +76,7 @@ def page_lnd():
             "title": "Lightning Wallet",
             "wallet_exists": wallet_exists,
             "wallet_logged_in": wallet_logged_in,
+            "channel_backups": channel_backups,
             "lnd_has_error": lnd_has_error,
             "using_lnd_custom_config": using_lnd_custom_config(),
             "version": get_lnd_version(),
@@ -91,6 +92,7 @@ def page_lnd():
             "title": "Lightning Wallet",
             "wallet_exists": wallet_exists,
             "wallet_logged_in": wallet_logged_in,
+            "channel_backups": channel_backups,
             "lnd_has_error": lnd_has_error,
             "alias": alias,
             "status": get_lnd_status(),
@@ -111,6 +113,7 @@ def page_lnd():
                 "title": "Lightning Wallet",
                 "wallet_exists": wallet_exists,
                 "wallet_logged_in": False,
+                "channel_backups": channel_backups,
                 "lnd_has_error": lnd_has_error,
                 "alias": alias,
                 "status": "Waiting on LND data...",
@@ -191,7 +194,7 @@ def page_lnd():
         "loop_version": get_loop_version(),
         "pool_version": get_pool_version(),
         "is_testnet_enabled": is_testnet_enabled(),
-        "channel_backup_exists": channel_backup_exists,
+        "channel_backups": channel_backups,
         "status": status,
         "height": height,
         "alias": alias,
@@ -264,6 +267,31 @@ def lnd_channel_backup():
 
     return download_file(directory=parts[0]+"/", filename=parts[1])
 
+@mynode_lnd.route("/lnd/saved_channel_backup/<name>")
+def lnd_saved_channel_backup(name):
+    check_logged_in()
+
+    for filename in get_saved_lnd_channel_backups():
+        folder, saved_name = os.path.split(filename)
+        if saved_name == name:
+            return download_file(directory=folder+"/", filename=saved_name)
+    abort(404)
+
+def get_channel_backup_details(filename, url=None):
+    size = "no channels"
+    if lnd_channel_backup_has_channels(filename):
+        size = "{:.1f} KB".format(os.path.getsize(filename) / 1000)
+    return {"url": url, "date": get_lnd_channel_backup_date(filename), "size": size}
+
+# The current channel backup, then the older ones
+def get_channel_backup_list():
+    backups = []
+    if lnd_channel_backup_exists():
+        backups.append(get_channel_backup_details(get_lnd_channel_backup_file(), "/lnd/channel.backup"))
+    for filename in get_saved_lnd_channel_backups():
+        backups.append(get_channel_backup_details(filename, "/lnd/saved_channel_backup/" + os.path.basename(filename)))
+    return backups
+
 def hash_wallet_seed(seed):
     return hashlib.sha256(seed.strip().encode()).hexdigest()
 
@@ -297,9 +325,11 @@ def page_lnd_create_wallet_with_seed():
     check_logged_in()
 
     # Load page
+    device_backup = get_newest_lnd_channel_backup_with_channels()
     if request.method == 'GET':
         templateData = {
             "title": "Lightning Wallet",
+            "device_backup": get_channel_backup_details(device_backup) if device_backup else None,
             "ui_settings": read_ui_settings()
         }
         return render_template('lnd_wallet_create_with_seed.html', **templateData)
@@ -311,13 +341,33 @@ def page_lnd_create_wallet_with_seed():
     channel_backup_filename = "/run/mynode/lnd_channel_backup"
     os.system("rm -f " + channel_backup_filename)
 
-    if 'channel_backup' in request.files and request.files['channel_backup'] != "":
-        f = request.files['channel_backup']
-        if f.filename != "":
-            f.save( channel_backup_filename )
+    source = request.form.get('channel_backup_source')
+    channel_backup = None
+    if source == "device" and device_backup:
+        with open(device_backup, "rb") as f:
+            channel_backup = f.read()
+    elif source != "none" and 'channel_backup' in request.files and request.files['channel_backup'].filename != "":
+        channel_backup = request.files['channel_backup'].read()
+    elif source != "none" and device_backup:
+        flash("Please choose a channel backup", category="error")
+        return redirect(url_for(".page_lnd"))
 
-    if create_wallet(seed):
-        flash("Wallet Created!", category="message")
+    if channel_backup:
+        with open(channel_backup_filename, "wb") as f:
+            f.write(channel_backup)
+    wallet_created = create_wallet(seed)
+    os.system("rm -f " + channel_backup_filename)
+
+    if wallet_created:
+        backup_fits = is_lnd_channel_backup_for_this_wallet(channel_backup) if channel_backup else True
+        if backup_fits == False:
+            flash("The wallet was created, but its channels were not restored. The channel backup is damaged or from a different seed. "
+                  "To try again, delete the wallet on the Settings page and restore it with the matching seed and backup.", category="error")
+        elif backup_fits == None:
+            flash("The wallet was created, but LND is still starting, so the channel backup could not be checked. "
+                  "Please check in a few minutes that your channels show up on this page.", category="error")
+        else:
+            flash("Wallet Created!", category="message")
         return redirect(url_for(".page_lnd"))
     
     # Error creating wallet

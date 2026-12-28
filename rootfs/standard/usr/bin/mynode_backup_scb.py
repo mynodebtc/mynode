@@ -9,6 +9,7 @@ import shutil
 from utilities import *
 from drive_info import *
 from device_info import *
+from lightning_info import *
 from inotify_simple import INotify, flags
 from systemd import journal
 import random
@@ -48,6 +49,8 @@ def local_backup(original_scb, backup_scb):
         
         # If file is missing or different, back it up!
         if md5_1 != md5_2:
+            if not lnd_channel_backup_has_channels(original_scb):
+                save_lnd_channel_backup()
             shutil.copyfile(original_scb, backup_scb)
             log_message("Local Backup: Backup Updated!")
         else:

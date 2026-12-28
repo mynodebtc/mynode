@@ -113,7 +113,12 @@ def is_lnd_logged_in():
 def create_wallet(seed):
     _real.log_message("[mock] create_wallet called")
     _real.touch(_real.get_lightning_wallet_file())
+    _real.save_lnd_channel_backup()
     time.sleep(1)
+    return True
+
+
+def is_lnd_channel_backup_for_this_wallet(backup):
     return True
 
 
@@ -129,5 +134,6 @@ _real.lnd_get_channel_db_size = lnd_get_channel_db_size
 _real.restart_lnd_actual = restart_lnd_actual
 _real.is_lnd_logged_in = is_lnd_logged_in
 _real.create_wallet = create_wallet
+_real.is_lnd_channel_backup_for_this_wallet = is_lnd_channel_backup_for_this_wallet
 
 export(globals(), _real)

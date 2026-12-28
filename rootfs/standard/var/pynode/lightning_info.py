@@ -10,6 +10,7 @@ import datetime
 import urllib
 import random
 import base64
+import glob
 from device_info import *
 from threading import Timer
 from utilities import *
@@ -712,6 +713,12 @@ def create_wallet(seed):
         os.system("sync")
         time.sleep(2)
 
+        # LND now starts a new channel backup, also when it restores one
+        try:
+            save_lnd_channel_backup()
+        except Exception as e:
+            log_message("Could not save the last channel backup: " + str(e))
+
         # Restart LND to apply the listen addresses for a device with a wallet
         t = Timer(10, restart_lnd_when_synced)
         t.daemon = True
@@ -739,6 +746,52 @@ def get_lnd_channel_backup_file():
 
 def lnd_channel_backup_exists():
     return os.path.isfile( get_lnd_channel_backup_file() )
+
+# LND's file is 45 bytes without channels and over 350 with one
+def lnd_channel_backup_has_channels(filename):
+    return os.path.isfile(filename) and os.path.getsize(filename) >= 100
+
+def get_lnd_channel_backup_date(filename, date_format="%b %d, %Y %I:%M %p"):
+    return time.strftime(date_format, time.localtime(os.path.getmtime(filename)))
+
+# Older channel backups, newest first. They are next to the current one, with their date in the name.
+def get_saved_lnd_channel_backups():
+    name = get_lnd_channel_backup_file().replace(".backup", "")
+    return sorted(glob.glob(name + "_[0-9]*.backup"), reverse=True)
+
+# Keep the current channel backup under its date, before one of a new or restored wallet replaces it
+def save_lnd_channel_backup():
+    current = get_lnd_channel_backup_file()
+    if not lnd_channel_backup_has_channels(current):
+        return
+    date = get_lnd_channel_backup_date(current, "%Y-%m-%d_%H%M%S")
+    os.replace(current, current.replace(".backup", "_" + date + ".backup"))
+    log_message("Saved the last channel backup ({})".format(date))
+    for old in get_saved_lnd_channel_backups()[20:]:
+        os.remove(old)
+
+def get_newest_lnd_channel_backup_with_channels():
+    for filename in [get_lnd_channel_backup_file()] + get_saved_lnd_channel_backups():
+        if lnd_channel_backup_has_channels(filename):
+            return filename
+    return None
+
+# Only the seed that made a channel backup can open it. Returns None if LND does not answer in time.
+def is_lnd_channel_backup_for_this_wallet(backup):
+    data = {"multi_chan_backup": {"multi_chan_backup": to_string(base64.b64encode(backup))}}
+    end = time.time() + 40
+    while time.time() < end:
+        try:
+            headers = {"Grpc-Metadata-macaroon": get_macaroon()}
+            r = requests.post("https://localhost:"+LND_REST_PORT+"/v1/channels/backup/verify", verify=TLS_CERT_FILE, headers=headers, json=data, timeout=5)
+            if r.status_code == 200:
+                return True
+            if "invalid multi channel backup" in r.text:
+                return False
+        except Exception as e:
+            log_message("Waiting to check the channel backup: " + str(e))
+        time.sleep(1)
+    return None
 
 def lnd_get_channel_db_size():
     path = "mainnet"

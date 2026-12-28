@@ -248,7 +248,7 @@
             </div>
 {% endif %}
 
-{% if wallet_exists or channel_backup_exists %}
+{% if wallet_exists or channel_backups %}
             <!-- Lightning Tile -->
             <div class="info_tile">
                 <div class="info_tile_header">Lightning</div>
@@ -283,14 +283,21 @@
                             </td>
                         </tr>
 {% endif %}
-{% if channel_backup_exists %}
+{% if channel_backups %}
                         <tr>
-                            <th>Channel Backup</th>
+                            <th>Channel Backups</th>
                             <td>
-                                <a class="ui-button ui-widget ui-corner-all mynode_button_small" style="width: 100px;" href="/lnd/channel.backup">download</a>
+                                <div style="display: inline-grid; grid-template-columns: auto auto auto; gap: 5px 15px; align-items: center;">
+                                    {% for backup in channel_backups %}
+                                    <span>{{ backup.date }}</span>
+                                    <span>{{ backup.size }}</span>
+                                    <a class="ui-button ui-widget ui-corner-all mynode_button_small" href="{{ backup.url }}" title="Download"><span class="ui-icon ui-icon-arrowthickstop-1-s"></span></a>
+                                    {% endfor %}
+                                </div>
                             </td>
                         </tr>
 {% endif %}
+{% if wallet_exists %}
                         <tr>
                             <th>Watchtower</th>
                             <td>
@@ -303,7 +310,6 @@
                                 <a class="ui-button ui-widget ui-corner-all mynode_button_small" style="width: 100px;" href="/lnd/config">view / edit</a>
                             </td>
                         </tr>
-{% if wallet_exists %}
                         <tr>
                             <th>Alias</th>
                             <td>

@@ -7,10 +7,20 @@
 
                 // Disable button so submit cannot get hit twice
                 $('input[type=submit]').click(function() {
+                    if (!$(this).parents('form')[0].reportValidity()) {
+                        return false;
+                    }
                     $(this).attr('disabled', 'disabled');
                     $(this).parents('form').submit();
                 });
-                
+
+                // The file is only needed when it is the chosen backup
+                $('#channel_backup').change(function() {
+                    $('input[name=channel_backup_source][value=upload]').prop('checked', true).change();
+                });
+                $('input[name=channel_backup_source]').change(function() {
+                    $('#channel_backup').prop('required', $('input[name=channel_backup_source]:checked').val() == 'upload');
+                });
             });
         </script>
      </head>
@@ -27,12 +37,24 @@
                 <p><b>Wallet Seed</b></p>
                 <p>Enter your 24 word wallet seed.</p>
                 <textarea id="seed" name="seed" class="seed_textbox"></textarea>
+                {% if device_backup %}
+                <p><b>Channel Backup</b></p>
+                <p>Your channels can only be restored with a channel backup from the same seed.</p>
+                <label><input type="radio" name="channel_backup_source" value="device" required> Use the backup saved on this device ({{ device_backup.date }}, {{ device_backup.size }})</label>
+                <br/>
+                <label><input type="radio" name="channel_backup_source" value="upload"> Upload a file</label>
+                <input type="file" name="channel_backup" id="channel_backup">
+                <br/>
+                <label><input type="radio" name="channel_backup_source" value="none"> Do not restore channels</label>
+                <br/>
+                {% else %}
                 <p>
                     <b>Channel Backup File</b>
                     <br/>
                     <small>optional</small>
                 </p>
                 <input type="file" name="channel_backup">
+                {% endif %}
                 <br/>
                 <input type="submit" class="ui-button ui-widget ui-corner-all" style="float: right;" value="Create">
             </form>
