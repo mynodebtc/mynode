@@ -42,6 +42,7 @@ mempool API_IMAGE_DIGEST mempool/backend {VERSION}
 mempool WEB_IMAGE_DIGEST mempool/frontend {VERSION}
 netdata IMAGE_DIGEST netdata/netdata {VERSION}
 nostrrsrelay RUST_IMAGE_DIGEST rust 1.99.1-bookworm
+pyblock IMAGE_DIGEST python 3.12.16-slim-bookworm
 "
 
 # Toolchains and binaries installed as root by mynode_post_upgrade.sh and setup_device.sh, one pin

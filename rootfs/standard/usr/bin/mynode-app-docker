@@ -53,6 +53,7 @@ IPV4_REGEX = re.compile(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$")
 
 # Files of MyNode itself a container may be given, read-only, under "platform_files"
 PLATFORM_FILES = {
+    "bitcoin_cli": "/usr/local/bin/bitcoin-cli",
     "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert",
 }
 
@@ -82,6 +83,7 @@ DOCKER_DEFAULTS = {
     "stop_timeout": STOP_TIMEOUT,
     "writable_root": False,
     "setup": False,
+    "terminal": False,
 }
 
 # Users an app's container never runs as
@@ -160,8 +162,8 @@ def check_docker_block(app):
         unknown = sorted(set(b) - set(DOCKER_DEFAULTS) - set(["name"]))
         if unknown:
             errors.append("Unknown setting in docker container {}: {}".format(b["name"], ", ".join(unknown)))
-        elif b.get("setup"):
-            errors.append("docker setup is for an app with one container")
+        elif b.get("setup") or b.get("terminal"):
+            errors.append("docker setup and terminal are for an app with one container")
     if errors:
         return errors
     containers = get_containers(app)
@@ -234,7 +236,7 @@ def check_container(app, settings):
         errors.append("docker env values must be strings, numbers, true or false")
     if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
         errors.append("docker command must be a list of strings")
-    for key in ["host_access", "host_monitor", "writable_root", "setup"]:
+    for key in ["host_access", "host_monitor", "writable_root", "setup", "terminal"]:
         if not isinstance(settings[key], bool):
             errors.append("docker {} must be true or false".format(key))
     if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
@@ -245,6 +247,8 @@ def check_container(app, settings):
         errors.append("docker stop_timeout must be a number of seconds, up to 300")
     if settings["setup"] == True and settings["container_port"] == None:
         errors.append("docker setup needs container_port, the port the setup copy is reached on")
+    if settings["terminal"] == True and settings["container_port"] != None:
+        errors.append("docker terminal and container_port cannot both be set: an app used in a terminal has no port")
     return errors
 
 def env_value(value):
@@ -309,6 +313,8 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
     args = ["run", "--rm", "--pull=never"]
     if setup:
         args.append("--detach")
+    if settings["terminal"]:
+        args += ["--interactive", "--tty"]
     args += ["--name", name,
             "--user", user_ids,
             "--cap-drop=ALL",

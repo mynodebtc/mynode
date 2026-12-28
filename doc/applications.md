@@ -382,12 +382,12 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | --- | --- | --- |
 | <sub>`image` | <sub>the container's name: the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
 | <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads) and named `image`. A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
-| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool and Netdata start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
+| <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool, Netdata and PyBlock start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
 | <sub>`data_folder` | <sub>none | <sub>A folder inside the app's data folder, such as `mysql/data`, to give the container as `data_path` instead of the whole folder. It must exist, so the pre-start script makes it. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
-| <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `lnd_tls_cert`. |
+| <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `bitcoin_cli` and `lnd_tls_cert`. |
 | <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
 | <sub>`host_monitor` | <sub>false | <sub>Shows the app the device's statistics and running programs: `/proc`, `/sys`, `/etc/passwd` and `/etc/group`, read-only under `/host`. For an app that monitors the device, such as Netdata. App Permissions lists it. |
 | <sub>`env` | <sub>{} | <sub>Environment variables for the container. |
@@ -399,6 +399,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`stop_timeout` | <sub>10 | <sub>Seconds the container gets to finish when it is stopped, up to 300. The service's `TimeoutSec` must be longer. |
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
 | <sub>`setup` | <sub>false | <sub>For an app that must be set up before its port is published (see below). Needs `container_port`. |
+| <sub>`terminal` | <sub>false | <sub>For an app people use in the Linux terminal (see below). Not with `container_port`. |
 
 Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
 
@@ -430,11 +431,13 @@ ExecStopPost=+/usr/bin/mynode-app-docker setup-stop myapp
 
 The app's user cannot use Docker, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
 
+**Apps used in a terminal.** An app with its own screens for the Linux terminal, such as PyBlock, sets `terminal`, which connects the container to the terminal it is started from. It has no service file. The user starts it with `sudo mynode-<app>`, a script in `/usr/bin` that runs `mynode_app_credentials.sh prepare <app>` if the app has credentials, then `mynode-app-docker run <app>`, and `mynode-app-docker stop <app>` when it ends, so closing the terminal does not leave the container running. Starting it again elsewhere ends the first one.
+
 `app_sdk/create.py check <app>` checks the setting and the service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
 
 ## Command-Line Tools
 
-A tool people run from the Linux terminal, such as Balance of Satoshis, has no service file and sets `"access_type": "command_line"`. It is installed as its own `linux_user`, which can only write to the app's install and data folders, so the install script puts the program in the install folder and `command_path` says where:
+A tool people run from the Linux terminal with their own access, such as Balance of Satoshis, has no service file and sets `"access_type": "command_line"`. It is installed as its own `linux_user`, which can only write to the app's install and data folders, so the install script puts the program in the install folder and `command_path` says where:
 
 ```
 "linux_user": "myapp",

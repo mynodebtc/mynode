@@ -1,0 +1,34 @@
+# What PyBlock v4.0 imports. Its own requirements.txt also names packages that are part of Python
+# (asyncio) or that it does not use.
+# requirements.lock pins these and all of their dependencies with hashes. After changing this file
+# or the app version, regenerate it from the repo root with the command at the top of that file.
+art
+asciimatics
+blessings
+colorthon
+embit
+grpcio
+html2text
+jq
+matplotlib
+numpy
+pdfminer.six
+pillow
+# The Mempool Monitor page calls clear_color(), which 6.0 took out
+plotext<6
+protobuf
+psutil
+pycoingecko
+pysocks
+python-cfonts
+qrcode
+requests
+rich
+robohash
+simplejson
+term-image
+termcolor
+typer
+urwid
+websocket-client
+xmltodict

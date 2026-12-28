@@ -850,6 +850,8 @@ rm -f /etc/rsyslog.d/rtl.conf /usr/share/mynode/RTL-Config.json /usr/share/mynod
 rm -f /etc/rsyslog.d/btc_rpc_explorer.conf /usr/share/mynode/btcrpcexplorer_env || true
 rm -f /usr/share/mynode/specter.conf /usr/share/mynode/venvs/specter.in /usr/share/mynode/venvs/specter.lock /usr/share/mynode/patches/specter-v2.3.0.patch || true
 rm -f /usr/share/mynode/ckbunker_settings.yaml /usr/share/mynode/venvs/ckbunker.in /usr/share/mynode/venvs/ckbunker.lock || true
+rm -f /usr/share/mynode/venvs/pyblock.in /usr/share/mynode/venvs/pyblock.lock /usr/share/mynode/venvs/pyblock.uv.toml || true
+rm -f /usr/share/mynode_apps/pyblock/app_data/*.conf || true
 rm -f /usr/share/mynode/lnbits.env /usr/share/mynode/lnbits_password.py || true
 rm -f /usr/share/mynode/netdata.conf /usr/share/mynode/netdata-compose.yml || true
 rm -f /usr/share/mynode/mempool.env /usr/share/mynode/mempool-docker-compose.yml /usr/bin/service_scripts/post_mempool.sh || true
