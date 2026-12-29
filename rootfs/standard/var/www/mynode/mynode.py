@@ -1255,9 +1255,26 @@ def page_logout():
                                samesite=app.config["SESSION_COOKIE_SAMESITE"])
     return response
 
+def is_app_request_from_other_page():
+    # Other pages may link to an app and lead back to it after a login, which opens it in the whole
+    # window. Everything else in an app is for the app's own pages.
+    origin = request.headers.get("Origin")
+    site = request.headers.get("Sec-Fetch-Site")
+    if site != None:
+        # This check is always a GET. A form that is sent opens a page too, but names its origin.
+        opens_app = request.headers.get("Sec-Fetch-Mode") == "navigate" and \
+                    request.headers.get("Sec-Fetch-Dest", "document") == "document" and origin == None
+        return site not in ["same-origin", "none"] and not opens_app
+    # Browsers leave that header out over plain HTTP. They still name the origin of a form that is
+    # sent, of a WebSocket, and of a script that wants to read the answer.
+    return origin != None and urllib.parse.urlparse(origin).netloc.lower() != request.host.lower()
+
 # Answers nginx auth_request checks for apps that share the web UI login
 @app.route("/auth/check")
 def page_auth_check():
+    # Before the login, as a 401 would lead a logged in browser back here
+    if is_app_request_from_other_page():
+        return "", 403
     # nginx asks this as https so the forced-HTTPS redirect stays out of a subrequest, so the check
     # looks at the client's own connection itself. While HTTPS is forced, a session is not accepted
     # on a plaintext one; the login page the 401 leads to moves the browser onto HTTPS.
