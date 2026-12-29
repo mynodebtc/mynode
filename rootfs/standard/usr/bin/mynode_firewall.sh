@@ -17,18 +17,31 @@ update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy || true
 IP_OPTIONS_RULE=(PREROUTING -p tcp -m u32 --u32 "0>>24&0xF=6:15" -j DROP)
 iptables -w -t raw -C "${IP_OPTIONS_RULE[@]}" || iptables -w -t raw -I "${IP_OPTIONS_RULE[@]}" || true
 
-# Local ports that only some accounts connect to: Tailscale's page, which nginx serves, and the
-# JoinMarket daemon, which takes one of the next ports when its own is in use. ufw leaves the chain
-# alone, so it stays through a ufw reload.
+# Local ports that only some accounts connect to. nginx (www-data) serves Tailscale's page, LNDHub,
+# Sphinx Relay and Opendime's files. The JoinMarket daemon takes one of the next ports when its own is
+# in use. Its API is for Jam, whose container does not connect through this chain, and for admin. ufw
+# leaves the chain alone, so it stays through a ufw reload.
+function local_port_rules()
+{
+    local ports=$1
+    local account
+    shift
+    for account in "$@"; do
+        echo "-A MYNODE_LOCAL -p tcp --dport $ports -m owner --uid-owner $account -j RETURN"
+    done
+    echo "-A MYNODE_LOCAL -p tcp --dport $ports -j REJECT --reject-with tcp-reset"
+}
 {
     echo "*filter"
     echo ":MYNODE_LOCAL - [0:0]"
-    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -m owner --uid-owner root -j RETURN"
-    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -m owner --uid-owner www-data -j RETURN"
-    echo "-A MYNODE_LOCAL -p tcp --dport 8088 -j REJECT --reject-with tcp-reset"
+    local_port_rules 8088 root www-data
+    local_port_rules 13000 root www-data
+    local_port_rules 18010:18014 root www-data
+    local_port_rules 63001 root www-data
     if id joinmarket > /dev/null 2>&1; then
-        echo "-A MYNODE_LOCAL -p tcp --dport 27183:27283 -m owner --uid-owner joinmarket -j RETURN"
-        echo "-A MYNODE_LOCAL -p tcp --dport 27183:27283 -j REJECT --reject-with tcp-reset"
+        local_port_rules 27183:27283 joinmarket
+        local_port_rules 28183 root joinmarket admin
+        local_port_rules 28283 root joinmarket admin
     fi
     echo "COMMIT"
 } | iptables-restore -w --noflush || true
