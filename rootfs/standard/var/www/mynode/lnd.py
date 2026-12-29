@@ -344,8 +344,10 @@ def page_lnd_create_wallet_with_seed():
     source = request.form.get('channel_backup_source')
     channel_backup = None
     if source == "device" and device_backup:
-        with open(device_backup, "rb") as f:
-            channel_backup = f.read()
+        channel_backup = read_regular_file(device_backup, 32 * 1024 * 1024)
+        if not channel_backup:
+            flash("The channel backup on this device could not be read", category="error")
+            return redirect(url_for(".page_lnd"))
     elif source != "none" and 'channel_backup' in request.files and request.files['channel_backup'].filename != "":
         channel_backup = request.files['channel_backup'].read()
     elif source != "none" and device_backup:
