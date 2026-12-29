@@ -206,6 +206,27 @@
             </div>
         </div>
 
+        {% if is_tor_remote_access_enabled %}
+        <br/>
+        <div class="settings_block tor_card tor_card_header">
+            <div class="tor_card_text">
+                <div class="tor_card_title">Tor Access Password</div>
+                Apps that need a MyNode login ask for this password when you open them on their own onion address. It does not log in to MyNode, so never enter your MyNode password there.
+                <div style="margin-top: 12px;">
+                    <span class="reveal_secret" data-secret="tor_access_password">
+                        <span class="reveal_secret_value" style="display: none;"><span class="reveal_secret_text tor_onion_address"></span> <span class="reveal_secret_copy ui-icon ui-icon-copy" style="cursor: pointer;" title="Copy Password"></span></span>
+                        <a class="reveal_secret_button ui-button ui-widget ui-corner-all mynode_button_small" style="width: 100px;">show password</a>
+                    </span>
+                </div>
+            </div>
+            <div class="tor_card_control">
+                <form action="/tor/new-access-password" method="POST">
+                    <input type="submit" value="New Password" title="Apps opened over Tor will ask for the new password" class="ui-button ui-widget ui-corner-all settings_button_small"/>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <br/>
         <div class="settings_block tor_card">
             <div class="tor_card_header">

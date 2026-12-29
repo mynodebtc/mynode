@@ -972,23 +972,23 @@ def read_flask_secret_key():
     except Exception:
         return ""
 
-# Written under another name and moved into place, so the key file is complete and
+# Written under another name and moved into place, so the file is complete and
 # private from the moment it exists
-def write_flask_secret_key(key):
-    tmp_file = FLASK_SECRET_KEY_FILE + ".new"
+def write_private_file(filename, value):
+    tmp_file = filename + ".new"
     try:
-        os.makedirs(os.path.dirname(FLASK_SECRET_KEY_FILE), mode=0o755, exist_ok=True)
+        os.makedirs(os.path.dirname(filename), mode=0o755, exist_ok=True)
         if os.path.lexists(tmp_file):
             os.remove(tmp_file)
         fd = os.open(tmp_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
-            f.write(key)
+            f.write(value)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_file, FLASK_SECRET_KEY_FILE)
+        os.replace(tmp_file, filename)
         return True
     except Exception as e:
-        log_message("Unable to save {} - ({})".format(FLASK_SECRET_KEY_FILE, str(e)))
+        log_message("Unable to save {} - ({})".format(filename, str(e)))
         return False
 
 def get_flask_secret_key():
@@ -1007,8 +1007,24 @@ def get_flask_secret_key():
 
 def rotate_flask_secret_key():
     key = secrets.token_hex()
-    write_flask_secret_key(key)
+    write_private_file(FLASK_SECRET_KEY_FILE, key)
     return key
+
+# Opens the apps behind the web UI login on their own onion addresses, and nothing else
+TOR_ACCESS_PASSWORD_FILE = "/var/lib/mynode/tor_access_password"
+
+def get_tor_access_password():
+    try:
+        with open(TOR_ACCESS_PASSWORD_FILE, "r") as f:
+            password = f.read().strip()
+    except Exception:
+        password = ""
+    return password if password != "" else make_new_tor_access_password()
+
+def make_new_tor_access_password():
+    password = generate_app_password()
+    write_private_file(TOR_ACCESS_PASSWORD_FILE, password)
+    return password
 
 FLASK_SESSION_TIMEOUT_DAY_OPTIONS = [0,1,2,3,5,10,15,20,30]
 

@@ -40,23 +40,20 @@
 
         <div class="main_header">Login</div>
         {% if app_name %}
-        <div class="main_header_sub_text" style="width: auto;">Log in to MyNode to open {{ app_name }}.</div>
+        <div class="main_header_sub_text" style="width: auto;">Enter the Tor access password to open {{ app_name }}.</div>
         {% endif %}
 
         {% include 'includes/message_display.html' %}
         {% include 'includes/insecure_connection_badge.html' %}
 
-        {% if change_default_password %}
-        <div class="main_header_sub_text" style="width: auto;">Change MyNode's default password first. Open the MyNode home page to set a new one.</div>
-        {% else %}
         <div class="login_div">
             <form action="/mynode_ui/login" method="POST">
                 <input type="hidden" name="next" value="{{ login_next }}"/>
-                <input type="password" id="password" name="password" placeholder="enter password" autocomplete="current-password" class="ui-corner-all login_password" autofocus/>
+                <input type="password" id="password" name="password" placeholder="Tor access password" autocomplete="current-password" class="ui-corner-all login_password" autofocus/>
                 <br/>
                 <input type="submit" id="login_submit" value="Login" class="ui-button ui-widget ui-corner-all login_submit"/>
             </form>
+            <p style="text-align: center; font-size: 14px;">This is not your MyNode password.<br/>You can find it in MyNode, on the Tor page.</p>
         </div>
-        {% endif %}
      </body>
 </html>

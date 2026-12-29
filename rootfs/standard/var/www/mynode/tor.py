@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, session, abort, Markup, request, redirect
+from flask import Blueprint, render_template, session, abort, Markup, request, redirect, flash
 from pprint import pprint, pformat
 from device_info import *
 from application_info import *
@@ -50,6 +50,13 @@ def add_dynamic_app_v3_services(v3_services):
                 v3_services.append(create_v3_service(app["name"] + " (HTTPS)", onion_url, "443", show_link, guide, force_https=True))
 
 ### Page functions
+@mynode_tor.route("/tor/new-access-password", methods=["POST"])
+def new_tor_access_password_page():
+    check_logged_in()
+    make_new_tor_access_password()
+    flash("New Tor Access Password Created", category="message")
+    return redirect("/tor")
+
 @mynode_tor.route("/tor")
 def page_tor():
     check_logged_in()

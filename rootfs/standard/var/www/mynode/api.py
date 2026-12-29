@@ -227,6 +227,8 @@ def api_reveal_secret():
         app_name = request.form.get("app")
         if get_application_password_state(app_name) == "hidden":
             value = get_application_password(app_name)
+    elif secret == "tor_access_password":
+        value = get_tor_access_password()
     if not value:
         return jsonify({"error": "Not available"})
     return jsonify({"value": value})

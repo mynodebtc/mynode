@@ -81,6 +81,11 @@ SESSION_COOKIE_NAMES = [SESSION_COOKIE_NAME, SESSION_COOKIE_NAME_ENCRYPTED]
 def is_onion_request():
     return has_request_context() and get_request_hostname().endswith(".onion")
 
+def is_app_onion_request():
+    # The onion address of an app. The web UI's own one has some apps on their ports, and works like
+    # any other name of this device.
+    return is_onion_request() and get_request_hostname() != get_onion_url_general()
+
 def is_encrypted_request():
     if not has_request_context():
         return False
@@ -1111,10 +1116,9 @@ def get_login_next_page(source):
 
 def get_login_return_url(app_port, next_page):
     # The app a login leads back to, on this same host, or "" when it is not for an app. Ports share
-    # the session cookie, but a login over HTTPS counts only on HTTPS ports. Onion addresses do not
-    # share it, so apps there have their own login page.
+    # the session cookie, but a login over HTTPS counts only on HTTPS ports.
     ports = get_session_login_ports()
-    if app_port not in ports or is_onion_request():
+    if app_port not in ports:
         return ""
     if is_encrypted_request() and ports[app_port] == "http":
         app_port = get_login_https_port(app_port)
@@ -1150,8 +1154,8 @@ def page_login():
     return render_template('login.html', **templateData)
 
 # Login for apps behind the web UI login. nginx serves this path on each app's own port and onion, and
-# no app uses it. It leads to the login page above, which returns to the app. Over an onion address,
-# where the app does not get the web UI's cookie, it is a login page itself.
+# no app uses it. It leads to the login page above, which returns to the app. On the app's own onion
+# address, where the web UI's session does not count, it is a login page for the Tor access password.
 @app.route("/mynode_ui/login", methods=["GET","POST"])
 def page_app_login():
     # Set by nginx in front of the app. Not offered on the web UI's own ports.
@@ -1160,29 +1164,25 @@ def page_app_login():
         return "Not found", 404
     next_page = get_login_next_page(request.args if request.method == 'GET' else request.form)
 
-    if not is_onion_request():
+    if not is_app_onion_request():
         # The shared proxy params always say https, so nginx passes this page the real scheme
-        scheme = "https" if is_https_forced() else request.headers.get("X-MyNode-Client-Scheme", "https")
+        scheme = request.headers.get("X-MyNode-Client-Scheme", "https")
+        if is_https_forced() and not is_onion_request():
+            scheme = "https"
         query = urllib.parse.urlencode({"app": app_port, "next": next_page})
         return redirect(get_url_on_this_host(scheme, "", "/login?" + query))
 
     templateData = {
         "app_name": get_login_app_name(app_port),
         "login_next": next_page,
-        "change_default_password": False,
         "ui_settings": read_ui_settings()
     }
 
-    if request.method == 'POST':
-        if not login(request.form.get('password')):
-            flash(get_login_error_message(), category="error")
-            return redirect(url_for("page_app_login", next=next_page))
+    if request.method == 'POST' and not login_tor_access(request.form.get('password')):
+        flash("Invalid Tor Access Password", category="error")
+        return redirect(url_for("page_app_login", next=next_page))
 
-    if is_logged_in():
-        # Apps refuse the session until the default password is changed in MyNode
-        if is_using_default_password():
-            templateData["change_default_password"] = True
-            return render_template('app_login.html', **templateData)
+    if is_logged_in() or has_tor_access():
         return redirect(next_page)
     return render_template('app_login.html', **templateData)
 
@@ -1212,7 +1212,7 @@ def page_auth_check():
     # on a plaintext one; the login page the 401 leads to moves the browser onto HTTPS.
     if is_https_forced() and is_plaintext_request():
         return "", 401
-    if is_logged_in():
+    if is_logged_in() or (is_app_onion_request() and has_tor_access()):
         return "", 204
     return "", 401
 

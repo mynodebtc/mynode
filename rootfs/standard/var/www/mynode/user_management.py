@@ -1,5 +1,8 @@
 from flask import Blueprint, render_template, session, abort, Markup, request, redirect, url_for, flash, g
 from config import *
+from device_info import get_tor_access_password
+import hashlib
+import hmac
 import ipaddress
 import json
 import time
@@ -92,6 +95,22 @@ def login(password):
         session.permanent = True
 
         return True
+
+# Apps on their own onion addresses have a login of their own. Its session names the password it was
+# made with, so it ends when the password is replaced.
+def get_tor_access_id(password):
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+def login_tor_access(password):
+    valid = get_tor_access_password()
+    if not hmac.compare_digest((password or "").strip().encode("utf-8"), valid.encode("utf-8")):
+        return False
+    session["tor_access"] = get_tor_access_id(valid)
+    session.permanent = True
+    return True
+
+def has_tor_access():
+    return "tor_access" in session and session["tor_access"] == get_tor_access_id(get_tor_access_password())
 
 def is_admin_password_valid(password):
     # Password prompts for logged-in actions share login()'s attempt limit
