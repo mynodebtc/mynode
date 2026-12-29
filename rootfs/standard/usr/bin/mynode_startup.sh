@@ -851,6 +851,9 @@ for APP in btcpayserver mempool; do
         rm -f /var/lib/mynode/blocked_apps/$APP || true
     fi
 done
+# BTCPay Server is run with docker-compose.yml in /usr/share/btcpayserver now
+rm -rf /usr/local/bin/btcpay-* /usr/local/bin/changedomain.sh || true
+rm -f /etc/profile.d/btcpay-env.sh /usr/share/btcpayserver/bitcoin.custom.yml /usr/share/btcpayserver/lnd.custom.yml || true
 # These apps are in /usr/share/mynode_apps now
 rm -f /var/www/mynode/caravan.py /var/www/mynode/templates/caravan.html /etc/rsyslog.d/caravan.conf || true
 rm -f /etc/rsyslog.d/lndhub.conf /usr/share/mynode/lndhub-config.js || true

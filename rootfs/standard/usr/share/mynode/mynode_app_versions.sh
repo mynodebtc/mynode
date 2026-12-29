@@ -104,6 +104,17 @@ function pull_app_docker_image()
     docker pull "$image@$pinned_digest" && docker tag "$image@$pinned_digest" "$image:$tag"
 }
 
+# Print the full name of an image that pull_app_docker_image pulls, with its digest unless the user
+# chose the version. Takes the image, the tag and the pinned value.
+function get_app_docker_image()
+{
+    if [ "$2" = "${3%% *}" ]; then
+        echo "$1:$2@${3##* }"
+    else
+        echo "$1:$2"
+    fi
+}
+
 # Check that a detached signature has a valid signature from one of the given
 # primary key fingerprints. Other signatures on the file are ignored.
 function check_gpg_signer()
@@ -327,17 +338,18 @@ fi
 DOJO_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version
 DOJO_LATEST_VERSION_FILE=/mnt/hdd/mynode/settings/dojo_version_latest
 
+# When changing one of these, compare /usr/share/btcpayserver/docker-compose.yml with what
+# btcpayserver-docker has for that BTCPay Server version (see the top of that file)
 BTCPAYSERVER_VERSION="2.5.1"
-BTCPAYSERVER_DOCKER_COMMIT="6e0fb569a678eca203b4e8040458d60136084384"
-# Image btcpayserver-docker's build.sh runs to generate its compose file
-BTCPAYSERVER_GENERATOR_DIGEST="latest sha256:d0d52ef791335bd377ee26a8b64fae8d007b24b60fea4f1c7159986822a503f6"
+BTCPAYSERVER_DIGEST="2.5.1 sha256:ca65f20a6802520c3d1494242f5c47d46f33ace8109352468e34af24559cb4ce"
 BTCPAYSERVER_VERSION=$(get_app_version "$BTCPAYSERVER_VERSION" "btcpayserver")
 BTCPAYSERVER_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version
 BTCPAYSERVER_LATEST_VERSION_FILE=/home/bitcoin/.mynode/btcpayserver_version_latest
-# NBXplorer for BTCPay Server, in place of the one BTCPAYSERVER_DOCKER_COMMIT has
+# NBXplorer and the database for BTCPay Server
 NBXPLORER_VERSION="2.6.27"
 NBXPLORER_DIGEST="2.6.27 sha256:83946669c238a99b579d6545b4e928cfaa26104dae18f29bdbe8ec766c06478e"
-NBXPLORER_VERSION_FILE=/home/bitcoin/.mynode/nbxplorer_version
+BTCPAYSERVER_POSTGRES_VERSION="18.7"
+BTCPAYSERVER_POSTGRES_DIGEST="18.7 sha256:f33d49049d614d3d1e6097194e82b8dba9ca0e5a7474f836a491a121d79103e4"
 
 
 LNDCONNECT_VERSION="v0.2.0"

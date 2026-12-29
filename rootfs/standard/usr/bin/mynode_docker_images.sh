@@ -65,6 +65,17 @@ remove_btcpayserver_containers() {
     docker rm $(docker ps -a -q --filter name=generated_nbxplorer) 2>/dev/null || true
 }
 
+# Whether the images BTCPay Server runs are all here, with the names pull_app_docker_image gives them
+has_btcpayserver_images() {
+    docker image inspect "btcpayserver/btcpayserver:$BTCPAYSERVER_VERSION" \
+        "$(get_app_docker_image btcpayserver/btcpayserver "$BTCPAYSERVER_VERSION" "$BTCPAYSERVER_DIGEST")" \
+        "nicolasdorier/nbxplorer:$NBXPLORER_VERSION" \
+        "$(get_app_docker_image nicolasdorier/nbxplorer "$NBXPLORER_VERSION" "$NBXPLORER_DIGEST")" \
+        "btcpayserver/postgres:$BTCPAYSERVER_POSTGRES_VERSION" \
+        "$(get_app_docker_image btcpayserver/postgres "$BTCPAYSERVER_POSTGRES_VERSION" "$BTCPAYSERVER_POSTGRES_DIGEST")" \
+        > /dev/null 2>&1
+}
+
 # The apps outside the built-in list that install a Docker image and are marked installed
 get_installed_docker_apps() {
     local json app
@@ -183,74 +194,25 @@ while true; do
         if [ -f $BTCPAYSERVER_VERSION_FILE ]; then
             CURRENT=$(cat $BTCPAYSERVER_VERSION_FILE)
         fi
-        CURRENT_NBXPLORER=""
-        if [ -f $NBXPLORER_VERSION_FILE ]; then
-            CURRENT_NBXPLORER=$(cat $NBXPLORER_VERSION_FILE)
-        fi
-        if [ "$CURRENT" != "$BTCPAYSERVER_VERSION" ] || [ "$CURRENT_NBXPLORER" != "$NBXPLORER_VERSION" ]; then
-            # Create a folder for BTCPay. The saved login stays with the database it belongs to,
-            # which is kept in a Docker volume, not in this folder.
-            if docker volume inspect generated_postgres_datadir >/dev/null 2>&1; then
-                find /mnt/hdd/mynode/btcpayserver -mindepth 1 -maxdepth 1 ! -name .app_password -exec rm -rf {} +
-            else
-                rm -rf /mnt/hdd/mynode/btcpayserver
+        if [ "$CURRENT" != "$BTCPAYSERVER_VERSION" ] || ! has_btcpayserver_images; then
+            # The saved login belongs to the database, which is kept in a Docker volume
+            if ! docker volume inspect generated_postgres_datadir >/dev/null 2>&1; then
+                rm -f /mnt/hdd/mynode/btcpayserver/.app_password
             fi
-            mkdir -p /mnt/hdd/mynode/btcpayserver
-            cd /mnt/hdd/mynode/btcpayserver
 
-            # Clone this repository. A failure here leaves btcpayserver enabled with an empty
-            # folder, so mark the pass failed and let the loop come back to it.
-            CLONED=1
-            git clone https://github.com/btcpayserver/btcpayserver-docker || CLONED=0
-            if [ $CLONED = 0 ]; then
+            if pull_app_docker_image btcpayserver/btcpayserver "$BTCPAYSERVER_VERSION" btcpayserver "$BTCPAYSERVER_DIGEST" && \
+               pull_app_docker_image nicolasdorier/nbxplorer "$NBXPLORER_VERSION" btcpayserver "$NBXPLORER_DIGEST" && \
+               pull_app_docker_image btcpayserver/postgres "$BTCPAYSERVER_POSTGRES_VERSION" btcpayserver "$BTCPAYSERVER_POSTGRES_DIGEST"; then
+                echo $BTCPAYSERVER_VERSION > $BTCPAYSERVER_VERSION_FILE
+            else
                 INSTALL_FAILED=1
             fi
-
-            if [ $CLONED = 1 ] && cd btcpayserver-docker && git -c advice.detachedHead=false checkout "$BTCPAYSERVER_DOCKER_COMMIT"; then
-                # Run btcpay-setup.sh with the right parameters
-                export BTCPAY_HOST="mynode.local"
-                export NBITCOIN_NETWORK="mainnet"
-                export BTCPAYGEN_CRYPTO1="btc"
-                export BTCPAYGEN_ADDITIONAL_FRAGMENTS="btcpayserver-noreverseproxy;bitcoin.custom;lnd.custom;nbxplorer"
-                # MyNode installs BTCPay's updates, so it needs no SSH access to the device (btcpay-host)
-                export BTCPAYGEN_EXCLUDE_FRAGMENTS="opt-add-tor;bitcoin;bitcoin-lnd;btcpay-host;opt-apparmor-gosu"
-                export BTCPAYGEN_REVERSEPROXY="none"
-                export NOREVERSEPROXY_HTTP_PORT=49392
-                export REVERSEPROXY_HTTP_PORT=49392
-                export BTCPAYGEN_LIGHTNING="lnd"
-                export BTCPAY_IPV4_OPTIONS_FILTER=false
-                export BTCPAY_IMAGE=btcpayserver/btcpayserver:$BTCPAYSERVER_VERSION
-                export BTCPAYGEN_DOCKER_IMAGE="btcpayserver/docker-compose-generator@${BTCPAYSERVER_GENERATOR_DIGEST##* }"
-                # Tagged, so build.sh's cleanup of untagged generator images leaves it in place
-                pull_app_docker_image btcpayserver/docker-compose-generator latest btcpayserver "$BTCPAYSERVER_GENERATOR_DIGEST"
-
-                cp -f /usr/share/btcpayserver/bitcoin.custom.yml /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/bitcoin.custom.yml
-                cp -f /usr/share/btcpayserver/lnd.custom.yml /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/lnd.custom.yml
-                sed -i "s|image: nicolasdorier/nbxplorer:.*|image: nicolasdorier/nbxplorer:$NBXPLORER_VERSION@${NBXPLORER_DIGEST##* }|" /mnt/hdd/mynode/btcpayserver/btcpayserver-docker/docker-compose-generator/docker-fragments/nbxplorer.yml
-
-                rm -rf /usr/local/bin/btcpay-*
-                rm -rf /usr/local/bin/changedomain.sh
-
-                #. ./btcpay-setup.sh # Install and run
-                bash -c ". ./btcpay-setup.sh --install-only --no-startup-register --no-systemd-reload"
-
-                # The setup makes an SSH key for btcpay-host even when that is left out
-                bash -c '. /etc/profile.d/btcpay-env.sh && . ./helpers.sh && btcpay_teardown_ssh'
-
-                # Make the NBXplorer variables file (needed to pull containers). pre_btcpayserver.sh
-                # writes the Bitcoin RPC login into it every time BTCPay Server starts.
-                NBXPLORER_VARIABLES_FILE=/mnt/hdd/mynode/btcpayserver/btcpayserver-docker/Generated/nbxplorer-variables.env
-                install -m 600 /dev/null $NBXPLORER_VARIABLES_FILE
-                echo "NBXPLORER_BTCRPCUSER="                  > $NBXPLORER_VARIABLES_FILE
-                echo "NBXPLORER_BTCRPCPASSWORD="             >> $NBXPLORER_VARIABLES_FILE
-
-                # Pull latest containers
-                /bin/bash -c  '. "/etc/profile.d/btcpay-env.sh" && cd "$BTCPAY_BASE_DIRECTORY/btcpayserver-docker" && . helpers.sh && btcpay_pull'
-
-                echo $BTCPAYSERVER_VERSION > $BTCPAYSERVER_VERSION_FILE
-                echo "$NBXPLORER_VERSION" > $NBXPLORER_VERSION_FILE
-            fi
         fi
+
+        # Older versions ran BTCPay Server with the scripts of btcpayserver-docker
+        rm -rf /mnt/hdd/mynode/btcpayserver/btcpayserver-docker
+        rm -f /home/bitcoin/.mynode/nbxplorer_version
+        remove_docker_images_by_name 'btcpayserver/docker-compose-generator'
     else
         # BTC Pay Not Installed, make sure old images are gone to prevent docker compose from running
         # For some reason, containers will re-launch after uninstalling btcpayserver

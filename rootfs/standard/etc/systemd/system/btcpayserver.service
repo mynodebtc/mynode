@@ -23,10 +23,10 @@ ExecStartPre=/usr/bin/wait_on_docker_image_install.sh
 ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare btcpayserver
 ExecStartPre=+/usr/bin/service_scripts/pre_btcpayserver.sh
 
-ExecStart=/bin/bash -c  '. "/etc/profile.d/btcpay-env.sh" && cd "$BTCPAY_BASE_DIRECTORY/btcpayserver-docker" && . helpers.sh && btcpay_up'
+ExecStart=/usr/local/bin/docker-compose --project-directory /mnt/hdd/mynode/btcpayserver -f /usr/share/btcpayserver/docker-compose.yml up -d --remove-orphans -t 180
 ExecStartPost=+/usr/bin/service_scripts/post_btcpayserver.sh
-ExecStop=/bin/bash -c   '. "/etc/profile.d/btcpay-env.sh" && cd "$BTCPAY_BASE_DIRECTORY/btcpayserver-docker" && . helpers.sh && btcpay_down'
-ExecReload=/bin/bash -c '. "/etc/profile.d/btcpay-env.sh" && cd "$BTCPAY_BASE_DIRECTORY/btcpayserver-docker" && . helpers.sh && btcpay_restart'
+# Found by the project's name, so this also stops containers an older version started
+ExecStop=/usr/local/bin/docker-compose -p generated down -t 180
 
 [Install]
 WantedBy=multi-user.target

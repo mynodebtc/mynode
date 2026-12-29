@@ -42,17 +42,12 @@ docker rm -f "$APP" 2>/dev/null || true
 
 # Custom re-install steps
 if [ "$APP" = "btcpayserver" ]; then
-    # Stop and clean images
-    /usr/local/bin/btcpay-down.sh
-    #/usr/local/bin/btcpay-clean.sh # This removes WAY too much!
+    # Stop it and remove its images. Its data stays. The containers are found by the project's name.
+    cd /
+    docker-compose -p generated down -t 180
     remove_docker_images_by_name 'btcpayserver/btcpayserver'
     remove_docker_images_by_name 'nicolasdorier/nbxplorer'
     remove_docker_images_by_name 'btcpayserver/postgres'
-
-    # Remove files and data (don't remove volume for re-install)
-    rm -f /etc/profile.d/btcpay-env.sh
-    rm -rf /usr/local/bin/btcpay-*
-    rm -rf /usr/local/bin/changedomain.sh
 
     # Finally remove main folder. The saved login stays with the database it belongs to, which is
     # kept in a Docker volume.

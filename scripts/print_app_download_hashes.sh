@@ -26,7 +26,8 @@ MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndh
 # Docker images pulled by mynode_docker_images.sh: <pin variable> <image> <version variable, or a fixed tag>
 DOCKER_IMAGES="
 NBXPLORER_DIGEST nicolasdorier/nbxplorer NBXPLORER_VERSION
-BTCPAYSERVER_GENERATOR_DIGEST btcpayserver/docker-compose-generator latest
+BTCPAYSERVER_DIGEST btcpayserver/btcpayserver BTCPAYSERVER_VERSION
+BTCPAYSERVER_POSTGRES_DIGEST btcpayserver/postgres BTCPAYSERVER_POSTGRES_VERSION
 "
 
 # Docker images pulled by marketplace install scripts: <app> <pin variable> <image> <tag, with {VERSION} from its JSON>
@@ -231,14 +232,6 @@ while read -r VAR VERSION_VAR URL_TEMPLATE; do
     done
 done <<< "$TOOL_DOWNLOADS"
 
-# btcpayserver-docker has no releases; its setup script runs from a pinned commit
-if wanted BTCPAYSERVER; then
-    LATEST=$(git ls-remote https://github.com/btcpayserver/btcpayserver-docker HEAD < /dev/null | cut -f1)
-    CURRENT=$(grep -E '^BTCPAYSERVER_DOCKER_COMMIT="' $VERSIONS_FILE | cut -d'"' -f2)
-    echo "BTCPAYSERVER_DOCKER_COMMIT=\"$LATEST\"    # latest commit, $(status_of "$CURRENT" "$LATEST")"
-fi
-
-# A newer btcpayserver-docker commit is not a stale pin, so it is not counted
 if [ "$CHECK" = "1" ] && [ "$STALE" -gt 0 ]; then
     echo "ERROR: $STALE pin(s) missing or not matching" >&2
     exit 1

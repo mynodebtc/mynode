@@ -27,21 +27,13 @@ docker rm -f "$APP" 2>/dev/null || true
 
 # Custom uninstall steps
 if [ "$APP" = "btcpayserver" ]; then
-    # Stop and clean images
-    /usr/local/bin/btcpay-down.sh
-    #/usr/local/bin/btcpay-clean.sh # This removes WAY too much!
+    # Stop it and remove its data (uninstall only, not reinstall), then its images. The containers
+    # and volumes are found by the project's name.
+    cd /
+    docker-compose -p generated down -v -t 180
     remove_docker_images_by_name 'btcpayserver/btcpayserver'
     remove_docker_images_by_name 'nicolasdorier/nbxplorer'
     remove_docker_images_by_name 'btcpayserver/postgres'
-
-    # Remove files and data
-    source /etc/profile.d/btcpay-env.sh
-    cd "$(dirname "$BTCPAY_ENV_FILE")"
-    docker-compose -f $BTCPAY_DOCKER_COMPOSE down -v # Remove volumes (uninstall only, not reinstall)
-    cd ~
-    rm -f /etc/profile.d/btcpay-env.sh
-    rm -rf /usr/local/bin/btcpay-*
-    rm -rf /usr/local/bin/changedomain.sh
 
     # Finally remove main folder
     rm -rf /mnt/hdd/mynode/btcpayserver

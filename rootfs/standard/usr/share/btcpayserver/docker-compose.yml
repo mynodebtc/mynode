@@ -1,0 +1,103 @@
+# BTCPay Server, NBXplorer (which follows the blockchain for it) and their database.
+#
+# This is what btcpayserver-docker's generator makes of its fragments btcpayserver,
+# btcpayserver-noreverseproxy, nbxplorer and postgres, with MyNode's Bitcoin and LND added. When
+# updating a version in mynode_app_versions.sh, look for changes to those fragments, in
+# docker-compose-generator/docker-fragments of https://github.com/btcpayserver/btcpayserver-docker.
+#
+# The project, container and volume names are the ones the generator gives them. Stores made with
+# older versions are in these volumes, so do not change them.
+#
+# pre_btcpayserver.sh writes the values that are filled in here to /mnt/hdd/mynode/btcpayserver/.env
+
+name: generated
+
+services:
+  btcpayserver:
+    restart: unless-stopped
+    container_name: generated_btcpayserver_1
+    image: ${BTCPAY_IMAGE}
+    user: ${BTCPAY_USER}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    pids_limit: 512
+    environment:
+      HOME: /home/btcpay
+      BTCPAY_POSTGRES: User ID=postgres;Host=postgres;Port=5432;Password=${MYNODE_DATABASE_PASSWORD};Application Name=btcpayserver;Database=btcpayservermainnet
+      BTCPAY_EXPLORERPOSTGRES: User ID=postgres;Host=postgres;Port=5432;Password=${MYNODE_DATABASE_PASSWORD};Application Name=btcpayserver;MaxPoolSize=80;Database=nbxplorermainnet
+      BTCPAY_NETWORK: mainnet
+      BTCPAY_BIND: 0.0.0.0:49392
+      BTCPAY_ROOTPATH: /
+      BTCPAY_DEBUGLOG: btcpay.log
+      BTCPAY_UPDATEURL: https://api.github.com/repos/btcpayserver/btcpayserver/releases/latest
+      BTCPAY_DOCKERDEPLOYMENT: "true"
+      BTCPAY_NODEFAULTCHAIN: "true"
+      BTCPAY_CHAINS: btc
+      BTCPAY_BTCEXPLORERURL: http://nbxplorer:32838/
+      # admin.macaroon is BTCPay's own macaroon, for the permissions in lnd_permissions of its app
+      # JSON, whatever the name says. pre_btcpayserver.sh puts it in the folder mounted below.
+      BTCPAY_BTCLIGHTNING: type=lnd-rest;server=https://host.docker.internal:10080/;macaroonfilepath=/etc/lnd_bitcoin/data/chain/bitcoin/mainnet/admin.macaroon;certthumbprint=${LND_CERT_THUMBPRINT}
+    volumes:
+      - btcpay_datadir:/datadir
+      - btcpay_pluginsdir:/home/btcpay/.btcpayserver/Plugins
+      # NBXplorer's login for BTCPay is in here
+      - nbxplorer_datadir:/home/btcpay/.nbxplorer:ro
+      - /mnt/hdd/mynode/btcpayserver/lnd:/etc/lnd_bitcoin:ro
+    tmpfs:
+      - /tmp:${BTCPAY_TMPFS_OPTIONS}
+      - /home/btcpay/.btcpayserver:${BTCPAY_TMPFS_OPTIONS}
+    ports:
+      # nginx serves it on 49392 and 49393
+      - 127.0.0.1:61392:49392
+    extra_hosts:
+      - host.docker.internal:172.17.0.1
+    depends_on: [postgres, nbxplorer]
+
+  nbxplorer:
+    restart: unless-stopped
+    container_name: generated_nbxplorer_1
+    image: ${NBXPLORER_IMAGE}
+    user: ${BTCPAY_USER}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    pids_limit: 512
+    environment:
+      NBXPLORER_NETWORK: mainnet
+      NBXPLORER_BIND: 0.0.0.0:32838
+      NBXPLORER_TRIMEVENTS: 10000
+      NBXPLORER_SIGNALFILESDIR: /datadir
+      NBXPLORER_POSTGRES: User ID=postgres;Host=postgres;Port=5432;Password=${MYNODE_DATABASE_PASSWORD};Application Name=nbxplorer;MaxPoolSize=20;Database=nbxplorermainnet
+      NBXPLORER_CHAINS: btc
+      NBXPLORER_BTCRPCURL: http://host.docker.internal:8332/
+      NBXPLORER_BTCRPCUSER: btcpayserver
+      NBXPLORER_BTCRPCPASSWORD: ${BITCOIN_RPC_PASSWORD}
+      NBXPLORER_BTCNODEENDPOINT: host.docker.internal:8333
+    volumes:
+      - nbxplorer_datadir:/datadir
+    tmpfs:
+      - /tmp:${BTCPAY_TMPFS_OPTIONS}
+    extra_hosts:
+      - host.docker.internal:172.17.0.1
+    depends_on: [postgres]
+
+  # Its image starts as root, moves a database of an older Postgres version over, and then runs
+  # Postgres as a user of its own
+  postgres:
+    restart: unless-stopped
+    container_name: generated_postgres_1
+    image: ${POSTGRES_IMAGE}
+    shm_size: 256mb
+    command: ["-c", "random_page_cost=1.0", "-c", "shared_preload_libraries=pg_stat_statements"]
+    environment:
+      # Only for the start of a new database. pre_btcpayserver.sh then sets a password.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres_datadir:/var/lib/postgresql
+
+volumes:
+  btcpay_datadir:
+  btcpay_pluginsdir:
+  nbxplorer_datadir:
+  postgres_datadir:

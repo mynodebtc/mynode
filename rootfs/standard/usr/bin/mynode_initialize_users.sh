@@ -10,6 +10,8 @@ useradd -m -s /bin/bash pivpn || true
 useradd -m -s /bin/bash joinmarket || true
 # Electrum Server's user has no home folder: it only uses /mnt/hdd/mynode/electrs
 id -u electrs > /dev/null 2>&1 || useradd -s /bin/bash electrs || true
+# BTCPay Server's containers run as this user
+id -u btcpayserver > /dev/null 2>&1 || useradd -M -s /usr/sbin/nologin btcpayserver || true
 # LND, Loop, Pool and Lightning Terminal share a user. Its home folder is made by
 # mynode_set_folder_owners.sh.
 id -u lnd > /dev/null 2>&1 || useradd -d $LND_HOME -s /usr/sbin/nologin lnd || true
