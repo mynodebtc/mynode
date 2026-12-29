@@ -17,10 +17,10 @@ update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy || true
 IP_OPTIONS_RULE=(PREROUTING -p tcp -m u32 --u32 "0>>24&0xF=6:15" -j DROP)
 iptables -w -t raw -C "${IP_OPTIONS_RULE[@]}" || iptables -w -t raw -I "${IP_OPTIONS_RULE[@]}" || true
 
-# Local ports that only some accounts connect to. nginx (www-data) serves Tailscale's page, LNDHub,
-# Sphinx Relay and Opendime's files. The JoinMarket daemon takes one of the next ports when its own is
-# in use. Its API is for Jam, whose container does not connect through this chain, and for admin. ufw
-# leaves the chain alone, so it stays through a ufw reload.
+# Local ports that only some accounts connect to, besides those of apps (see APP_PORT_CHAIN in
+# /var/pynode/firewall_info.py). nginx (www-data) serves Opendime's files. The JoinMarket daemon takes
+# one of the next ports when its own is in use. Its API is for Jam, whose container does not connect
+# through this chain, and for admin. ufw leaves the chain alone, so it stays through a ufw reload.
 function local_port_rules()
 {
     local ports=$1
@@ -34,10 +34,7 @@ function local_port_rules()
 {
     echo "*filter"
     echo ":MYNODE_LOCAL - [0:0]"
-    local_port_rules 8088 root www-data
-    local_port_rules 13000 root www-data
     local_port_rules 18010:18014 root www-data
-    local_port_rules 63001 root www-data
     if id joinmarket > /dev/null 2>&1; then
         local_port_rules 27183:27283 joinmarket
         local_port_rules 28183 root joinmarket admin

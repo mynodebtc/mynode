@@ -1307,6 +1307,7 @@ def open_application_ports():
     print("Running open_application_ports...")
     trigger_application_refresh()
     apps = get_all_applications()
+    update_app_port_rules(apps)
     update_firewall_rules(apps)
     return None
 
@@ -1644,6 +1645,9 @@ def init_dynamic_apps(short_name="all", need_drive=True):
 
     # Mark app db for needing reload
     clear_application_cache()
+
+    # The accounts of new apps exist now, so their ports can be limited to them
+    update_app_port_rules(get_all_applications())
 
 # Runs the app's install or uninstall script as the app's user, in its install folder. The app's
 # variables are set by the last step, which already runs as that user.

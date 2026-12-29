@@ -1,7 +1,9 @@
 from utilities import *
 import fcntl
 import glob
+import hashlib
 import os
+import pwd
 import re
 import shlex
 import subprocess
@@ -55,6 +57,63 @@ FIREWALL_DEFAULT_PUBLIC_SERVICES = ["bitcoin_p2p", "lightning_p2p", "lnd_watchto
 # the services above. Those rules are deleted.
 FIREWALL_LEGACY_PORTS = ["6001", "6002", "6003", "8899", "8010:8019/tcp", "50194"]
 
+# Apps are opened through nginx. On the device itself, these accounts and the app's own connect to an
+# app's internal_port and to the network of its containers: nginx runs as www-data, and Docker passes
+# connections on to containers as root. The chain is not ufw's, so it stays through a ufw reload.
+APP_PORT_CHAIN = "MYNODE_APPS"
+APP_PORT_ACCOUNTS = ["root", "www-data", "admin"]
+
+
+def get_app_bridge_name(short_name):
+    # The network of an app's containers, named as get_bridge_name() in mynode-app-docker does
+    name = "mn-{}".format(short_name)
+    return name if len(name) <= 15 else "mn-" + hashlib.sha256(short_name.encode()).hexdigest()[:12]
+
+def get_account_id(name):
+    try:
+        return pwd.getpwnam(name).pw_uid
+    except KeyError:
+        return None
+
+def get_app_port_rules(apps):
+    # The chain as iptables-restore reads it. An account that does not exist is left out, as one
+    # unknown name would refuse them all.
+    rules = []
+    def allow(account, match=""):
+        uid = get_account_id(account)
+        if uid != None:
+            rules.append("{}-m owner --uid-owner {} -j RETURN".format(match, uid))
+    def refuse(match):
+        rules.append("{}-j REJECT --reject-with tcp-reset".format(match))
+
+    for account in APP_PORT_ACCOUNTS:
+        allow(account)
+    for app in apps:
+        # An app that cannot be used has no say in who connects to a port
+        if app.get("package_errors"):
+            continue
+        account = app.get("linux_user") or "bitcoin"
+        port = str(app.get("internal_port") or "")
+        # An app of static files has no port of its own
+        if port.isdigit() and not (app.get("nginx") or {}).get("root"):
+            allow(account, "-o lo -p tcp --dport {} ".format(port))
+            refuse("-o lo -p tcp --dport {} ".format(port))
+        if app.get("docker"):
+            # The setup of some apps runs on their container before its port is published
+            allow(account, "-o {} ".format(get_app_bridge_name(app["short_name"])))
+    refuse("-o mn-+ -p tcp ")
+    lines = ["-A {} {}".format(APP_PORT_CHAIN, rule) for rule in rules]
+    return "\n".join(["*filter", ":{} - [0:0]".format(APP_PORT_CHAIN)] + lines + ["COMMIT", ""])
+
+def update_app_port_rules(apps):
+    # Replaces the whole chain at once, then makes sure new connections go through it
+    hook = ["OUTPUT", "-p", "tcp", "--syn", "-j", APP_PORT_CHAIN]
+    try:
+        subprocess.run(["iptables-restore", "-w", "--noflush"], input=get_app_port_rules(apps).encode(), check=True)
+        if subprocess.call(["iptables", "-w", "-C"] + hook, stderr=subprocess.DEVNULL) != 0:
+            subprocess.check_call(["iptables", "-w", "-I"] + hook)
+    except Exception as e:
+        log_message("ERROR: Updating the rules for app ports failed - {}".format(str(e)))
 
 def get_firewall_public_overrides():
     for path in FIREWALL_PUBLIC_SETTINGS_FILES:

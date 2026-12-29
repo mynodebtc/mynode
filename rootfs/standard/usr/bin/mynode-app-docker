@@ -22,6 +22,7 @@ import pwd
 import stat
 import time
 import signal
+import hashlib
 import subprocess
 from argparse import ArgumentParser
 
@@ -292,11 +293,11 @@ def get_credentials_folder(app, credentials_dir=CREDENTIALS_DIR):
 def get_network_name(app):
     return "mynode_{}".format(app["short_name"])
 
-# The network's bridge on the device gets a fixed name when it fits Linux's 15 characters, so a
-# firewall rule can name it (mynode_firewall.sh lets only Jam's reach the JoinMarket API)
+# The network's bridge on the device gets a fixed name, so a firewall rule can name it (see
+# get_app_bridge_name() in firewall_info.py, and Jam in mynode_firewall.sh). Linux allows 15 characters.
 def get_bridge_name(app):
     name = "mn-{}".format(app["short_name"])
-    return name if len(name) <= 15 else None
+    return name if len(name) <= 15 else "mn-" + hashlib.sha256(app["short_name"].encode()).hexdigest()[:12]
 
 def get_setup_name(app):
     return "{}-setup".format(app["short_name"])
@@ -452,14 +453,12 @@ def make_network(app):
     network = get_network_name(app)
     bridge = get_bridge_name(app)
     current = docker_output(["network", "inspect", "--format", '{{index .Options "com.docker.network.bridge.name"}}', network])
-    if current != None and bridge != None and current != bridge:
+    if current != None and current != bridge:
         docker_quiet(["network", "rm", network])
         current = None
     if current == None:
-        args = ["network", "create"]
-        if bridge != None:
-            args += ["--opt", "com.docker.network.bridge.name={}".format(bridge)]
-        if docker_quiet(args + [network]) != 0:
+        option = "com.docker.network.bridge.name={}".format(bridge)
+        if docker_quiet(["network", "create", "--opt", option, network]) != 0:
             fail("cannot create the network {}".format(network))
 
 def get_checked_user_ids(app):
