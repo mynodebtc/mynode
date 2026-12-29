@@ -353,8 +353,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 
 | <sub>Setting | <sub>Default | <sub>Description |
 | --- | --- | --- |
-| <sub>`image` | <sub>the container's name: the app's short name | <sub>The local name of the image to start. It is never downloaded at start: MyNode gets it when the app is installed, from `pull` or `build`. |
-| <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads) and named `image`. A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
+| <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads). A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
 | <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool, Netdata and PyBlock start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
@@ -373,6 +372,8 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`writable_root` | <sub>false | <sub>Lets the container write to its own file system. Without it, only `data_path` and `tmpfs` are writable. |
 | <sub>`setup` | <sub>false | <sub>For an app that must be set up before its port is published (see below). Needs `container_port`. |
 | <sub>`terminal` | <sub>false | <sub>For an app people use in the Linux terminal (see below). Not with `container_port`. |
+
+MyNode gets the image when the app is installed, never at start, and gives it the container's name: the app's short name.
 
 Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
 

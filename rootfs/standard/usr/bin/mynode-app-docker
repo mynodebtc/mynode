@@ -38,7 +38,6 @@ FIXED_ENV = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/b
 
 APP_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 USER_NAME_REGEX = re.compile(r"^[a-z_][a-z0-9_-]*$")
-IMAGE_REGEX = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9._-]*)?$")
 CONTAINER_PATH_REGEX = re.compile(r"^(/[A-Za-z0-9._-]+)+$")
 ENV_NAME_REGEX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 MEMORY_REGEX = re.compile(r"^[1-9][0-9]*[kmg]$")
@@ -64,7 +63,7 @@ HOST_MONITOR_PATHS = ["/etc/group", "/etc/passwd", "/proc", "/sys"]
 # Every setting of the block and its value when left out. An app with several containers has a
 # list of such blocks in "containers", each with a "name" as well.
 DOCKER_DEFAULTS = {
-    "image": None,              # the container's name on the device
+    "image": None,              # always the container's name on the device, so apps leave it out
     "pull": None,
     "build": False,
     "container_port": None,
@@ -183,8 +182,8 @@ def check_docker_block(app):
 
 def check_container(app, settings):
     errors = []
-    if not isinstance(settings["image"], str) or not IMAGE_REGEX.match(settings["image"]):
-        errors.append("docker image must be a local image name, such as myapp or myapp:latest")
+    if settings["image"] != get_container_name(app, settings):
+        errors.append("docker image can only be {}: leave it out".format(get_container_name(app, settings)))
     if settings["pull"] != None:
         if not isinstance(settings["pull"], str) or get_pull_source(settings, "1") == None:
             errors.append("docker pull must be repository:tag, such as myorg/myapp:{VERSION}")
