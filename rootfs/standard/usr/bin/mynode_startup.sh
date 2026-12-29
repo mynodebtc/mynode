@@ -586,11 +586,15 @@ rm -f /usr/share/mynode/wardenterminal.ini /var/www/mynode/wardenterminal.py /va
 mynode-manage-apps init || true
 mynode-manage-apps openports || true
 
-# Backup Tor files
+# Backup Tor files, as the Tor user, since both folders are its own
+USER=$(stat -c '%U' /mnt/hdd/mynode/tor_backup)
+if [ "$USER" != "debian-tor" ]; then
+    chown -R debian-tor:debian-tor /mnt/hdd/mynode/tor_backup
+fi
 for f in /var/lib/tor/mynode*; do
-    rsync --ignore-existing -r -avh $f /mnt/hdd/mynode/tor_backup/ || true
+    runuser -u debian-tor -- rsync --ignore-existing -r -avh "$f" /mnt/hdd/mynode/tor_backup/ || true
 done
-cp -a -f /mnt/hdd/mynode/tor_backup/. /var/lib/tor/ || true
+runuser -u debian-tor -- cp -a -f /mnt/hdd/mynode/tor_backup/. /var/lib/tor/ || true
 chown -R debian-tor:debian-tor /var/lib/tor
 systemctl restart tor || true
 
@@ -686,10 +690,6 @@ fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/joinmarket)
 if [ "$USER" != "joinmarket" ]; then
     chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
-fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/tor_backup)
-if [ "$USER" != "debian-tor" ]; then
-    chown -R debian-tor:debian-tor /mnt/hdd/mynode/tor_backup
 fi
 USER=$(stat -c '%U' /mnt/hdd/mynode/redis)
 if [ "$USER" != "redis" ]; then
