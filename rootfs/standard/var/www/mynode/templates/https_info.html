@@ -53,6 +53,16 @@
                 <a href="/" class="ui-button ui-widget ui-corner-all settings_button">Back to Home</a>
             </p>
         </div>
+        {% elif is_onion %}
+        <div class="settings_block">
+            <div class="settings_block_header">You Are Using an Onion Address</div>
+            <p>
+                Tor encrypts the traffic between your browser and your MyNode, so HTTPS is not needed here. The steps
+                below are for opening your MyNode on your local network.
+                <br/><br/>
+                <a href="/" class="ui-button ui-widget ui-corner-all settings_button">Back to Home</a>
+            </p>
+        </div>
         {% elif is_https_forced %}
         <div class="main_page_warning_block">
             <p style="text-align: center;">This MyNode is set to answer only over an encrypted connection.</p>
@@ -75,7 +85,7 @@
         </div>
         {% endif %}
 
-        {% if not is_https and not is_https_forced %}
+        {% if not is_https and not is_https_forced and not is_onion %}
         <p class="warning_icon_row">
             <img class="warning_triangle_icon" src="{{ url_for('static', filename="images/warning_triangle.svg")}}"/>
             HTTPS may be required in a future release of MyNode.

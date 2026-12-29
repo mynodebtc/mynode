@@ -92,12 +92,6 @@ AVAHI_NAME=$(busctl --timeout=2 call org.freedesktop.Avahi / org.freedesktop.Ava
 if echo "$AVAHI_NAME" | grep -qxE "($LABEL\.)+local"; then
     NAMES="$NAMES $AVAHI_NAME"
 fi
-if [ -f /var/lib/tor/mynode/hostname ]; then
-    TOR=$(cat /var/lib/tor/mynode/hostname)
-    if echo "$TOR" | grep -qxE '[a-z2-7]{56}\.onion'; then
-        NAMES="$NAMES $TOR"
-    fi
-fi
 # Additional .local names, one per line
 if [ -f $HDD_DIR/extra_names ]; then
     for name in $(tr 'A-Z' 'a-z' < $HDD_DIR/extra_names); do
@@ -174,6 +168,10 @@ leaf_is_current() {
     done
     if [ -n "$LOCAL_IP_ADDR" ]; then
         echo "$san" | grep -qxF "IP Address:$LOCAL_IP_ADDR" || return 1
+    fi
+    # Earlier versions added the onion address, which is encrypted by Tor and used over http
+    if echo "$san" | grep -q "\.onion$"; then
+        return 1
     fi
     return 0
 }

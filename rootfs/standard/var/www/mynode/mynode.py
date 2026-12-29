@@ -382,16 +382,17 @@ def force_https():
         return None
     if not request.url.startswith('http://'):
         return None
+    # Onion addresses are encrypted already, and the certificate does not cover them
+    if is_onion_request():
+        return None
     if request.endpoint in HTTPS_FORCED_ALLOWED_ENDPOINTS:
         return None
 
     if is_https_available():
         # A browser is sent to the page that says why the link did not work. Going straight to the
         # address in HTTPS instead leaves a first-time visitor looking at the certificate warning
-        # with nothing explaining it. Anything that is not a page still moves to HTTPS, and so does
-        # an onion address - that connection is encrypted, the certificate covers the .onion name,
-        # and its reader has no plain link to be told about.
-        if wants_html_page() and not is_onion_request():
+        # with nothing explaining it. Anything that is not a page still moves to HTTPS.
+        if wants_html_page():
             return redirect("/https-is-forced", code=302)
         url = request.url.replace('http://', 'https://', 1)
         app.logger.info("Redirecting to HTTPS ({})".format(url))
@@ -866,7 +867,7 @@ def index():
             "health_summary": get_health_summary(get_health_checks(max_age=HEALTH_CHECKS_HOME_MAX_AGE)),
             "auto_upgrade": get_auto_upgrade_status(),
             "set_timezone_from_browser": should_set_timezone_from_browser(),
-            "show_https_warning": not request.is_secure and not is_https_warning_hidden(),
+            "show_https_warning": is_plaintext_request() and not is_https_warning_hidden(),
             "hide_password_warning": settings_file_exists("hide_password_warning"),
             "has_changed_password": has_changed_password(),
             "ui_settings": read_ui_settings()
@@ -1211,6 +1212,7 @@ def page_https_info():
     # must work before a user is able to log in
     templateData = {
         "is_https": request.is_secure,
+        "is_onion": is_onion_request(),
         "is_https_forced": is_https_forced(),
         "is_logged_in": is_logged_in(),
         "https_url": get_https_url(),
@@ -1220,11 +1222,11 @@ def page_https_info():
     return render_template('https_info.html', **templateData)
 
 def get_https_url():
-    # The interface's HTTPS address for the name this request used
+    # The interface's HTTPS address for the name this request used. An onion address needs no HTTPS.
     hostname = get_request_hostname()
     if ":" in hostname:
         hostname = "[{}]".format(hostname)
-    return "https://{}/".format(hostname)
+    return "{}://{}/".format("http" if is_onion_request() else "https", hostname)
 
 @app.route("/https-is-forced")
 def page_https_is_forced():
