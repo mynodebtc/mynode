@@ -1,14 +1,43 @@
+MyNode's changes to JoinMarket. Its onionmc.py has Windows line endings, so keep them in that part.
+
 diff --git a/src/jmbase/twisted_utils.py b/src/jmbase/twisted_utils.py
-index ef50b26..9aac668 100644
+index ef50b26..b77bb51 100644
 --- a/src/jmbase/twisted_utils.py
 +++ b/src/jmbase/twisted_utils.py
-@@ -1,4 +1,5 @@
+@@ -1,7 +1,8 @@
  
 +import os
  from zope.interface import implementer
- from twisted.internet.error import ReactorNotRunning
- from twisted.internet import reactor, defer
-@@ -177,13 +178,11 @@ class JMHiddenService(object):
+-from twisted.internet.error import ReactorNotRunning
+-from twisted.internet import reactor, defer
++from twisted.internet.error import ConnectError, ReactorNotRunning
++from twisted.internet import reactor, defer, task
+ from twisted.internet.endpoints import (TCP4ClientEndpoint,
+                         UNIXClientEndpoint, serverFromString)
+ from twisted.web.client import Agent, BrowserLikePolicyForHTTPS
+@@ -132,6 +133,9 @@ class JMHiddenService(object):
+     be provided in the constructor, which does the HTTP
+     (GET, POST) or other protocol serving actions.
+     """
++    # MyNode: the last service started on each serving port
++    services = {}
++
+     def __init__(self, proto_factory_or_resource, info_callback,
+                  error_callback, onion_hostname_callback, tor_control_host,
+                  tor_control_port, serving_host, serving_port,
+@@ -169,6 +173,11 @@ class JMHiddenService(object):
+         # HS dir), whereas if this option is "", we set up
+         # an ephemeral HS on the global or pre-existing tor.
+         self.hidden_service_dir = hidden_service_dir
++        # MyNode: for close()
++        self.started = defer.succeed(None)
++        self.closing = False
++        self.listening_port = None
++        self.tor_connection = None
+ 
+     def start_tor(self):
+         """ This function executes the workflow
+@@ -177,13 +186,17 @@ class JMHiddenService(object):
          self.info_callback("Attempting to start onion service on port: {} "
                             "...".format(self.virtual_port))
          if self.hidden_service_dir == "":
@@ -21,9 +50,114 @@ index ef50b26..9aac668 100644
 -            d = txtorcon.connect(reactor, control_endpoint)
 +            # MyNode: use a Tor of our own instead of the one at tor_control_host. It
 +            # stops with JoinMarket. Its folder is kept, so it uses the same guards.
-+            d = txtorcon.launch(reactor, socks_port=0,
-+                                data_directory=os.path.expanduser(
-+                                    "~/.joinmarket/tor-{}".format(self.serving_port)))
++            # The port and the folder are free once an earlier service has closed.
++            earlier = self.services.get(self.serving_port)
++            self.services[self.serving_port] = self
++            d = earlier.close() if earlier else defer.succeed(None)
++            self.started = d
++            tor_dir = os.path.expanduser("~/.joinmarket/tor-{}".format(self.serving_port))
++            d.addCallback(lambda _: txtorcon.launch(
++                reactor, socks_port=0, data_directory=tor_dir,
++                connection_creator=lambda: self.connect_to_tor(tor_dir)))
              d.addCallback(self.create_onion_ep)
              d.addErrback(self.setup_failed)
              # TODO: add errbacks to the next two calls in
+@@ -202,6 +215,20 @@ class JMHiddenService(object):
+             d.addCallback(self.print_host_filesystem)
+ 
+ 
++    @defer.inlineCallbacks
++    def connect_to_tor(self, tor_dir):
++        """ MyNode: Tor announces its control socket just before it is there, and
++        txtorcon connects only once. Try for up to 30 seconds.
++        """
++        ep = UNIXClientEndpoint(reactor, os.path.join(tor_dir, "control.socket"))
++        for attempt in range(300):
++            try:
++                protocol = yield ep.connect(txtorcon.TorProtocolFactory())
++                return protocol
++            except ConnectError:
++                yield task.deferLater(reactor, 0.1, lambda: None)
++        raise ConnectError(string="Tor's control socket did not open")
++
+     def setup_failed(self, arg):
+         # Note that actions based on this failure are deferred to callers:
+         self.error_callback("Setup failed: " + str(arg))
+@@ -229,6 +256,7 @@ class JMHiddenService(object):
+         and the site is up ready to receive requests.
+         The hidden service hostname will be used in the BIP21 uri.
+         """
++        self.listening_port = ep
+         self.onion_hostname_callback(self.onion.hostname)
+ 
+     def print_host_filesystem(self, port):
+@@ -239,6 +267,25 @@ class JMHiddenService(object):
+         self.onion = port.onion_service
+         self.onion_hostname_callback(self.onion.hostname)
+ 
++    def close(self):
++        """ MyNode: stop listening and stop our Tor, after the start is done if it is
++        still starting. Returns a Deferred that fires when both are gone.
++        """
++        if not self.closing:
++            self.closing = True
++            self.started.addBoth(self.stop_listening_and_tor)
++        d = defer.Deferred()
++        self.started.addBoth(lambda _: d.callback(None))
++        return d
++
++    @defer.inlineCallbacks
++    def stop_listening_and_tor(self, _):
++        if self.listening_port:
++            yield self.listening_port.stopListening()
++        if self.tor_connection:
++            yield self.tor_connection.quit()
++        self.info_callback("Onion service on port {} closed".format(self.virtual_port))
++
+     def shutdown(self):
+         self.tor_connection.protocol.transport.loseConnection()
+         self.info_callback("Hidden service shutdown complete")
+diff --git a/src/jmdaemon/message_channel.py b/src/jmdaemon/message_channel.py
+index 3734cce..ea3029e 100644
+--- a/src/jmdaemon/message_channel.py
++++ b/src/jmdaemon/message_channel.py
+@@ -184,8 +184,10 @@ class MessageChannelCollection(object):
+         handled by the implementation itself (restarting
+         as appropriate).
+         """
+-        for mc in self.available_channels():
+-            mc.shutdown()
++        for mc in self.mchannels:
++            # MyNode: a maker's onion channel also has to stop if it is still starting
++            if mc in self.available_channels() or hasattr(mc, "hs"):
++                mc.shutdown()
+         self.give_up = True
+ 
+     def pubmsg(self, msg):
+diff --git a/src/jmdaemon/onionmc.py b/src/jmdaemon/onionmc.py
+index ca5110d..6246002 100644
+--- a/src/jmdaemon/onionmc.py
++++ b/src/jmdaemon/onionmc.py
+@@ -486,7 +486,8 @@ class OnionPeer(object):
+         """ This method is called to connect, over Tor, to the remote
+         peer at the given onion host/port.
+         """
+-        if self.connecting:
++        # MyNode: a stopped channel does not connect again
++        if self.connecting or self.messagechannel.give_up:
+             return
+         self.connecting = True
+         if self._status in [PEER_STATUS_HANDSHAKED, PEER_STATUS_CONNECTED]:
+@@ -750,6 +751,12 @@ class OnionMessageChannel(MessageChannel):
+         for p in self.peers:
+             if p.reconnecting_service:
+                 p.reconnecting_service.stopService()
++        # MyNode: stop starting up, and close our onion service
++        if hasattr(self, "hs"):
++            for loop in (getattr(self, "hs_up_loop", None), self.wait_for_directories_loop):
++                if loop and loop.running:
++                    loop.stop()
++            self.hs.close()
+ 
+     def get_pubmsg(self, msg:str, source_nick:str ="") -> str:
+         """ Converts a message into the known format for

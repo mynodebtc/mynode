@@ -878,12 +878,14 @@ if should_install_app "joininbox"; then
             fi
         fi
 
-        # Make JoinMarket start its own Tor, also in installs from before MyNode did this
+        # Add the MyNode patch to JoinMarket, also in installs that have none or an older one
         JOINMARKET_DIR=/home/joinmarket/joinmarket-clientserver
         if [ -d $JOINMARKET_DIR/.git ] && \
            ! sudo -u joinmarket git -C $JOINMARKET_DIR apply -R --check $JOINMARKET_PATCH 2> /dev/null; then
-            sudo -u joinmarket git -C $JOINMARKET_DIR apply $JOINMARKET_PATCH || \
-                upgrade_component_failed "ERROR: Could not patch JoinMarket"
+            sudo -u joinmarket git -C $JOINMARKET_DIR apply $JOINMARKET_PATCH 2> /dev/null || {
+                sudo -u joinmarket git -C $JOINMARKET_DIR checkout -q -- src &&
+                sudo -u joinmarket git -C $JOINMARKET_DIR apply $JOINMARKET_PATCH
+            } || upgrade_component_failed "ERROR: Could not patch JoinMarket"
         fi
     fi
 else
