@@ -1032,6 +1032,11 @@ fi
 # Upgrade Dynamic Applications
 mynode-manage-apps upgrade || true
 
+# Older versions left Tailscale's own service running when the app was turned off
+if should_install_app tailscale; then
+    stop_unused_tailscaled
+fi
+
 
 # Upgrade Tor
 #rm -f /usr/local/bin/tor || true

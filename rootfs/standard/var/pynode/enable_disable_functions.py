@@ -38,6 +38,8 @@ def disable_actions(short_name):
     if short_name == "tailscale":
         # Leave the tailnet only when the app is turned off, not on every stop or reboot
         os.system("/usr/bin/tailscale down")
+        # Its own service only runs while the app is turned on (see pre_tailscale.sh)
+        os.system("systemctl disable --now tailscaled --no-pager")
 
 # Function to start/stop/restart service
 def start_service(short_name):

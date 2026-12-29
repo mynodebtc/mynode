@@ -74,6 +74,26 @@ function get_mempool_block_reason {
     return 0
 }
 
+# Stops Tailscale's own service when the app is turned off. It is left alone while it is connected,
+# or its state can't be read: someone may use Tailscale without the app.
+function stop_unused_tailscaled {
+    local state
+    if is_service_enabled tailscale || ! is_service_enabled tailscaled; then
+        return 0
+    fi
+    for _ in $(seq 1 10); do
+        state=$(timeout 5 tailscale status --json 2> /dev/null | jq -r '.BackendState' 2> /dev/null) || true
+        if [ "$state" = "Stopped" ] || [ "$state" = "NeedsLogin" ]; then
+            systemctl disable --now tailscaled || true
+            return 0
+        elif [ "$state" = "Running" ]; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 0
+}
+
 # Keep the daily apt jobs (automatic OS security updates) from starting while MyNode
 # uses apt, and wait for a run that already started to finish. The timers start again
 # on the next boot (see mynode_unattended_upgrades.sh).
