@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Opening {{ app_name }}</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="{{ 'dark' if ui_settings['darkmode'] else 'light' }}">
+        <meta name="referrer" content="no-referrer">
+        <meta http-equiv="refresh" content="0;url={{ login_next }}">
+    </head>
+    <body style="font-family: sans-serif; text-align: center; margin-top: 80px;">
+        <p>Opening {{ app_name }}...</p>
+        <p><a href="{{ login_next }}">Continue</a></p>
+    </body>
+</html>

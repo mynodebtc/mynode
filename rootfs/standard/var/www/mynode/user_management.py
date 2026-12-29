@@ -1,6 +1,7 @@
-from flask import Blueprint, render_template, session, abort, Markup, request, redirect, url_for, flash, g
+from flask import Blueprint, render_template, session, abort, Markup, request, redirect, url_for, flash, g, current_app
 from config import *
 from device_info import get_tor_access_password
+from itsdangerous import URLSafeTimedSerializer, BadSignature
 import hashlib
 import hmac
 import ipaddress
@@ -96,21 +97,36 @@ def login(password):
 
         return True
 
-# Apps on their own onion addresses have a login of their own. Its session names the password it was
-# made with, so it ends when the password is replaced.
-def get_tor_access_id(password):
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+# Apps on their own onion addresses have a login of their own, with the Tor access password or with
+# the token in a link the web UI just made. Its session is for the ports of one app, and names the
+# password of the time, so it ends when the password is replaced.
+TOR_ACCESS_TOKEN_SECONDS = 600
 
-def login_tor_access(password):
-    valid = get_tor_access_password()
-    if not hmac.compare_digest((password or "").strip().encode("utf-8"), valid.encode("utf-8")):
-        return False
-    session["tor_access"] = get_tor_access_id(valid)
+def get_tor_access_id():
+    return hashlib.sha256(get_tor_access_password().encode("utf-8")).hexdigest()
+
+def start_tor_access(app_ports):
+    session["tor_access"] = get_tor_access_id()
+    session["tor_access_ports"] = app_ports
     session.permanent = True
-    return True
 
-def has_tor_access():
-    return "tor_access" in session and session["tor_access"] == get_tor_access_id(get_tor_access_password())
+def is_tor_access_password_valid(password):
+    return hmac.compare_digest((password or "").strip().encode("utf-8"), get_tor_access_password().encode("utf-8"))
+
+def get_tor_access_token_serializer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="tor-access")
+
+def make_tor_access_token(app_port):
+    return get_tor_access_token_serializer().dumps(app_port)
+
+def is_tor_access_token_valid(token, app_port):
+    try:
+        return get_tor_access_token_serializer().loads(token, max_age=TOR_ACCESS_TOKEN_SECONDS) == app_port
+    except BadSignature:
+        return False
+
+def has_tor_access(app_port):
+    return app_port in session.get("tor_access_ports", []) and session.get("tor_access") == get_tor_access_id()
 
 def is_admin_password_valid(password):
     # Password prompts for logged-in actions share login()'s attempt limit

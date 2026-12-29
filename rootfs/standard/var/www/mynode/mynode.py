@@ -1172,7 +1172,17 @@ def page_login():
     }
     return render_template('login.html', **templateData)
 
-# Where the buttons that open an app lead over Tor, as every app has an onion address of its own
+def get_app_ports(app_port):
+    # Both ports of the app, as its onion address has one session for HTTP and HTTPS
+    pairs = list(LOGIN_BUILTIN_HTTPS_PORTS.items())
+    pairs += [(str(app.get("http_port")), str(app.get("https_port"))) for app in get_all_applications()]
+    for pair in pairs:
+        if app_port in pair:
+            return list(pair)
+    return [app_port]
+
+# Where the buttons that open an app lead over Tor, as every app has an onion address of its own. The
+# token logs in to that app. It is made here, so a page can stay open for any time before the click.
 @app.route("/open-app/<app_port>")
 def page_open_app(app_port):
     check_logged_in()
@@ -1180,7 +1190,11 @@ def page_open_app(app_port):
     if app_url == "":
         flash("This app has no onion address", category="error")
         return redirect("/")
-    response = redirect(app_url + get_login_next_page(request.args))
+    next_page = get_login_next_page(request.args)
+    if app_port in get_session_login_ports():
+        query = urllib.parse.urlencode({"token": make_tor_access_token(app_port), "next": next_page})
+        next_page = "/mynode_ui/login?" + query
+    response = redirect(app_url + next_page)
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -1207,11 +1221,19 @@ def page_app_login():
         "ui_settings": read_ui_settings()
     }
 
-    if request.method == 'POST' and not login_tor_access(request.form.get('password')):
-        flash("Invalid Tor Access Password", category="error")
-        return redirect(url_for("page_app_login", next=next_page))
+    if request.method == 'POST':
+        if not is_tor_access_password_valid(request.form.get('password')):
+            flash("Invalid Tor Access Password", category="error")
+            return redirect(url_for("page_app_login", next=next_page))
+        start_tor_access(get_app_ports(app_port))
 
-    if is_logged_in() or has_tor_access():
+    if is_tor_access_token_valid(request.args.get("token", ""), app_port):
+        start_tor_access(get_app_ports(app_port))
+        # A page rather than a redirect: the browser holds back the new cookie for as long as it
+        # follows a link from another site, and sends it with what this page opens
+        return render_template('app_open.html', **templateData)
+
+    if is_logged_in() or has_tor_access(app_port):
         return redirect(next_page)
     return render_template('app_login.html', **templateData)
 
@@ -1241,7 +1263,7 @@ def page_auth_check():
     # on a plaintext one; the login page the 401 leads to moves the browser onto HTTPS.
     if is_https_forced() and is_plaintext_request():
         return "", 401
-    if is_logged_in() or (is_onion_request() and has_tor_access()):
+    if is_logged_in() or (is_onion_request() and has_tor_access(request.headers.get("X-MyNode-App-Port", ""))):
         return "", 204
     return "", 401
 
