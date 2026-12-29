@@ -276,10 +276,9 @@ def seed_onion_hostnames():
     for service in services:
         folder = os.path.join("/var/lib/tor", service)
         os.makedirs(folder, exist_ok=True)
-        _write(os.path.join(folder, "hostname"),
-               "{}mockmockmockmockmockmockmockmockmockmockmockmockmock.onion\n".format(
-                   service.replace("_", "")[:9]),
-               overwrite=False)
+        # 56 characters, like real ones
+        name = (service.replace("_", "")[:9] + "mock" * 14)[:56]
+        _write(os.path.join(folder, "hostname"), name + ".onion\n", overwrite=False)
 
 
 def seed_tmp_state(force=False):
