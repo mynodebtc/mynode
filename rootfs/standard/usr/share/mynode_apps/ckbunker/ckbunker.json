@@ -13,17 +13,16 @@
     "short_description": "Coldcard Signing Tool",
     "description": [
         "CKBunker is a python program that you run on a computer attached to a Coldcard. It will setup and operate the Coldcard in “HSM Mode” where it signs without a human pressing the OK key. To keep your funds safe, the Coldcard implements a complex set of spending rules which cannot be changed once HSM mode is started.",
-        "Using the tord (Tor daemon) you already have, the CK Bunker can make itself available as a hidden service for remote access over Tor. A pretty website for setup and operation allows access to all HSM-related Coldcard features, including:",
+        "For remote access over Tor, turn on Tor Remote Access in MyNode and use the CKBunker address on the Tor page. A pretty website for setup and operation allows access to all HSM-related Coldcard features, including:",
         " - transaction signing, by uploading a PSBT; can broadcast signed txn using Blockstream.info (onion)",
         " - define policy rules, spending limits, velocity controls, logging policy",
         " - user setup (TOTP QR scan to enroll on Coldcard, or random passwords (Coldcard) or known password",
-        "The bunker encrypts its own settings and stores the private key for that inside Coldcard’s storage locker (which is kept inside the secure element of the Coldcard). The private key for the onion service, for example, is protected by that key."
+        "The bunker encrypts its own settings and stores the private key for that inside Coldcard’s storage locker (which is kept inside the secure element of the Coldcard). The master login password, for example, is protected by that key."
     ],
     "linux_user": "ckbunker",
     "linux_user_in_bitcoin_group": false,
     "linux_user_groups": [
-        "plugdev",
-        "debian-tor"
+        "plugdev"
     ],
     "latest_version": "v0.9.mynode1",
     "supported_archs": [
@@ -54,7 +53,8 @@
                 "CKBunker runs a Coldcard in HSM mode so it can sign transactions within the spending rules you set. You can open the app with the Open button on the left.",
                 "CKBunker asks for a master login password. It is shown in the App Default Credentials section on this page.",
                 "Once a Coldcard has been set up, CKBunker keeps its own copy of the password it had at that time, stored encrypted with a key held on the Coldcard. MyNode cannot read or change that copy, so a password changed later in the CKBunker Bunker Setup tab is not shown here.",
-                "If your Coldcard was set up in CKBunker before MyNode v0.3.48, its password is probably still the old default, bolt. Change it in the CKBunker Bunker Setup tab."
+                "If your Coldcard was set up in CKBunker before MyNode v0.3.48, its password is probably still the old default, bolt. Change it in the CKBunker Bunker Setup tab.",
+                "MyNode gives CKBunker its onion address. Turn on Tor Remote Access on the Tor page to use it. An address made earlier in the CKBunker Bunker Setup tab no longer works."
             ]
         }
     ],
