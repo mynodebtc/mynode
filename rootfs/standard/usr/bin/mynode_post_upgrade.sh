@@ -73,6 +73,7 @@ if ! skip_base_upgrades ; then
     systemctl stop https || true
     systemctl disable tls_proxy || true
     systemctl stop tls_proxy || true
+    rm -f /etc/systemd/system/https.service /etc/systemd/system/tls_proxy.service
 
 
     # Check if any dpkg installs have failed and correct
@@ -940,6 +941,7 @@ rm -rf /opt/mynode/corsproxy
 
 # Stop WebSSH2 (replaced by the Terminal app)
 systemctl disable --now webssh2 || true
+rm -f /etc/systemd/system/webssh2.service
 
 
 # Install Log2Ram
