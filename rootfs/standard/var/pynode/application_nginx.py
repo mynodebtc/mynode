@@ -6,7 +6,8 @@
 #   login         false for an app that is opened without the MyNode login
 #   paths         Paths that go to another port of the app, or one of an app it depends on
 #   local_paths   Paths that only the device itself can open, on http_port and without the login
-#   closed_paths  Paths that nobody can open through nginx
+#   closed_paths  Paths that nobody can open through nginx, with everything below them, in upper or
+#                 lower case. "/" is only the start page.
 import re
 
 # websocket was needed for WebSockets before. They always work now, and it does nothing.
@@ -51,7 +52,7 @@ def get_app_nginx_errors(app):
     exact_paths = []
     for key in ["local_paths", "closed_paths"]:
         values = settings.get(key, [])
-        if not isinstance(values, list) or not all(is_nginx_path(p) for p in values):
+        if not isinstance(values, list) or not all(is_nginx_path(p) or (key == "closed_paths" and p == "/") for p in values):
             errors.append("nginx {} must be a list of paths, such as [\"/notify\"]".format(key))
         else:
             exact_paths += values
@@ -124,7 +125,8 @@ def get_app_nginx_server(app, is_https):
         lines.append("    include /etc/nginx/mynode/mynode_host_check.conf;")
 
     for path in settings.get("closed_paths", []):
-        lines += ["", "    location = {} {{".format(path), "        return 403;", "    }"]
+        match = "= /" if path == "/" else "~* ^{}(/|$)".format(re.escape(path.rstrip("/")))
+        lines += ["", "    location {} {{".format(match), "        return 403;", "    }"]
     if not is_https:
         for path in settings.get("local_paths", []):
             lines += ["", "    location = {} {{".format(path), "        allow 127.0.0.1;", "        deny all;",

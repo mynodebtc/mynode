@@ -165,7 +165,7 @@ With `"nginx": {}`, `http_port` and `https_port` both require the MyNode login a
 | `login` | `false` | Opens the app without the MyNode login (see Apps without the MyNode login). |
 | `paths` | `{"/api/": 3334}` | Sends the paths that start with this to another port. That is one of the app's own ports, from `extra_ports` or `internal_port`, or one in the `extra_ports` of an app listed in `installed_app_dependencies`. |
 | `local_paths` | `["/NOTIFY"]` | Paths that programs on the device can open on `http_port` without the login. Tor connects from the device too, so list only paths that are harmless for anyone with the app's onion address. |
-| `closed_paths` | `["/info"]` | Paths that nobody can open through nginx. |
+| `closed_paths` | `["/info"]` | Paths that nobody can open through nginx, with everything below them, in upper or lower case. `"/"` closes only the start page. |
 
 `websocket` was needed for WebSockets before. It does nothing now.
 

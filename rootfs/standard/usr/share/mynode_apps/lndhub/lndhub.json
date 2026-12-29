@@ -36,7 +36,7 @@
     "supports_testnet": false,
     "http_port": 3000,
     "https_port": 3001,
-    "nginx": {"login": false},
+    "nginx": {"login": false, "closed_paths": ["/", "/queryroutes"]},
     "extra_ports": [
         3000,
         3001
@@ -48,9 +48,15 @@
     "show_on_application_page": true,
     "show_on_homepage": true,
     "show_on_status_page": true,
-    "app_tile_button_text": "Open",
-    "app_tile_button_open_app_directly": true,
-    "app_page_show_open_button": true,
+    "app_tile_button_text": "Info",
+    "app_tile_button_href": "/app/lndhub/info",
+    "app_page_show_open_button": false,
+    "app_page_additional_buttons": [
+        {
+            "title": "Lightning Page",
+            "href": "/lnd"
+        }
+    ],
     "app_page_content": [
         {
             "heading": "Connecting BlueWallet",
