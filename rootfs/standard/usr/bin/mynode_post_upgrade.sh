@@ -877,6 +877,14 @@ if should_install_app "joininbox"; then
                 upgrade_component_failed "ERROR: JoinInBox install failed"
             fi
         fi
+
+        # Make JoinMarket start its own Tor, also in installs from before MyNode did this
+        JOINMARKET_DIR=/home/joinmarket/joinmarket-clientserver
+        if [ -d $JOINMARKET_DIR/.git ] && \
+           ! sudo -u joinmarket git -C $JOINMARKET_DIR apply -R --check $JOINMARKET_PATCH 2> /dev/null; then
+            sudo -u joinmarket git -C $JOINMARKET_DIR apply $JOINMARKET_PATCH || \
+                upgrade_component_failed "ERROR: Could not patch JoinMarket"
+        fi
     fi
 else
     # Older images enabled ob-watcher without JoinMarket, so it failed and restarted every minute

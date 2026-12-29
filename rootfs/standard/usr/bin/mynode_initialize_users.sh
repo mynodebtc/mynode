@@ -31,13 +31,15 @@ lnd_users="admin"
 for lnd_user in $lnd_users; do
     adduser $lnd_user lnd
 done
-# JoinMarket has its own Bitcoin login. Only old JoinInBox installs (32-bit devices, which MyNode
-# no longer updates) stay in the bitcoin group.
-if [ "$IS_32_BIT" = "1" ]; then
-    adduser joinmarket bitcoin
-elif id -nG joinmarket 2> /dev/null | tr ' ' '\n' | grep -qx bitcoin; then
-    deluser joinmarket bitcoin
-fi
+# JoinMarket has its own Bitcoin login and starts its own Tor. Only old JoinInBox installs (32-bit
+# devices, which MyNode no longer updates) stay in the bitcoin and debian-tor groups.
+for group in bitcoin debian-tor; do
+    if [ "$IS_32_BIT" = "1" ]; then
+        adduser joinmarket $group
+    elif id -nG joinmarket 2> /dev/null | tr ' ' '\n' | grep -qx $group; then
+        deluser joinmarket $group
+    fi
+done
 docker_users="admin"
 for docker_user in $docker_users; do
     adduser $docker_user docker
@@ -53,7 +55,7 @@ sudo_users="admin"
 for sudo_user in $sudo_users; do
     adduser $sudo_user sudo
 done
-tor_users="admin joinmarket lnd"
+tor_users="admin lnd"
 for tor_user in $tor_users; do
     adduser $tor_user debian-tor
 done

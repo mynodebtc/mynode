@@ -1,0 +1,29 @@
+diff --git a/src/jmbase/twisted_utils.py b/src/jmbase/twisted_utils.py
+index ef50b26..9aac668 100644
+--- a/src/jmbase/twisted_utils.py
++++ b/src/jmbase/twisted_utils.py
+@@ -1,4 +1,5 @@
+ 
++import os
+ from zope.interface import implementer
+ from twisted.internet.error import ReactorNotRunning
+ from twisted.internet import reactor, defer
+@@ -177,13 +178,11 @@ class JMHiddenService(object):
+         self.info_callback("Attempting to start onion service on port: {} "
+                            "...".format(self.virtual_port))
+         if self.hidden_service_dir == "":
+-            if str(self.tor_control_host).startswith('unix:'):
+-                control_endpoint = UNIXClientEndpoint(reactor,
+-                                        self.tor_control_host[5:])
+-            else:
+-                control_endpoint = TCP4ClientEndpoint(reactor,
+-                                self.tor_control_host, self.tor_control_port)
+-            d = txtorcon.connect(reactor, control_endpoint)
++            # MyNode: use a Tor of our own instead of the one at tor_control_host. It
++            # stops with JoinMarket. Its folder is kept, so it uses the same guards.
++            d = txtorcon.launch(reactor, socks_port=0,
++                                data_directory=os.path.expanduser(
++                                    "~/.joinmarket/tor-{}".format(self.serving_port)))
+             d.addCallback(self.create_onion_ep)
+             d.addErrback(self.setup_failed)
+             # TODO: add errbacks to the next two calls in
