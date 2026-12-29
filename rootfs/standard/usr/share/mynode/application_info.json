@@ -275,13 +275,6 @@
         "homepage_order": 13
     },
     {
-        "name": "Corsproxy",
-        "short_name": "corsproxy",
-        "can_enable_disable": false,
-        "show_on_application_page": false,
-        "show_on_status_page": true
-    },
-    {
         "name": "LNDConnect",
         "short_name": "lndconnect",
         "author": {"name": "Zap", "link":"https://zaphq.io/"},

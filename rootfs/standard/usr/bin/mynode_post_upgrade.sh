@@ -435,7 +435,6 @@ if ! skip_base_upgrades ; then
             rm -f /home/bitcoin/.mynode/lndhub_version
             rm -f /home/bitcoin/.mynode/sphinxrelay_version
             rm -f /home/bitcoin/.mynode/thunderhub_version
-            rm -f /home/bitcoin/.mynode/corsproxy_version
             rm -f /home/bitcoin/.mynode/rtl_version
             rm -f /home/bitcoin/.mynode/caravan_version
             rm -f /home/bitcoin/.mynode/btcrpcexplorer_version
@@ -776,31 +775,6 @@ if [ "$CURRENT" != "$CHANTOOLS_VERSION" ]; then
         upgrade_component_failed "ERROR UPGRADING CHANTOOLS - VERIFICATION FAILED"
     fi
 fi
-
-# Install cors proxy (mynode fork)
-CORSPROXY_UPGRADE_URL=https://github.com/mynodebtc/CORS-Proxy/archive/$CORSPROXY_VERSION.tar.gz
-CURRENT=""
-if [ -f $CORSPROXY_VERSION_FILE ]; then
-    CURRENT=$(cat $CORSPROXY_VERSION_FILE)
-fi
-if [ "$CURRENT" != "$CORSPROXY_VERSION" ]; then
-    cd /opt/mynode
-    rm -rf corsproxy
-
-    rm -f corsproxy.tar.gz
-    wget $CORSPROXY_UPGRADE_URL -O corsproxy.tar.gz
-    check_app_download corsproxy.tar.gz corsproxy $CORSPROXY_VERSION "$CORSPROXY_SHA256"
-    tar -xzf corsproxy.tar.gz
-    rm -f corsproxy.tar.gz
-    mv CORS-* corsproxy
-
-    cd corsproxy
-    if npm install; then
-        echo $CORSPROXY_VERSION > $CORSPROXY_VERSION_FILE
-    else
-        upgrade_component_failed "ERROR: CORS Proxy install failed"
-    fi
-fi
 cd ~
 
 
@@ -954,6 +928,14 @@ rm -f /mnt/hdd/mynode/lnd/lnbits.macaroon /mnt/hdd/mynode/lnd/sphinxrelay.macaro
 systemctl disable --now invalid_block_check > /dev/null 2>&1 || true
 rm -f /etc/systemd/system/invalid_block_check.service
 rm -f /usr/bin/mynode_invalid_block_check.sh
+
+
+# Remove the CORS proxy service (nginx does this on port 8336)
+systemctl disable --now corsproxy_btcrpc > /dev/null 2>&1 || true
+rm -f /etc/systemd/system/corsproxy_btcrpc.service
+rm -f /usr/bin/service_scripts/pre_corsproxy.sh
+rm -f /home/bitcoin/.mynode/corsproxy_version*
+rm -rf /opt/mynode/corsproxy
 
 
 # Stop WebSSH2 (replaced by the Terminal app)
@@ -1147,7 +1129,6 @@ systemctl enable rotate_logs
 systemctl stop logrotate.timer > /dev/null 2>&1 || true
 systemctl disable logrotate.timer > /dev/null 2>&1 || true
 systemctl mask logrotate.timer > /dev/null 2>&1 || true
-systemctl enable corsproxy_btcrpc
 systemctl enable usb_extras
 
 # Disable any old services

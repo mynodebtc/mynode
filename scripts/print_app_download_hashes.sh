@@ -7,7 +7,7 @@
 #   - marketplace apps: "download_source_sha256" in rootfs/standard/usr/share/mynode_apps/<app>/<app>.json,
 #     image digests in rootfs/standard/usr/share/mynode_apps/<app>/scripts/install_<app>.sh, or in
 #     "install_env_vars" in the app's JSON
-# Pass app names (e.g. CORSPROXY lndg GO) to check only those. Image digests need docker buildx.
+# Pass app names (e.g. JOININBOX lndg GO) to check only those. Image digests need docker buildx.
 # With --check, exit with an error if any pin is missing or does not match (for CI).
 
 set -e
@@ -18,7 +18,7 @@ DOCKER_IMAGES_FILE=rootfs/standard/usr/bin/mynode_docker_images.sh
 MARKETPLACE_DIR=rootfs/standard/usr/share/mynode_apps
 
 # Variable prefixes, matching <APP>_VERSION in VERSIONS_FILE and <APP>_UPGRADE_URL in UPGRADE_FILE, DOCKER_IMAGES_FILE or VERSIONS_FILE
-APPS="CORSPROXY JOININBOX LOG2RAM"
+APPS="JOININBOX LOG2RAM"
 
 # Marketplace app short names, using latest_version and download_source_url from their JSON
 MARKETPLACE_APPS="astral btcrpcexplorer caravan ckbunker datum lndboss lndg lndhub nostrrsrelay publicpool publicpoolui pyblock rtl sphinxrelay thunderhub wetty"

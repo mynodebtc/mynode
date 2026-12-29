@@ -31,7 +31,7 @@ FIREWALL_CORE_SERVICES = [
     {"id": "www",             "name": "MyNode Web UI",               "ports": ["80/tcp", "443/tcp"]},
     {"id": "local_discovery", "name": "UPnP and Local Discovery",    "ports": ["1900", "2189", "5351", "5353"]},
     {"id": "bitcoin_p2p",     "name": "Bitcoin P2P",                 "ports": ["8333/tcp", "18333/tcp"]},
-    {"id": "bitcoin_rpc",     "name": "Bitcoin RPC",                 "ports": ["8332/tcp", "8335/tcp", "8336/tcp"]},
+    {"id": "bitcoin_rpc",     "name": "Bitcoin RPC",                 "ports": ["8332/tcp", "8336/tcp"]},
     {"id": "lightning_p2p",   "name": "Lightning P2P",               "ports": ["9735/tcp"]},
     {"id": "lnd_watchtower",  "name": "Lightning Watchtower",        "ports": ["9911/tcp"]},
     {"id": "lnd_rpc",         "name": "LND gRPC and REST",           "ports": ["10009/tcp", "10080/tcp"]},

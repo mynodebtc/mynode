@@ -21,11 +21,11 @@ SHIPPED_APPS_FILE = "/usr/share/mynode/shipped_apps"
 # account, service, folders and other files are named after it, and these are taken.
 RESERVED_NAMES = set((
     # MyNode's services
-    "background bitcoin btcpayserver check_in corsproxy_btcrpc docker docker_images drive_check electrs "
+    "background bitcoin btcpayserver check_in docker docker_images drive_check electrs "
     "fan_control firewall glances lit lnd lnd_admin_files lnd_backup lnd_unlock lndconnect loop pool "
     "premium_plus_connect rotate_logs seed_bitcoin_peers usb_extras vpn www "
     # nginx and Tor files
-    "http_tor_www joinmarket_orderbook btc btcpay obwatcher ssh "
+    "corsproxy_btcrpc http_tor_www joinmarket_orderbook btc btcpay obwatcher ssh "
     # Folders on the data drive and in /opt/mynode
     "containerd corsproxy custom dojo faraday https_ca joininbox joinmarket mongodb quicksync rathole redis rtl_backup "
     "settings tapd tor_backup whirlpool "

@@ -302,12 +302,6 @@ ELECTRS_INDEX_RESET_FILE=/mnt/hdd/mynode/electrs/index_last_reset
 ELECTRS_VERSION_FILE=/home/bitcoin/.mynode/electrs_version
 ELECTRS_LATEST_VERSION_FILE=/home/bitcoin/.mynode/electrs_version_latest
 
-CORSPROXY_VERSION="v1.7.0"
-CORSPROXY_SHA256="v1.7.0 984f2f95297b4b098614b32712c359fb6de753ba51cba592560b7ecdd607bafd"
-CORSPROXY_VERSION=$(get_app_version "$CORSPROXY_VERSION" "corsproxy")
-CORSPROXY_VERSION_FILE=/home/bitcoin/.mynode/corsproxy_version
-CORSPROXY_LATEST_VERSION_FILE=/home/bitcoin/.mynode/corsproxy_version_latest
-
 JOININBOX_VERSION="v0.9.0"
 JOININBOX_SHA256="v0.9.0 78a43ed498e656ccea7ca044df71445f12023642625db9865fc3cde182058c6a"
 JOININBOX_VERSION=$(get_app_version "$JOININBOX_VERSION" "joininbox")

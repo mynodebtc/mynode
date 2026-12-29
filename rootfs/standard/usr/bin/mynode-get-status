@@ -35,6 +35,6 @@ printStatus caravan lnbits specter thunderhub | column -t
 # Remaining services are listed here
 
 echo -e "\n::Background-Services::"
-printStatus check_in corsproxy_btcrpc docker_images drive_check \
+printStatus check_in docker_images drive_check \
 			lnd_admin_files lnd_backup loop pool lit \
 			mynode rotate_logs tls_proxy | column -t

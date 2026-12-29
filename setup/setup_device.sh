@@ -868,30 +868,6 @@ mkdir -p /opt/mynode
 # Install LND Hub
 # Skip - no longer default app
 
-# Install cors proxy (mynode fork)
-CORSPROXY_UPGRADE_URL=https://github.com/mynodebtc/CORS-Proxy/archive/$CORSPROXY_VERSION.tar.gz
-CURRENT=""
-if [ -f $CORSPROXY_VERSION_FILE ]; then
-    CURRENT=$(cat $CORSPROXY_VERSION_FILE)
-fi
-if [ "$CURRENT" != "$CORSPROXY_VERSION" ]; then
-    cd /opt/mynode
-    rm -rf corsproxy
-
-    rm -f corsproxy.tar.gz
-    wget $CORSPROXY_UPGRADE_URL -O corsproxy.tar.gz
-    check_app_download corsproxy.tar.gz corsproxy $CORSPROXY_VERSION "$CORSPROXY_SHA256"
-    tar -xzf corsproxy.tar.gz
-    rm -f corsproxy.tar.gz
-    mv CORS-* corsproxy
-
-    cd corsproxy
-    npm install
-    echo $CORSPROXY_VERSION > $CORSPROXY_VERSION_FILE
-fi
-cd ~
-
-
 # Install Electrs (just mark version, now included in overlay)
 echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE
 
@@ -1046,7 +1022,6 @@ systemctl enable rotate_logs
 systemctl stop logrotate.timer > /dev/null 2>&1 || true
 systemctl disable logrotate.timer > /dev/null 2>&1 || true
 systemctl mask logrotate.timer > /dev/null 2>&1 || true
-systemctl enable corsproxy_btcrpc
 systemctl enable usb_extras
 
 
