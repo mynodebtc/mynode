@@ -499,16 +499,6 @@
                     window.open(url,'_blank');
                 })
 
-                $("#mempool").on("click", function() {
-                    hostname=location.hostname
-                    port="4080"
-                    if (location.protocol == "https:") {
-                        port="4081"
-                    }
-                    url = location.protocol+'//'+hostname+':'+port
-                    window.open(url,'_blank');
-                })
-
                 function pair_wallet_submit() {
                     $("#pair_wallet_form").submit();
                     pair_wallet_dialog.dialog( "close" );

@@ -77,7 +77,6 @@ def page_tor():
     v3_services = []
     v3_services.append(create_v3_service("MyNode Web", general_onion_url, "80", True, ""))
     v3_services.append(create_v3_service("BTC RPC Explorer", general_onion_url, "3002 / 3003", False, "", app="btcrpcexplorer"))
-    v3_services.append(create_v3_service("Mempool", general_onion_url, "4080 / 4081", True, "", app="mempool"))
     v3_services.append(create_v3_service("Lightning Terminal", general_onion_url, "8443", True, "", app="lit"))
     v3_services.append(create_v3_service("Netdata", general_onion_url, "19999 / 20000", True, "", app="netdata"))
     v3_services.append(create_v3_service("Glances", general_onion_url, "61208 / 61209", True, ""))

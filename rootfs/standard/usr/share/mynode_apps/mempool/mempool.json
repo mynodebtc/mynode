@@ -119,6 +119,7 @@
     "supports_testnet": true,
     "show_on_homepage": true,
     "app_tile_button_text": "Open",
+    "app_tile_button_open_app_directly": true,
     "can_uninstall": true,
     "homepage_order": 14,
     "sdk_version": 2
