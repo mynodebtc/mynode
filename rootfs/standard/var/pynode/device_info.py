@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import secrets
+import stat
 import subprocess
 import random
 import string
@@ -2244,11 +2245,30 @@ def get_firewall_rules():
 #==================================
 # SSO Functions
 #==================================
+SSO_TOKEN_MAX_LENGTH = 1024
+
+def read_sso_token_file(filename):
+    # The folder is the app's own. Only a regular file of a sensible size counts as a token.
+    token_fd = None
+    try:
+        token_fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(token_fd).st_mode):
+            return "ERROR"
+        with os.fdopen(token_fd, "r") as token_file:
+            token_fd = None
+            token = token_file.read(SSO_TOKEN_MAX_LENGTH + 1).strip()
+    except Exception:
+        return "ERROR"
+    finally:
+        if token_fd is not None:
+            os.close(token_fd)
+    if len(token) > SSO_TOKEN_MAX_LENGTH:
+        return "ERROR"
+    return token
+
 def get_sso_token(short_name):
     if short_name == "btcrpcexplorer":
-        token = get_file_contents("/opt/mynode/btcrpcexplorer/token")
-    elif short_name == "thunerhub":
-        token = get_file_contents("/opt/mynode/thunderhub/.cookie")
+        token = read_sso_token_file("/opt/mynode/btcrpcexplorer/token")
     else:
         token = "UNKNOWN_APP"
     return to_string(token)
