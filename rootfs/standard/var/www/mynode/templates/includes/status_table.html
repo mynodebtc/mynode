@@ -68,7 +68,7 @@
     {% if netdata_enabled %}
         {% if is_bitcoin_synced %}
             {% if not is_installing_docker_images %}
-                <a id="netdata" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Open Netdata</a>
+                <a data-open-app data-http-port="19999" data-https-port="20000" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Open Netdata</a>
             {% else %}
                 <a class="ui-button ui-widget ui-corner-all settings_button_small" href="#" disabled>Netdata - Waiting on Docker</a>
             {% endif %}
@@ -76,9 +76,9 @@
             <a class="ui-button ui-widget ui-corner-all settings_button_small" href="#" disabled>Netdata - Waiting on Bitcoin</a>
         {% endif %}
     {% endif %}
-    <a id="glances" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Open Glances</a>
+    <a data-open-app data-http-port="61208" data-https-port="61209" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Open Glances</a>
     {% if terminal_enabled %}
-        <a id="linux_terminal" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Linux Terminal</a>
+        <a data-open-app data-https-port="2225" class="ui-button ui-widget ui-corner-all settings_button_small" href="#">Linux Terminal</a>
     {% endif %}
     {% if show_settings_link %}
         <a href="/settings" class="ui-button ui-widget ui-corner-all settings_button_small mn_actions_right">Settings</a>

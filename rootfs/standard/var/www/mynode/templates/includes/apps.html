@@ -29,7 +29,7 @@
                             {% if app.is_enabled or not app.can_enable_disable or app.app_tile_button_always_shown %}
                                 {% if app.tile_shows_open_and_info %}
                                     <a class="ui-button ui-widget ui-corner-all mynode_button"
-                                        data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}" data-tor-address="{{app.tor_address}}"
+                                        data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}"
                                         href="#"
                                         id="{{app.short_name}}">Open</a>
                                     <a class="ui-button ui-widget ui-corner-all mynode_button"
@@ -37,7 +37,7 @@
                                         id="{{app.short_name}}_info">{{app.app_tile_button_text}}</a>
                                 {% elif app.app_tile_button_open_app_directly and (app.http_port is not none or app.https_port is not none) %}
                                     <a class="ui-button ui-widget ui-corner-all mynode_button"
-                                        data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}" data-tor-address="{{app.tor_address}}"
+                                        data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}"
                                         href="#"
                                         id="{{app.short_name}}">{{app.app_tile_button_text}}</a>
                                 {% else %}
@@ -98,7 +98,7 @@
                                         {% if app.is_enabled or not app.can_enable_disable or app.app_tile_button_always_shown %}
                                             {% if app.tile_shows_open_and_info %}
                                                 <a class="ui-button ui-widget ui-corner-all mynode_button"
-                                                    data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}" data-tor-address="{{app.tor_address}}"
+                                                    data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}"
                                                     href="#"
                                                     id="{{app.short_name}}">Open</a>
                                                 <a class="ui-button ui-widget ui-corner-all mynode_button"
@@ -106,7 +106,7 @@
                                                     id="{{app.short_name}}_info">{{app.app_tile_button_text}}</a>
                                             {% elif app.app_tile_button_open_app_directly and (app.http_port is not none or app.https_port is not none) %}
                                                 <a class="ui-button ui-widget ui-corner-all mynode_button"
-                                                    data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}" data-tor-address="{{app.tor_address}}"
+                                                    data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}"
                                                     href="#"
                                                     id="{{app.short_name}}">{{app.app_tile_button_text}}</a>
                                             {% else %}

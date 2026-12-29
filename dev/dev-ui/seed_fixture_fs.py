@@ -272,7 +272,8 @@ def seed_onion_hostnames():
     services = ["mynode", "mynode_ssh", "mynode_btc", "mynode_lnd",
                 "mynode_electrs", "mynode_lndhub", "mynode_lnbits",
                 "mynode_btcpay", "mynode_sphinx", "mynode_rtl",
-                "mynode_btcrpcexplorer", "mynode_mempool", "mynode_thunderhub"]
+                "mynode_btcrpcexplorer", "mynode_mempool", "mynode_thunderhub",
+                "mynode_lit", "mynode_glances", "mynode_netdata"]
     for service in services:
         folder = os.path.join("/var/lib/tor", service)
         os.makedirs(folder, exist_ok=True)

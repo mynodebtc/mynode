@@ -1,0 +1,4 @@
+# Hidden Service for Lightning Terminal
+HiddenServiceDir /var/lib/tor/mynode_lit/
+HiddenServiceVersion 3
+HiddenServicePort 443 127.0.0.1:8443

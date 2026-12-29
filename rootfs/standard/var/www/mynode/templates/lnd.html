@@ -107,29 +107,6 @@
                     macaroon_dialog.dialog( "close" );
                 });
 
-                $("#rtl").on("click", function() {
-                    port="3010"
-                    if (location.protocol == "https:") {
-                        port="3011"
-                    }
-                    url = location.protocol+'//'+location.hostname+':'+port
-                    window.open(url,'_blank');
-                })
-
-                $("#thunderhub").on("click", function() {
-                    port="3030"
-                    if (location.protocol == "https:") {
-                        port="3031"
-                    }
-                    url = location.protocol+'//'+location.hostname+':'+port
-                    window.open(url,'_blank');
-                })
-
-                $("#lit").on("click", function() {
-                    url = 'https://'+location.hostname+':8443'
-                    window.open(url,'_blank');
-                })
-
                 function show_deposit_address(addr) {
                     $("#lnd_deposit_address_text").text( addr );
                     $("#lnd_deposit_address_qrcode").attr("src", "/api/get_qr_code_image?url="+addr);
@@ -258,7 +235,7 @@
                         <tr>
                             <th>Lightning Terminal</th>
                             <td>
-                                <a class="ui-button ui-widget ui-corner-all mynode_button_small" id="lit" style="width: 100px;" href="#">open</a>
+                                <a class="ui-button ui-widget ui-corner-all mynode_button_small" data-open-app data-https-port="8443" style="width: 100px;" href="#">open</a>
                                 <span class="reveal_secret" data-secret="lit_password">
                                     <span class="reveal_secret_value" style="display: none;"><span class="reveal_secret_text"></span> <span class="reveal_secret_copy ui-icon ui-icon-copy" style="cursor: pointer;" title="Copy Password"></span></span>
                                     <a class="reveal_secret_button ui-button ui-widget ui-corner-all mynode_button_small" style="width: 100px;">show password</a>
@@ -617,7 +594,7 @@
                 <div class="app_title">RTL</div>
                 <div class="app_status"></div>
                 <div class="app_contents">
-                    <a class="ui-button ui-widget ui-corner-all mynode_button" href="#" id="rtl">Open Wallet</a>
+                    <a class="ui-button ui-widget ui-corner-all mynode_button" href="#" data-open-app data-http-port="3010" data-https-port="3011">Open Wallet</a>
                     <a class="ui-button ui-widget ui-corner-all mynode_button" href="https://docs.mynodebtc.com/lightning/rtl.html" target="_blank">RTL Guide</a>
                 </div>
             </div>
@@ -631,7 +608,7 @@
                     {% if is_community_edition %}
                     Premium Feature
                     {% else %}
-                    <a class="ui-button ui-widget ui-corner-all mynode_button" href="#" id="thunderhub">Open Wallet</a>
+                    <a class="ui-button ui-widget ui-corner-all mynode_button" href="#" data-open-app data-http-port="3030" data-https-port="3031">Open Wallet</a>
                     {% endif %}
                 </div>
             </div>

@@ -82,7 +82,7 @@
                         <!-- Open -->
                         {% if app.is_enabled and app.app_page_show_open_button %}
                             {% if app.http_port != "" or app.https_port != "" %}
-                                <button class="ui-button ui-widget ui-corner-all mynode_button app_page_button" data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}" data-tor-address="{{app.tor_address}}">Open</button>
+                                <button class="ui-button ui-widget ui-corner-all mynode_button app_page_button" data-open-app data-http-port="{{app.http_port}}" data-https-port="{{app.https_port}}">Open</button>
 
                                 <div class="divider button_divider"></div>
                             {% endif %}

@@ -218,66 +218,24 @@ function open_new_mynode_tab(port, protocol="same") {
     window.open(url,'_blank');
 }
 
-// Open app in new tab
-function open_app_in_new_tab(http_port, https_port="NA", requires_https=false, custom_tor_address="NA", tor_http_port="80", tor_https_port="443") {
-    protocol=location.protocol
-    hostname=location.hostname
-    port_string=""
-
-    if (is_using_tor() && custom_tor_address != "NA") {
-        hostname=custom_tor_address
-        // Use "default" port - either 80 or 443 for HTTP/HTTPS unless overridden
-        if (protocol == "http:" && tor_http_port != "80") {
-            port_string=":"+tor_http_port
-        }
-        if (protocol == "https:" && tor_https_port != "443") {
-            port_string=":"+tor_https_port
-        }
-
-        // If app is HTTP only
-        if (tor_https_port == "NA" || tor_https_port == "None") {
-            protocol = "http:"
-            port_string = ":"+tor_http_port
-        }
-
-        // If app is HTTPS only - its onion has no port 80
-        if (http_port == "NA" || http_port == "None") {
-            protocol = "https:"
-            port_string = ""
-            if (tor_https_port != "443") {
-                port_string=":"+tor_https_port
-            }
-        }
-    } else {
-        if (protocol == "http:" && http_port != "80") {
-            port_string=":"+http_port
-        }
-        if (protocol == "https:" && https_port != "443") {
-            port_string=":"+https_port
-        }
-
-        // If app is HTTP only
-        if (https_port == "NA" || https_port == "None") {
-            protocol = "http:"
-            port_string = ":"+http_port
-        }
-
-        // If app is HTTPS only
-        if (http_port == "NA" || http_port == "None") {
-            protocol = "https:"
-            port_string = ":"+https_port
-        }
+// Open app in new tab. An app with only one of the two ports is opened on that one.
+function open_app_in_new_tab(http_port, https_port="NA", path="/") {
+    var has_port = function(port) { return /^[0-9]+$/.test(port); };
+    var use_https = has_port(https_port) && (location.protocol == "https:" || !has_port(http_port));
+    var port = use_https ? https_port : http_port;
+    var url = (use_https ? "https" : "http")+'://'+location.hostname+':'+port+path;
+    if (is_using_tor()) {
+        // Leads to the app's own onion address
+        url = "/open-app/"+port+"?next="+encodeURIComponent(path);
     }
-
-    url = protocol+'//'+hostname+port_string
-    window.open(url,'_blank');
+    window.open(url, '_blank');
 }
 // Click handlers for elements marked with data-* attributes. Pages do not use inline
 // onclick handlers, so they work under the Content Security Policy.
 $(document).on("click", "[data-open-app]", function(event) {
     event.preventDefault();
     var e = $(this);
-    open_app_in_new_tab(e.attr("data-http-port"), e.attr("data-https-port"), false, e.attr("data-tor-address"));
+    open_app_in_new_tab(e.attr("data-http-port"), e.attr("data-https-port"));
 });
 $(document).on("click", "[data-open-mynode-tab]", function(event) {
     event.preventDefault();

@@ -564,30 +564,6 @@
                     }
                 });
 
-                $("#glances").on("click", function() {
-                    port="61208";
-                    if (location.protocol == "https:") {
-                        port="61209";
-                    }
-                    url = location.protocol+'//'+location.hostname+':'+port;
-                    window.open(url,'_blank');
-                })
-
-                $("#netdata").on("click", function() {
-                    port="19999";
-                    if (location.protocol == "https:") {
-                        port="20000";
-                    }
-                    url = location.protocol+'//'+location.hostname+':'+port;
-                    window.open(url,'_blank');
-                })
-
-                $("#linux_terminal").on("click", function() {
-                    // The terminal only works over HTTPS
-                    url = 'https://'+location.hostname+':2225';
-                    window.open(url,'_blank');
-                })
-
                 {% if product_key_skipped %}
                 $( ".mn_upgrade_button" ).button({
                     disabled: true

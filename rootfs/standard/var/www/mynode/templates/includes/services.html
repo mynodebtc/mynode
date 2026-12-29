@@ -53,7 +53,7 @@
             {% endif %}
             <div class="app_contents">
                 {% if lnd_ready %}
-                <a style="width: 38px;" class="ui-button ui-widget ui-corner-all mynode_button" id="lit" href="#" title="Open Lightning Terminal">
+                <a style="width: 38px;" class="ui-button ui-widget ui-corner-all mynode_button" data-open-app data-https-port="8443" href="#" title="Open Lightning Terminal">
                     <img style="width: 16px;" src="{{ url_for('static', filename="images/app_icons/lit.png")}}"/>
                 </a>
                 <a style="width: 38px;" class="ui-button ui-widget ui-corner-all mynode_button" href="#" id="pair_wallet" title="Pair Wallet">

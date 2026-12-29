@@ -81,11 +81,6 @@ SESSION_COOKIE_NAMES = [SESSION_COOKIE_NAME, SESSION_COOKIE_NAME_ENCRYPTED]
 def is_onion_request():
     return has_request_context() and get_request_hostname().endswith(".onion")
 
-def is_app_onion_request():
-    # The onion address of an app. The web UI's own one has some apps on their ports, and works like
-    # any other name of this device.
-    return is_onion_request() and get_request_hostname() != get_onion_url_general()
-
 def is_encrypted_request():
     if not has_request_context():
         return False
@@ -1084,6 +1079,29 @@ def get_login_app_name(app_port):
             return app["name"]
     return ""
 
+# Onion addresses of services that are not in the app list, by port
+BUILTIN_APP_ONIONS = {
+    "8443": ("https", "lit"),
+    "61208": ("http", "glances"),
+    "61209": ("https", "glances"),
+    "62601": ("http", "obwatcher"),
+    "62602": ("https", "obwatcher"),
+}
+
+def get_app_onion_url(app_port):
+    # The app behind this port, on its own onion address, or "" when it has none
+    scheme, onion = "", ""
+    if app_port in BUILTIN_APP_ONIONS:
+        scheme, service = BUILTIN_APP_ONIONS[app_port]
+        onion = get_onion_url_for_service(service)
+    else:
+        for app in get_all_applications():
+            if app_port in [str(app.get("http_port")), str(app.get("https_port"))]:
+                scheme = "https" if app_port == str(app.get("https_port")) else "http"
+                onion = app["tor_address"]
+                break
+    return "{}://{}".format(scheme, onion) if onion.endswith(".onion") else ""
+
 # The HTTPS port of the same nginx server, for the services above that are not in the app list
 LOGIN_BUILTIN_HTTPS_PORTS = {
     "5010": "5011",
@@ -1116,9 +1134,10 @@ def get_login_next_page(source):
 
 def get_login_return_url(app_port, next_page):
     # The app a login leads back to, on this same host, or "" when it is not for an app. Ports share
-    # the session cookie, but a login over HTTPS counts only on HTTPS ports.
+    # the session cookie, but a login over HTTPS counts only on HTTPS ports. Onion addresses do not
+    # share it, so apps there have their own login page.
     ports = get_session_login_ports()
-    if app_port not in ports:
+    if app_port not in ports or is_onion_request():
         return ""
     if is_encrypted_request() and ports[app_port] == "http":
         app_port = get_login_https_port(app_port)
@@ -1153,9 +1172,21 @@ def page_login():
     }
     return render_template('login.html', **templateData)
 
+# Where the buttons that open an app lead over Tor, as every app has an onion address of its own
+@app.route("/open-app/<app_port>")
+def page_open_app(app_port):
+    check_logged_in()
+    app_url = get_app_onion_url(app_port)
+    if app_url == "":
+        flash("This app has no onion address", category="error")
+        return redirect("/")
+    response = redirect(app_url + get_login_next_page(request.args))
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 # Login for apps behind the web UI login. nginx serves this path on each app's own port and onion, and
-# no app uses it. It leads to the login page above, which returns to the app. On the app's own onion
-# address, where the web UI's session does not count, it is a login page for the Tor access password.
+# no app uses it. It leads to the login page above, which returns to the app. Over an onion address,
+# where the web UI's session does not count, it is a login page for the Tor access password.
 @app.route("/mynode_ui/login", methods=["GET","POST"])
 def page_app_login():
     # Set by nginx in front of the app. Not offered on the web UI's own ports.
@@ -1164,11 +1195,9 @@ def page_app_login():
         return "Not found", 404
     next_page = get_login_next_page(request.args if request.method == 'GET' else request.form)
 
-    if not is_app_onion_request():
+    if not is_onion_request():
         # The shared proxy params always say https, so nginx passes this page the real scheme
-        scheme = request.headers.get("X-MyNode-Client-Scheme", "https")
-        if is_https_forced() and not is_onion_request():
-            scheme = "https"
+        scheme = "https" if is_https_forced() else request.headers.get("X-MyNode-Client-Scheme", "https")
         query = urllib.parse.urlencode({"app": app_port, "next": next_page})
         return redirect(get_url_on_this_host(scheme, "", "/login?" + query))
 
@@ -1212,7 +1241,7 @@ def page_auth_check():
     # on a plaintext one; the login page the 401 leads to moves the browser onto HTTPS.
     if is_https_forced() and is_plaintext_request():
         return "", 401
-    if is_logged_in() or (is_app_onion_request() and has_tor_access()):
+    if is_logged_in() or (is_onion_request() and has_tor_access()):
         return "", 204
     return "", 401
 

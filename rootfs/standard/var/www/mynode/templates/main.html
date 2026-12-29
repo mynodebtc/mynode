@@ -480,23 +480,12 @@
             $(document).ready(function() {
                 $( document ).tooltip();
 
-                $("#lit").on("click", function() {
-                    url = 'https://'+location.hostname+':8443'
-                    window.open(url,'_blank');
-                })
-
                 $("#btcrpcexplorer").on("click", function() {
-                    hostname=location.hostname
-                    port="3002"
-                    if (location.protocol == "https:") {
-                        port="3003"
-                    }
                     token_string=""
                     if (application_data["btcrpcexplorer"]["sso_token_enabled"]) {
                         token_string='?'+'token='+application_data["btcrpcexplorer"]["sso_token"]
                     }
-                    url = location.protocol+'//'+hostname+':'+port+'/'+token_string
-                    window.open(url,'_blank');
+                    open_app_in_new_tab("3002", "3003", "/"+token_string);
                 })
 
                 function pair_wallet_submit() {
