@@ -80,10 +80,11 @@ if has_cert $OUTPUT_DIR; then
 fi
 
 LOCAL_IP_ADDR=$(hostname -I | head -n 1 | cut -d' ' -f1)
-TOR="electrstor.onion"
+TOR=""
 if [ -f /var/lib/tor/mynode_electrs/hostname ]; then
-    TOR=$(cat /var/lib/tor/mynode_electrs/hostname)
+    TOR=$(grep -a -m 1 -xE '[a-z2-7]{56}\.onion' /var/lib/tor/mynode_electrs/hostname || true)
 fi
+TOR=${TOR:-electrstor.onion}
 
 # Change to your company details
 country=US

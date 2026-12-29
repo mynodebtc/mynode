@@ -33,7 +33,7 @@ while true; do
     # Find URLs
     LND_TOR_ADDR=""
     if [ -f /var/lib/tor/mynode_lnd/hostname ]; then
-        LND_TOR_ADDR=$(cat /var/lib/tor/mynode_lnd/hostname)
+        LND_TOR_ADDR=$(grep -a -m 1 -xE '[a-z2-7]{56}\.onion' /var/lib/tor/mynode_lnd/hostname)
     fi
     if [ -f /mnt/hdd/mynode/settings/tor_remote_access_disabled ] || [ -f /home/bitcoin/.mynode/tor_remote_access_disabled ]; then
         LND_TOR_ADDR=""

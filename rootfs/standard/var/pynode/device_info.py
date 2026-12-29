@@ -2120,98 +2120,36 @@ def apply_tor_remote_access_setting():
     # App data holds each app's tor address
     trigger_application_refresh()
 
-def get_onion_url_ssh():
+# The onion address Tor made for one of the services in its config, by the name of its folder
+def get_onion_url(folder):
     if is_community_edition(): return "not_available"
     if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_ssh/hostname"):
-            with open("/var/lib/tor/mynode_ssh/hostname") as f:
-                return f.read()
-    except:
-        pass
+    hostname = read_regular_file("/var/lib/tor/{}/hostname".format(folder), 128)
+    match = re.match(br"([a-z2-7]{56}\.onion)\s*$", hostname or b"")
+    if match:
+        return to_string(match.group(1))
     return "error"
+
+def get_onion_url_ssh():
+    return get_onion_url("mynode_ssh")
 
 def get_onion_url_general():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode/hostname"):
-            with open("/var/lib/tor/mynode/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
+    return get_onion_url("mynode")
 
 def get_onion_url_btc():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_btc/hostname"):
-            with open("/var/lib/tor/mynode_btc/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
+    return get_onion_url("mynode_btc")
 
 def get_onion_url_lnd():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_lnd/hostname"):
-            with open("/var/lib/tor/mynode_lnd/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
+    return get_onion_url("mynode_lnd")
 
 def get_onion_url_electrs():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_electrs/hostname"):
-            with open("/var/lib/tor/mynode_electrs/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
+    return get_onion_url("mynode_electrs")
 
 def get_onion_url_btcpay():
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_btcpay/hostname"):
-            with open("/var/lib/tor/mynode_btcpay/hostname") as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
+    return get_onion_url("mynode_btcpay")
 
 def get_onion_url_for_service(short_name):
-    if is_community_edition(): return "not_available"
-    if not is_tor_remote_access_enabled(): return "not_available"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_{}/hostname".format(short_name)):
-            with open("/var/lib/tor/mynode_{}/hostname".format(short_name)) as f:
-                return f.read().strip()
-    except:
-        pass
-    return "error"
-
-def get_onion_info_btc_v2():
-    info = {}
-    info["url"] = "unknown"
-    info["pass"] = "unknown"
-    try:
-        if os.path.isfile("/var/lib/tor/mynode_btc_v2/hostname"):
-            with open("/var/lib/tor/mynode_btc_v2/hostname") as f:
-                content = f.read().strip()
-                parts = content.split(" ")
-                info["url"] = parts[0]
-                info["pass"] = parts[1]
-                return info
-    except:
-        pass
-    return info
+    return get_onion_url("mynode_{}".format(short_name))
 
 def get_tor_version():
     global cached_data

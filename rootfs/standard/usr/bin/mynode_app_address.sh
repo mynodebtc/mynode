@@ -55,7 +55,7 @@ done
 
 ONION=""
 if [ ! -f /mnt/hdd/mynode/settings/tor_remote_access_disabled ] && [ ! -f /home/bitcoin/.mynode/tor_remote_access_disabled ]; then
-    ONION=$(cat "/var/lib/tor/mynode_$TOR_NAME/hostname" 2>/dev/null)
+    ONION=$(grep -a -m 1 -xE '[a-z2-7]{56}\.onion' "/var/lib/tor/mynode_$TOR_NAME/hostname" 2>/dev/null)
 fi
 
 ADDRESSES=""

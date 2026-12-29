@@ -107,11 +107,15 @@ if [ ! -f $LND_WALLET_FILE ]; then
     sed -i -E "s/^(rpclisten|restlisten)=0\.0\.0\.0:/\1=127.0.0.1:/" $NEW_LND_CONF
 fi
 
-# Append tor domain
+# Append tor domain. mynode_startup.sh stops at the first command that fails, and grep fails without
+# a match.
+ONION_URL=""
 if [ -f /var/lib/tor/mynode_lnd/hostname ]; then
+    ONION_URL=$(grep -a -m 1 -xE '[a-z2-7]{56}\.onion' /var/lib/tor/mynode_lnd/hostname || true)
+fi
+if [ -n "$ONION_URL" ]; then
     echo "" >> $NEW_LND_CONF
     echo "[Application Options]" >> $NEW_LND_CONF
-    ONION_URL=$(cat /var/lib/tor/mynode_lnd/hostname)
     echo "tlsextradomain=$ONION_URL" >> $NEW_LND_CONF
     echo "tlsextradomain=host.docker.internal" >> $NEW_LND_CONF
     echo "" >> $NEW_LND_CONF
