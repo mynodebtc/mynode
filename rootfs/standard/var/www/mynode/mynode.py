@@ -1046,8 +1046,8 @@ def page_dismiss_notification():
     return redirect("/")
 
 def get_session_login_ports():
-    # Ports of the nginx servers in front of apps that use the web UI login
-    ports = set()
+    # Ports of the nginx servers in front of apps that use the web UI login, with their scheme
+    ports = {}
     for conf_file in glob.glob("/etc/nginx/sites-enabled/*.conf"):
         try:
             with open(conf_file) as f:
@@ -1055,8 +1055,8 @@ def get_session_login_ports():
         except Exception:
             continue
         if "mynode_session_auth.conf" in conf:
-            for m in re.finditer(r"^\s*listen\s+(?:\S+:)?(\d+)\b", conf, re.MULTILINE):
-                ports.add(m.group(1))
+            for m in re.finditer(r"^\s*listen\s+(?:\S+:)?(\d+)\b(.*)", conf, re.MULTILINE):
+                ports[m.group(1)] = "https" if "ssl" in m.group(2).split("#")[0] else "http"
     return ports
 
 # Services behind the web UI login that are not in the app list, by port
@@ -1098,52 +1098,74 @@ def get_login_https_port(app_port):
             return str(app["https_port"])
     return ""
 
-def get_app_https_login_url(app_port, next_page):
-    # Same host over HTTPS, on the app's own HTTPS port, or the web UI's own login when the app
-    # has no HTTPS port at all
+def get_url_on_this_host(scheme, port, path):
+    # The name or address this request used, on another port
     host = get_request_hostname()
     if ":" in host:
         host = "[" + host + "]"
-    https_port = get_login_https_port(app_port)
-    if https_port == "":
-        return "https://{}/login".format(host)
-    return "https://{}:{}/mynode_ui/login?{}".format(host, https_port, urllib.parse.urlencode({"next": next_page}))
+    return "{}://{}{}{}".format(scheme, host, ":" + port if port else "", path)
+
+def get_login_next_page(source):
+    next_page = get_safe_return_page(source.get("next", "") or "/")
+    return next_page if len(next_page) <= 2048 else "/"
+
+def get_login_return_url(app_port, next_page):
+    # The app a login leads back to, on this same host, or "" when it is not for an app. Ports share
+    # the session cookie, but a login over HTTPS counts only on HTTPS ports. Onion addresses do not
+    # share it, so apps there have their own login page.
+    ports = get_session_login_ports()
+    if app_port not in ports or is_onion_request():
+        return ""
+    if is_encrypted_request() and ports[app_port] == "http":
+        app_port = get_login_https_port(app_port)
+        if app_port not in ports:
+            return ""
+    return get_url_on_this_host(ports[app_port], app_port, next_page)
 
 @app.route("/login", methods=["GET","POST"])
 def page_login():
+    # An app without a session leads here with its port and the page to return to
+    source = request.args if request.method == 'GET' else request.form
+    app_port = source.get("app", "")
+    next_page = get_login_next_page(source)
+    return_url = get_login_return_url(app_port, next_page)
+    if return_url != "":
+        g.csp_form_action = " " + urllib.parse.urljoin(return_url, "/")
+
+    if request.method == 'POST' and not login(request.form.get('password')):
+        flash(get_login_error_message(), category="error")
+        return redirect(url_for("page_login", app=app_port, next=next_page) if return_url != "" else "/login")
+
+    if request.method == 'POST' or (return_url != "" and is_logged_in()):
+        # Apps refuse the session until the default password is changed, which the home page asks for
+        return redirect(return_url if return_url != "" and not is_using_default_password() else "/")
+
     templateData = {
         "has_changed_password": has_changed_password(),
+        "app_name": get_login_app_name(app_port) if return_url != "" else "",
+        "login_app": app_port if return_url != "" else "",
+        "login_next": next_page,
         "ui_settings": read_ui_settings()
     }
-    if request.method == 'GET':
-        return render_template('login.html', **templateData)
+    return render_template('login.html', **templateData)
 
-    pw = request.form.get('password')
-    if login(pw):
-        return redirect("/")
-    else:
-        flash(get_login_error_message(), category="error")
-        return redirect("/login")
-
-# Login for apps behind the web UI login. nginx serves it on each app's own port and onion as
-# /mynode_ui/login, a path no app uses, so the user logs in and returns without leaving the app.
+# Login for apps behind the web UI login. nginx serves this path on each app's own port and onion, and
+# no app uses it. It leads to the login page above, which returns to the app. Over an onion address,
+# where the app does not get the web UI's cookie, it is a login page itself.
 @app.route("/mynode_ui/login", methods=["GET","POST"])
 def page_app_login():
-    source = request.args if request.method == 'GET' else request.form
-    next_page = get_safe_return_page(source.get("next", "") or "/")
-    if len(next_page) > 2048:
-        next_page = "/"
     # Set by nginx in front of the app. Not offered on the web UI's own ports.
     app_port = request.headers.get("X-MyNode-App-Port", "")
     if app_port not in get_session_login_ports():
         return "Not found", 404
-    # The shared proxy params always say https, so nginx passes this page the real scheme. While
-    # HTTPS is forced the form belongs on the app's HTTPS port, which is also where the session
-    # cookie is kept. Onion addresses are left alone - they are encrypted already.
-    if (is_https_forced()
-            and request.headers.get("X-MyNode-Client-Scheme", "https") == "http"
-            and not get_request_hostname().endswith(".onion")):
-        return redirect(get_app_https_login_url(app_port, next_page))
+    next_page = get_login_next_page(request.args if request.method == 'GET' else request.form)
+
+    if not is_onion_request():
+        # The shared proxy params always say https, so nginx passes this page the real scheme
+        scheme = "https" if is_https_forced() else request.headers.get("X-MyNode-Client-Scheme", "https")
+        query = urllib.parse.urlencode({"app": app_port, "next": next_page})
+        return redirect(get_url_on_this_host(scheme, "", "/login?" + query))
+
     templateData = {
         "app_name": get_login_app_name(app_port),
         "login_next": next_page,
@@ -1342,6 +1364,7 @@ def before_request():
 # Scripts run only from our own files, or from inline <script> blocks that carry this
 # response's nonce: <script nonce="{{ csp_nonce() }}">. Inline event handlers (onclick=...)
 # never run; attach handlers with .on() in a script instead.
+# Forms lead back to the interface, and the login page's also to the app it was opened for.
 CSP_ENFORCED = True
 CSP_POLICY = "; ".join([
     "default-src 'self'",
@@ -1351,7 +1374,7 @@ CSP_POLICY = "; ".join([
     "connect-src 'self' https://raw.githubusercontent.com https://www.mynodebtc.com",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    "form-action 'self'{form_action}",
     "frame-ancestors 'none'",
 ])
 
@@ -1383,7 +1406,8 @@ def set_response_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
 
     csp_header = "Content-Security-Policy" if CSP_ENFORCED else "Content-Security-Policy-Report-Only"
-    response.headers[csp_header] = CSP_POLICY.format(nonce=get_csp_nonce())
+    response.headers[csp_header] = CSP_POLICY.format(
+        nonce=get_csp_nonce(), form_action=g.get("csp_form_action", ""))
 
     # Disable browser caching.
     # Static files keep Flask's own headers, so the browser keeps them and checks for

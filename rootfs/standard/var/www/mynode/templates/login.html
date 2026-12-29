@@ -8,12 +8,19 @@
         {% include 'includes/logo_header.html' %}
 
         <div class="main_header">Login</div>
+        {% if app_name %}
+        <div class="main_header_sub_text" style="width: auto;">Log in to MyNode to open {{ app_name }}.</div>
+        {% endif %}
 
         {% include 'includes/message_display.html' %}
         {% include 'includes/insecure_connection_badge.html' %}
 
         <div class="login_div">
             <form action="/login" method="POST">
+                {% if login_app %}
+                <input type="hidden" name="app" value="{{ login_app }}"/>
+                <input type="hidden" name="next" value="{{ login_next }}"/>
+                {% endif %}
                 <input type="password" id="password" name="password" placeholder="enter password" autocomplete="current-password" class="ui-corner-all login_password" autofocus/>
                 <br/>
                 <input type="submit" id="login_submit" value="Login" class="ui-button ui-widget ui-corner-all login_submit"/>

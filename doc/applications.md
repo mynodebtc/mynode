@@ -175,8 +175,8 @@ Apps that manage the node, such as wallets, Lightning tools, terminals and dashb
 
 Every app that sets `nginx` in its JSON has this. The app itself has nothing to do for it, except that:
 
-- **Login page:** without a session, a request is redirected to `/mynode_ui/login` on the same host and port, the same over an onion address, and returns to the requested page after logging in. The page names the app from the `name` in its JSON, matched by `http_port` or `https_port`. Services that are not in the app list are named in `LOGIN_BUILTIN_APP_NAMES` in `mynode.py`.
-- **Reserved paths:** nginx serves `/mynode_ui/login` and `/mynode_ui/static/` on the app's ports from the MyNode web UI. The app must not use any path under `/mynode_ui/`.
+- **Login page:** without a session, a request is redirected to `/mynode_ui/login` on the app's port. That leads to the web UI's login page on the same host (port 80 or 443), and returns to the requested page after logging in. Whoever can reach the app needs to reach the web UI at the same address too. Over an onion address, `/mynode_ui/login` shows a login page itself. The page names the app from the `name` in its JSON, matched by `http_port` or `https_port`. Services that are not in the app list are named in `LOGIN_BUILTIN_APP_NAMES` in `mynode.py`.
+- **Reserved paths:** nginx passes `/mynode_ui/login` and `/mynode_ui/static/` on the app's ports to the MyNode web UI. The app must not use any path under `/mynode_ui/`.
 - **Cookies:** the app gets its own cookies but not the MyNode session cookie.
 - **Calls from the device:** scripts and services on the device that call the app use its localhost port, which has no login. If something can only call the public port, list that path in `local_paths`, as DATUM does for `/NOTIFY`.
 - **Onion services made by the app:** if the app creates its own onion service, turn it off or point it at an nginx port. One pointed at the localhost port reaches the app without the login.
