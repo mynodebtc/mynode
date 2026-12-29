@@ -187,10 +187,8 @@
     {
         "name": "BTCPay Server",
         "short_name": "btcpayserver",
-        "access_type": "exception",
-        "access_account": "root",
-        "access_uses": ["Lightning", "Bitcoin"],
-        "access_note": "This app has full system access because it manages its own Docker containers.",
+        "access_account": "btcpayserver",
+        "access_note": "It can be opened without the MyNode login.",
         "bitcoin_rpc_methods": [
             "createwallet",
             "estimatesmartfee",

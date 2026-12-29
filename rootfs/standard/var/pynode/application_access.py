@@ -199,10 +199,16 @@ PERMISSION_SETTINGS = ["linux_user", "linux_user_in_bitcoin_group", "linux_user_
 def get_app_account(app):
     return app.get("access_account") or app.get("linux_user", "bitcoin")
 
-# MyNode starts the container of an app with "docker" set. Any other Docker app starts Docker itself,
-# which only root can do, so one that runs as another user is not run.
+# MyNode starts the container of an app with "docker" set, and those of a built-in app with
+# "access_account" set. Any other Docker app starts Docker itself, which only root can do, so one that
+# runs as another user is not run.
 def is_docker_app_without_root(app):
-    return bool(app.get("requires_docker_image_installation")) and not app.get("docker") and get_app_account(app) != "root"
+    return bool(app.get("requires_docker_image_installation")) and not app.get("docker") and \
+        not app.get("access_account") and get_app_account(app) != "root"
+
+# The setting is about linux_user, so it says nothing about the account in "access_account"
+def is_in_bitcoin_group(app):
+    return not app.get("access_account") and app.get("linux_user_in_bitcoin_group", True)
 
 def uses_host_monitor(app):
     block = app.get("docker") or {}
@@ -216,7 +222,7 @@ def get_app_access_level(app):
     user = get_app_account(app)
     if user == "root":
         return ACCESS_FULL
-    if user == "bitcoin" or app.get("linux_user_in_bitcoin_group", True) or is_docker_app_without_root(app):
+    if user == "bitcoin" or is_in_bitcoin_group(app) or is_docker_app_without_root(app):
         return ACCESS_SHARED
     return ACCESS_LIMITED
 

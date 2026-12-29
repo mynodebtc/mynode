@@ -55,7 +55,7 @@ may_ask_for_every_method() {
     [ -n "$(builtin_app_json "$1")" ] || [[ " $ALL_RPC_METHODS_APPS " == *" $1 "* ]]
 }
 
-# Sets LINUX_USER, RUNS_AS_ROOT, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON
+# Sets LINUX_USER, MACAROON_FOR_ROOT, RPC_METHODS, RPC_ALL_METHODS, LND_PERMISSIONS and LOOP_MACAROON
 # for an app.
 # Each value is checked before it is used as a user name, written to Bitcoin's config or passed
 # to lncli.
@@ -72,7 +72,7 @@ load_app() {
         return 1
     fi
     LINUX_USER=$(jq -r '.linux_user // "bitcoin"' <<< "$json")
-    RUNS_AS_ROOT=$(jq -r '.access_account == "root"' <<< "$json")
+    MACAROON_FOR_ROOT=$(jq -r '(.access_account // "") != ""' <<< "$json")
     mapfile -t RPC_METHODS < <(jq -r '(.bitcoin_rpc_methods // [])[]' <<< "$json")
     mapfile -t LND_PERMISSIONS < <(jq -r '(.lnd_permissions // [])[]' <<< "$json")
     LOOP_MACAROON=$(jq -r '.loop_macaroon // false' <<< "$json")
@@ -134,9 +134,9 @@ set_file_owner() {
     chmod 600 "$1"
 }
 
-# An app whose services run as root (BTCPay Server) reads its macaroon as root
+# The start script of an app with access_account (BTCPay Server) runs as root and gives it its macaroon
 set_lnd_macaroon_owner() {
-    if [ "$RUNS_AS_ROOT" = "true" ]; then
+    if [ "$MACAROON_FOR_ROOT" = "true" ]; then
         chown root:root "$1"
         chmod 600 "$1"
     else
@@ -226,7 +226,7 @@ bitcoin_rpc_lines() {
     fi
     make_app_dir "$app" || return 1
     # Older versions gave it to another user, and the app may be off now
-    if [ "$RUNS_AS_ROOT" = "true" ] && [ -f "$(app_dir "$app")/lnd.macaroon" ]; then
+    if [ "$MACAROON_FOR_ROOT" = "true" ] && [ -f "$(app_dir "$app")/lnd.macaroon" ]; then
         set_lnd_macaroon_owner "$(app_dir "$app")/lnd.macaroon"
     fi
     make_bitcoin_rpc_password "$app" || return 1
