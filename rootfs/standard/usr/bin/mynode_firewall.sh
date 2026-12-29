@@ -48,6 +48,13 @@ function local_port_rules()
 LOCAL_PORTS_RULE=(OUTPUT -o lo -p tcp --syn -j MYNODE_LOCAL)
 iptables -w -C "${LOCAL_PORTS_RULE[@]}" || iptables -w -I "${LOCAL_PORTS_RULE[@]}" || true
 
+# Only the bitcoin user serves Bitcoin's RPC port, on testnet too. In the raw table, as
+# ufw clears the usual IPv6 table when it reloads.
+BITCOIN_RPC_RULE=(OUTPUT -p tcp --sport 8332 --tcp-flags SYN SYN -m owner ! --uid-owner bitcoin -j DROP)
+for command in iptables ip6tables; do
+    $command -w -t raw -C "${BITCOIN_RPC_RULE[@]}" || $command -w -t raw -I "${BITCOIN_RPC_RULE[@]}" || true
+done
+
 # ufw can lose rules when two ufw commands change them at the same time, so MyNode's firewall
 # changes take this lock and run one at a time ("mynode-manage-apps openports" takes it itself)
 exec 9> /run/mynode_firewall.lock
