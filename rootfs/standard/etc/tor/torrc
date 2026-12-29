@@ -213,6 +213,8 @@ CookieAuthentication 1
 CookieAuthFileGroupReadable 1
 CacheDirectoryGroupReadable 1
 CookieAuthFile /var/run/tor/control.authcookie
+# Tor never starts other programs. Remove this line to use a bridge that needs one (obfs4proxy).
+NoExec 1
 
 UseEntryGuards 1
 NumEntryGuards 3
