@@ -79,7 +79,8 @@ def is_bitcoin_synced():
     return False
 
 def run_bitcoincli_command_args(args):
-    cmd = ["bitcoin-cli",
+    # It reads bitcoin.conf and the cookie, which belong to the bitcoin user
+    cmd = ["runuser", "-u", "bitcoin", "--", "env", "HOME=/home/bitcoin", "bitcoin-cli",
            "--conf=/mnt/hdd/mynode/bitcoin/bitcoin.conf",
            "--datadir=/mnt/hdd/mynode/bitcoin"] + args
     # Log the method only, not its arguments

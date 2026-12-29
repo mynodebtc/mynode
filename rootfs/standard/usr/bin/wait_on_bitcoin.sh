@@ -16,7 +16,8 @@ while [ ! -f "/mnt/hdd/mynode/bitcoin/.cookie" ]; do
     /bin/sleep 5s
 done
 
-# And finally, make sure bitcoin responds to API requests
-bitcoin-cli -datadir=/mnt/hdd/mynode/bitcoin -rpcwait getblockchaininfo
+# And finally, make sure bitcoin responds to API requests. bitcoin-cli reads bitcoin.conf and the
+# cookie, which belong to the bitcoin user.
+runuser -u bitcoin -- env HOME=/home/bitcoin bitcoin-cli -datadir=/mnt/hdd/mynode/bitcoin -rpcwait getblockchaininfo
 
 exit 0
