@@ -170,7 +170,7 @@ if ! skip_base_upgrades ; then
     apt-get -y install libevent-dev ncurses-dev
     apt-get -y install libudev-dev libusb-1.0-0-dev python3-venv gunicorn sqlite3 libsqlite3-dev
     apt-get -y install torsocks python3-requests libsystemd-dev libjpeg-dev zlib1g-dev psmisc
-    apt-get -y install hexyl libbz2-dev liblzma-dev netcat-openbsd hdparm iotop nut obfs4proxy
+    apt-get -y install hexyl libbz2-dev liblzma-dev netcat-openbsd hdparm iotop nut
     apt-get -y install libpq-dev socat btrfs-progs i2pd apparmor pass gdisk xxd
     apt-get -y install cmake pkgconf libcurl4-openssl-dev libjansson-dev libmicrohttpd-dev libsodium-dev
     apt-get -y install --no-install-recommends smartmontools nvme-cli
