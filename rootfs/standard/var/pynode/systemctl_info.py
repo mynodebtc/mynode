@@ -1,3 +1,4 @@
+import itertools
 import os
 import subprocess
 import threading
@@ -183,7 +184,10 @@ def get_service_status_color(service_name):
 
 def get_journalctl_log(service_name):
     try:
-        log = to_string(subprocess.check_output(["journalctl", "-r", "-n", "300", "--unit={}".format(service_name), "--no-pager"]).decode("utf8"))
+        # Not "-n 300": on Debian 10, together with "-r", that leaves out the newest lines
+        with subprocess.Popen(["journalctl", "-r", "--unit={}".format(service_name), "--no-pager"], stdout=subprocess.PIPE) as journal:
+            log = to_string(b"".join(itertools.islice(journal.stdout, 300)).decode("utf8"))
+            journal.kill()
     except:
         log = "ERROR"
     return log
