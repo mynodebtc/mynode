@@ -1232,25 +1232,35 @@ def install_application_tarball(app_data):
             time.sleep(1)
             run_linux_cmd(["sync"])
             check_app_download_hash(app_data, tarball)
+            # Unpacked, renamed and copied as the app user, who owns both folders
             run_linux_cmd(["sudo", "-u", linux_user, "tar", "-xvf", tarball, "-C", extract_dir + "/"])
-            # Root's from here, so the app's user cannot change what is checked and copied
-            run_linux_cmd(["chown", "root:root", extract_dir])
-            run_linux_cmd(["mv"] + glob.glob(extract_dir + "/*") + [extract_dir + "/app"])
+            run_linux_cmd(["sudo", "-u", linux_user, "mv"] + glob.glob(extract_dir + "/*") + [extract_dir + "/app"])
             if os.path.islink(extract_dir + "/app") or not os.path.isdir(extract_dir + "/app"):
                 raise ValueError("The download of {} is not a folder".format(app_data["short_name"]))
 
             # Move tarball contents to app folder
-            run_linux_cmd(["rsync", "-var", "--delete-after", extract_dir + "/app/", app_data["install_folder"] + "/"])
+            run_linux_cmd(["sudo", "-u", linux_user, "rsync", "-var", "--delete-after", extract_dir + "/app/", app_data["install_folder"] + "/"])
         finally:
             run_linux_cmd(["rm", "-rf", download_dir, extract_dir], ignore_failure)
 
     # Move additional app data to app installation folder
-    app_data_source = get_dynamic_app_dir() + "/" + app_data["short_name"] + "/app_data"
-    app_data_dest = app_data["install_folder"] + "/app_data"
-    run_linux_cmd(["rm", "-rf", app_data_dest])
-    if os.path.isdir(app_data_source):
-        run_linux_cmd(["cp", "-r", "-f", app_data_source, app_data_dest])
-        run_linux_cmd(["chown", "-R", "{}:{}".format(app_data["linux_user"], app_data["linux_user"]), app_data_dest])
+    install_application_data_files(app_data)
+
+# Puts the app's app_data folder in its install folder, in place of the one from before. The copy is
+# made next to the install folder, which belongs to the app user, and then moved in with its owner set.
+def install_application_data_files(app_data):
+    source = get_dynamic_app_dir() + "/" + app_data["short_name"] + "/app_data"
+    dest = app_data["install_folder"] + "/app_data"
+    run_linux_cmd(["rm", "-rf", dest])
+    if not os.path.isdir(source):
+        return
+    work_dir = tempfile.mkdtemp(prefix=".app_data_", dir=os.path.dirname(app_data["install_folder"]))
+    try:
+        run_linux_cmd(["cp", "-r", source, work_dir + "/app_data"])
+        run_linux_cmd(["chown", "-R", "{}:{}".format(app_data["linux_user"], app_data["linux_user"]), work_dir + "/app_data"])
+        os.rename(work_dir + "/app_data", dest)
+    finally:
+        run_linux_cmd(["rm", "-rf", work_dir], ignore_failure=True)
 
 def clear_installed_version(short_name):
     run_linux_cmd(["rm", "-rf", "/home/bitcoin/.mynode/{}_version".format(short_name)])
@@ -1614,13 +1624,8 @@ def init_dynamic_app(app_info):
     #log_message("  TODO: Install dockerfile???")
 
     # Move update app_data files of dynamic apps that have been installed
-    app_data_source = app_dir + "/app_data"
-    app_data_dest = app_info["install_folder"] + "/app_data"
-    if os.path.isdir(app_data_dest):
-        run_linux_cmd(["rm", "-rf", app_data_dest])
-        if os.path.isdir(app_data_source):
-            run_linux_cmd(["cp", "-r", "-f", app_data_source, app_data_dest])
-            run_linux_cmd(["chown", "-R", "{}:{}".format(app_info["linux_user"], app_info["linux_user"]), app_data_dest])
+    if os.path.isdir(app_info["install_folder"] + "/app_data"):
+        install_application_data_files(app_info)
 
     # Setup tor hidden service
     create_application_tor_service(app_info)

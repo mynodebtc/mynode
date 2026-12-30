@@ -793,7 +793,8 @@ echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE
 
 
 # Install JoinMarket and the MyNode version of JoinInBox (64-bit, on the Python for apps). Runs
-# in /home/joinmarket after the JoinInBox archive is extracted to ./joininbox.
+# in /home/joinmarket after the JoinInBox archive is extracted to ./joininbox. The
+# steps in that folder run as joinmarket, its owner.
 function install_joininbox_mynode() {
     local jm_dir=/home/joinmarket/joinmarket-clientserver
     local jm_python
@@ -804,12 +805,11 @@ function install_joininbox_mynode() {
              install.joinmarket-api.sh install.joinmarket.sh jam-remote menu.bitcoinrpc.sh \
              menu.jam.sh menu.orderbook.sh menu.update.advanced.sh menu.update.sh \
              set.bitcoinrpc.py set.password.sh set.ssh.sh standalone start.service.sh tor.newnym.py; do
-        rm -rf "/home/joinmarket/joininbox/scripts/$f"
+        sudo -u joinmarket rm -rf "/home/joinmarket/joininbox/scripts/$f"
     done
-    (cd /home/joinmarket/joininbox && git apply --check $JOININBOX_PATCH) || return 1
-    (cd /home/joinmarket/joininbox && git apply $JOININBOX_PATCH) || return 1
-    chown -R joinmarket:joinmarket /home/joinmarket/joininbox || return 1
-    chmod -R +x /home/joinmarket/joininbox/ || return 1
+    (cd /home/joinmarket/joininbox && sudo -u joinmarket git apply --check $JOININBOX_PATCH) || return 1
+    (cd /home/joinmarket/joininbox && sudo -u joinmarket git apply $JOININBOX_PATCH) || return 1
+    sudo -u joinmarket chmod -R +x /home/joinmarket/joininbox/ || return 1
     sudo -u joinmarket cp -rf /home/joinmarket/joininbox/scripts/* /home/joinmarket/ || return 1
     sudo -u joinmarket touch /home/joinmarket/joinin.conf || return 1
 
@@ -868,7 +868,7 @@ if should_install_app "joininbox"; then
             check_app_download joininbox.tar.gz joininbox $JOININBOX_VERSION "$JOININBOX_SHA256"
             sudo -u joinmarket tar -xvf joininbox.tar.gz
             sudo -u joinmarket rm joininbox.tar.gz
-            mv joininbox-* joininbox
+            sudo -u joinmarket mv -T joininbox-* joininbox
 
             if install_joininbox_mynode; then
                 echo $JOININBOX_PATCH_REVISION > $JOININBOX_PATCH_REVISION_FILE
