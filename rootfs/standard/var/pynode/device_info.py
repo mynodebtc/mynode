@@ -257,6 +257,18 @@ def upgrade_device_beta():
 def did_upgrade_fail():
     return os.path.isfile("/mnt/hdd/mynode/settings/upgrade_error")
 
+def get_upgrade_failed_step():
+    # What stopped the last upgrade, or the components it skipped (see mynode_post_upgrade.sh). Empty
+    # if it did not fail, or was interrupted.
+    if not did_upgrade_fail():
+        return ""
+    try:
+        with open("/mnt/hdd/mynode/settings/upgrade_failed_step", "r") as f:
+            step = "; ".join(f.read().splitlines())
+    except Exception:
+        return ""
+    return re.sub(r"[^ -~]", "", re.sub(r" +", " ", step))[:64]
+
 def did_os_packages_upgrade_fail():
     return settings_file_exists(OS_PACKAGES_UPGRADE_ERROR) and not is_upgrade_running()
 

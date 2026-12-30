@@ -15,6 +15,7 @@ LATEST_VERSION_URL="https://www.mynodebtc.com/device_api/get_latest_version.php?
 LATEST_BETA_VERSION_URL="https://www.mynodebtc.com/device_api/get_latest_version.php?type=${DEVICE_TYPE}&beta=1"
 UPGRADE_ERROR_FILE="/mnt/hdd/mynode/settings/upgrade_error"
 UPGRADE_INCOMPLETE_FILE="$MYNODE_RUN_DIR/upgrade_incomplete"
+UPGRADE_FAILED_STEP_FILE="/mnt/hdd/mynode/settings/upgrade_failed_step"
 LND_BACKUP_FOLDER="/home/bitcoin/lnd_backup/"
 LND_TLS_CERT_FILE="/mnt/hdd/mynode/lnd/tls.cert"
 LND_WALLET_FILE="/mnt/hdd/mynode/lnd/data/chain/bitcoin/mainnet/wallet.db"

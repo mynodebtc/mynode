@@ -16,15 +16,27 @@ echo "upgrading" > $MYNODE_STATUS_FILE
 
 # Components that fail to upgrade are skipped so the rest can finish, and are
 # recorded so the upgrade is reported as incomplete
-rm -f $UPGRADE_INCOMPLETE_FILE /tmp/upgrade_incomplete
+rm -f $UPGRADE_INCOMPLETE_FILE /tmp/upgrade_incomplete $UPGRADE_FAILED_STEP_FILE
 function upgrade_component_failed()
 {
     echo "$1"
     touch $UPGRADE_INCOMPLETE_FILE
+    echo "$1" >> $UPGRADE_FAILED_STEP_FILE || true
     # v0.3.54 and older keep this in /tmp, and their upgrade script is the one that runs this
     # script and checks it afterwards. Can be removed once upgrades from those versions are rare.
     touch /tmp/upgrade_incomplete || true
 }
+
+# Saves the step that stops this script, as "<line in this script>: <command>", for the check-in.
+# Bash gives the command as it is written here, with its variables not filled in.
+function save_failed_step()
+{
+    # Failures don't stop the script while "set -e" is off
+    [[ $- == *e* ]] || return 0
+    echo "${BASH_LINENO[${#FUNCNAME[@]}-2]}: ${1//[[:space:]]/ }" > $UPGRADE_FAILED_STEP_FILE || true
+}
+set -E
+trap 'save_failed_step "$BASH_COMMAND"' ERR
 
 # Shut down main services to save memory and CPU
 /usr/bin/mynode_stop_critical_services.sh

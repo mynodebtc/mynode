@@ -122,6 +122,7 @@ def check_in(check_for_updates):
                 "auto_upgrade_attempts": auto_upgrade_state["attempts"],
                 "auto_upgrade_last_result": last_result.get("result", "") if isinstance(last_result, dict) else "",
                 "upgrade_error": 1 if did_upgrade_fail() else 0,
+                "upgrade_failed_step": get_upgrade_failed_step(),
                 "api_version": 2,
             }
             
