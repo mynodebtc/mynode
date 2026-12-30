@@ -64,9 +64,11 @@ ufw default allow outgoing
 # Add firewall rules
 # Service ports are opened by "mynode-manage-apps openports" below: from the local network only,
 # or from anywhere for the services selected in Settings (see /var/pynode/firewall_info.py)
-ufw allow from 10.0.0.0/8 port 1900 to any      comment 'allow UPnP from router'
-ufw allow from 192.168.0.0/16 port 1900 to any  comment 'allow UPnP from router'
-ufw allow from 172.16.0.0/12 port 1900 to any   comment 'allow UPnP from router'
+# UPnP answers are UDP. The rules of earlier versions were for TCP too.
+for network in 10.0.0.0/8 192.168.0.0/16 172.16.0.0/12; do
+    ufw allow proto udp from $network port 1900 to any comment 'allow UPnP from router'
+    ufw --force delete allow from $network port 1900 to any || true
+done
 ufw allow from 172.17.0.0/16 to any port 28332 comment 'allow Dojo zmqrawblock'
 ufw allow from 172.28.0.0/16 to any port 28332 comment 'allow Dojo zmqrawblock'
 ufw allow from 172.17.0.0/16 to any port 28333 comment 'allow Dojo zmqrawtx'
