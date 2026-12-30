@@ -697,7 +697,6 @@ if [ "$USER" != "redis" ]; then
 fi
 chmod 700 /mnt/hdd/mynode/redis
 find /mnt/hdd/mynode/redis -type f -exec chmod 600 {} +
-chown -R redis:redis /etc/redis/
 #USER=$(stat -c '%U' /mnt/hdd/mynode/mongodb)
 #if [ "$USER" != "mongodb" ]; then
 #    chown -R mongodb:mongodb /mnt/hdd/mynode/mongodb

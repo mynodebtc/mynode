@@ -14,7 +14,8 @@ source /usr/share/mynode/mynode_config.sh
 # The character ranges below must mean ASCII, whatever locale this runs under
 export LC_ALL=C
 
-PASSWORD_CONF="/etc/redis/mynode_redis_password.conf"
+REDIS_CONF_DIR="/etc/redis"
+PASSWORD_CONF="$REDIS_CONF_DIR/mynode_redis_password.conf"
 APP_COPY="$APP_CREDENTIALS_DIR/lndhub/redis_password"
 
 # Redis and LNDHub can start at the same time
@@ -22,6 +23,17 @@ exec 9> /run/lock/mynode_redis_password.lock
 flock 9
 
 umask 077
+
+# Redis only reads its config. Its package gives the folder to Redis at an install or upgrade. The
+# folder is changed first, so nothing in it changes after that.
+mkdir -p "$REDIS_CONF_DIR"
+chown root:redis "$REDIS_CONF_DIR"
+chmod 750 "$REDIS_CONF_DIR"
+chown -R root:redis "$REDIS_CONF_DIR"
+find "$REDIS_CONF_DIR" -type f -exec chmod 640 {} +
+if [ -L "$PASSWORD_CONF" ] || [ ! -f "$PASSWORD_CONF" ]; then
+    rm -rf "$PASSWORD_CONF"   # Not one of this script
+fi
 
 password=""
 if [ -f "$PASSWORD_CONF" ]; then
@@ -38,10 +50,10 @@ if [ "$1" = "lndhub" ]; then
     chown lndhub:lndhub "$TMP_FILE"
     mv -fT "$TMP_FILE" "$APP_COPY"
 elif [ -z "$password" ] || [ "$(cat "$APP_COPY" 2> /dev/null)" != "$password" ]; then
-    mkdir -p "$(dirname "$PASSWORD_CONF")"
     password="$(< /dev/urandom tr -dc A-Za-z0-9 | head -c 48)"
     TMP_FILE="$(mktemp "${PASSWORD_CONF}.XXXXXX")" || exit 1
     echo "requirepass $password" > "$TMP_FILE"
-    chown redis:redis "$TMP_FILE"
-    mv -f "$TMP_FILE" "$PASSWORD_CONF"
+    chown root:redis "$TMP_FILE"
+    chmod 640 "$TMP_FILE"
+    mv -fT "$TMP_FILE" "$PASSWORD_CONF"
 fi
