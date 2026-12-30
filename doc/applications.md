@@ -129,6 +129,7 @@ A web app listens only on localhost, and nginx serves it on the app's public por
 - nginx listens on `http_port` (plain HTTP) and `https_port` (HTTPS) and proxies both to the localhost port. The `http_port` and `https_port` values in the JSON are these public ports, and tiles, Tor and the firewall all use them.
 - The app's own scripts that call its API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 - On the device, only nginx, root, `admin` and the app's own `linux_user` can connect to the localhost port, and to the network of the app's containers. Other accounts are refused, those of other apps too. The rules are made from the app definitions, in `update_app_port_rules()` in `var/pynode/firewall_info.py`.
+- An app that runs with an account of its own answers TCP connections on `internal_port` and `extra_ports` only. Its service can listen on another port, but connections to it time out, those from the device too. A helper process of the app can use a Unix socket instead.
 
 Set `internal_port` in the app JSON only when the app does not use the default (for example when it has no `http_port`), or to `null` for an app that does not follow this. `app_sdk/create.py check <app>` checks that every port the app publishes is `127.0.0.1:<internal_port>`, that the `nginx` setting can be used, and that no other app uses any of its ports.
 

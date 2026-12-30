@@ -63,6 +63,21 @@ FIREWALL_LEGACY_PORTS = ["6001", "6002", "6003", "8899", "8010:8019/tcp", "50194
 APP_PORT_CHAIN = "MYNODE_APPS"
 APP_PORT_ACCOUNTS = ["root", "www-data", "admin"]
 
+# The accounts of apps, and the ones below, answer TCP connections on their own ports only. These are
+# the ports that are not in an app's JSON. JoinMarket's daemon takes one of the next 100 ports when its
+# own is in use, and the ones for SNICKER and PayJoin are 1000 and 2000 lower; 8080 and 8082 are where
+# Tor reaches its onion services. The chain is in the raw table, which ufw leaves alone for IPv6 too.
+ANSWER_CHAIN = "MYNODE_ANSWERS"
+ANSWER_PORTS = {
+    "datum":      ["23334"],
+    "electrs":    ["4224", "50001"],
+    "joinmarket": ["8080", "8082", "25183:25283", "26183:26283", "26601", "27183:27283", "28183", "28283"],
+    "lndg":       ["9001"],
+    "redis":      ["6379"],
+}
+# Not limited. The owner can give Bitcoin and LND other ports in their config files.
+ANSWER_UNLIMITED_ACCOUNTS = APP_PORT_ACCOUNTS + ["bitcoin", "lnd"]
+
 
 def get_app_bridge_name(short_name):
     # The network of an app's containers, named as get_bridge_name() in mynode-app-docker does
@@ -76,8 +91,7 @@ def get_account_id(name):
         return None
 
 def get_app_port_rules(apps):
-    # The chain as iptables-restore reads it. An account that does not exist is left out, as one
-    # unknown name would refuse them all.
+    # An account that does not exist is left out, as one unknown name would refuse all the rules
     rules = []
     def allow(account, match=""):
         uid = get_account_id(account)
@@ -102,18 +116,47 @@ def get_app_port_rules(apps):
             # The setup of some apps runs on their container before its port is published
             allow(account, "-o {} ".format(get_app_bridge_name(app["short_name"])))
     refuse("-o mn-+ -p tcp ")
-    lines = ["-A {} {}".format(APP_PORT_CHAIN, rule) for rule in rules]
-    return "\n".join(["*filter", ":{} - [0:0]".format(APP_PORT_CHAIN)] + lines + ["COMMIT", ""])
+    return rules
+
+def get_answer_rules(apps):
+    ports = {account: list(account_ports) for account, account_ports in ANSWER_PORTS.items()}
+    for app in apps:
+        account = app.get("linux_user") or "bitcoin"
+        if app.get("package_errors") or account in ANSWER_UNLIMITED_ACCOUNTS:
+            continue
+        app_ports = ports.setdefault(account, [])
+        # Docker answers for containers, and nginx for static files and on the ports it serves
+        if app.get("docker") or (app.get("nginx") or {}).get("root"):
+            continue
+        web_ports = [str(app.get("http_port")), str(app.get("https_port"))]
+        for port in [app.get("internal_port")] + list(app.get("extra_ports") or []):
+            if str(port).isdigit() and str(port) not in web_ports + app_ports:
+                app_ports.append(str(port))
+    rules = []
+    for account in sorted(ports):
+        uid = get_account_id(account)
+        if uid != None:
+            for port in ports[account]:
+                rules.append("-p tcp --sport {} -m owner --uid-owner {} -j RETURN".format(port, uid))
+            rules.append("-m owner --uid-owner {} -j DROP".format(uid))
+    return rules
+
+def update_firewall_chain(command, table, chain, rules, match):
+    # Replaces the whole chain at once, then makes sure the matching packets go through it
+    hook = ["OUTPUT", "-p", "tcp"] + match + ["-j", chain]
+    lines = ["*" + table, ":{} - [0:0]".format(chain)] + ["-A {} {}".format(chain, rule) for rule in rules] + ["COMMIT", ""]
+    try:
+        subprocess.run([command + "-restore", "-w", "--noflush"], input="\n".join(lines).encode(), check=True)
+        if subprocess.call([command, "-w", "-t", table, "-C"] + hook, stderr=subprocess.DEVNULL) != 0:
+            subprocess.check_call([command, "-w", "-t", table, "-I"] + hook)
+    except Exception as e:
+        log_message("ERROR: Updating the {} rules of {} failed - {}".format(command, chain, str(e)))
 
 def update_app_port_rules(apps):
-    # Replaces the whole chain at once, then makes sure new connections go through it
-    hook = ["OUTPUT", "-p", "tcp", "--syn", "-j", APP_PORT_CHAIN]
-    try:
-        subprocess.run(["iptables-restore", "-w", "--noflush"], input=get_app_port_rules(apps).encode(), check=True)
-        if subprocess.call(["iptables", "-w", "-C"] + hook, stderr=subprocess.DEVNULL) != 0:
-            subprocess.check_call(["iptables", "-w", "-I"] + hook)
-    except Exception as e:
-        log_message("ERROR: Updating the rules for app ports failed - {}".format(str(e)))
+    update_firewall_chain("iptables", "filter", APP_PORT_CHAIN, get_app_port_rules(apps), ["--syn"])
+    answer_rules = get_answer_rules(apps)
+    for command in ["iptables", "ip6tables"]:
+        update_firewall_chain(command, "raw", ANSWER_CHAIN, answer_rules, ["--tcp-flags", "SYN,ACK", "SYN,ACK"])
 
 def get_firewall_public_overrides():
     for path in FIREWALL_PUBLIC_SETTINGS_FILES:
