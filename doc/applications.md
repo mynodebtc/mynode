@@ -279,6 +279,7 @@ What the app's service can use:
 | The rest of `/mnt/hdd`, `/opt/mynode` and `/var/lib/mynode` | Not there. A folder above something the app can use, such as `/mnt/hdd/mynode/settings`, looks empty except for that |
 | `/home` and `/root`, the app user's own home folder included | No access. An app installed in the home folder of its own account can list that folder in `read_paths`, and LND and its apps can list the `lnd` user's folders in `/home/bitcoin` |
 | The rest of the system, such as `/usr`, `/etc` and `/run` | Read, where the file permissions allow it |
+| The system bus (`/run/dbus`) | Not there, so `systemctl` and the like do not work for the app |
 | USB devices (`/dev/bus/usb`) and USB serial ports (`/dev/ttyACM*`, `/dev/ttyUSB*`) | Only with `"linux_user_groups": ["plugdev"]`, where the rules in `/etc/udev/rules.d` allow it. Also the ones plugged in later. Such an app sees the names in the device's `/dev`, but of the devices there it can open only these: `/dev/hidraw*` is refused, so an app uses libusb for a HID device |
 | Other hardware devices, root privileges and system administration calls | None |
 | The network | As without the sandbox |
@@ -303,7 +304,7 @@ ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sampleapp
 ```
 
-The install and uninstall scripts run outside the sandbox. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
+The install and uninstall scripts run outside the sandbox. What they leave running as the app's own user, or in its crontab, is ended when they are done. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
 
 The built-in apps in `application_info.json` are not in the sandbox by default. One joins by setting `sandbox` there, with the same rules. Electrum Server, JoinMarket, LND, Loop, Pool and Lightning Terminal do.
 

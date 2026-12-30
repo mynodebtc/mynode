@@ -11,7 +11,7 @@ from firewall_info import *
 from application_access import get_application_access
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
 from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_reserved_app_name, load_app_definition
-from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside
+from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside, has_own_account
 import copy
 import glob
 import re
@@ -19,6 +19,7 @@ import json
 import time
 import subprocess
 import os
+import pwd
 import stat
 import tempfile
 
@@ -954,6 +955,33 @@ def create_application_user(app_data):
             if group not in LINUX_USER_GROUPS:
                 log_message("  ERROR: linux_user_groups of {} has unknown group {}".format(app_data["short_name"], group))
 
+# Removes the account's crontab and ends its user manager, which run programs of the account outside
+# the app's service, also after a restart of the device
+def clear_user_autostart(username):
+    service = "user@{}.service".format(pwd.getpwnam(username).pw_uid)
+    for cmd in [["crontab", "-u", username, "-r"], ["loginctl", "disable-linger", username],
+                ["systemctl", "stop", service], ["systemctl", "reset-failed", service]]:
+        subprocess.call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+# No app uses a crontab or a user manager
+def clear_application_autostart(apps):
+    for username in sorted(set(app["linux_user"] for app in apps if has_own_account(app))):
+        files = [folder + username for folder in ["/var/spool/cron/crontabs/", "/var/lib/systemd/linger/"]]
+        if any(os.path.exists(f) for f in files) and linux_user_exists(username):
+            log_message("  Removing the crontab and user manager of {}".format(username))
+            clear_user_autostart(username)
+
+# Ends everything that runs as the app's own account, before its files are installed and after its install
+# script. The app's service has to be stopped. An account that something else uses too is left alone.
+def end_application_processes(app_data):
+    username = app_data["linux_user"]
+    if username != app_data["short_name"] or not linux_user_exists(username):
+        return
+    kill_all = ["runuser", "-u", username, "--", "/bin/bash", "-c", "kill -KILL -1"]
+    subprocess.call(kill_all, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    clear_user_autostart(username)
+    subprocess.call(kill_all, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
 def update_application_folder_owner(app_data):
     # Folders of an app that moved from the bitcoin user to its own user, or back, keep their old
     # owner until it is reinstalled, so hand them to the app's user
@@ -1634,6 +1662,7 @@ def init_dynamic_apps(short_name="all", need_drive=True):
         dynamic_apps = get_dynamic_app_definitions()
         restricted = update_service_restrictions(builtin_apps + dynamic_apps)
         update_service_sandboxes(get_sandboxed_builtin_apps(builtin_apps) + dynamic_apps, restricted)
+        clear_application_autostart(builtin_apps + dynamic_apps)
     except Exception as e:
         log_message("  ERROR: Error updating service restrictions ({})".format(str(e)))
 
@@ -1709,6 +1738,7 @@ def upgrade_dynamic_apps(short_name="all"):
                         try:
                             # Make app linux user
                             create_application_user(app_data)
+                            end_application_processes(app_data)
 
                             # Does any app user need extra groups/permissions
                             # ???
@@ -1725,7 +1755,10 @@ def upgrade_dynamic_apps(short_name="all"):
                             home_folder = app_data["install_folder"]
                             if app_data["linux_user"] == "root":
                                 home_folder = "/home/root"
-                            run_application_script(app_data, "install", home_folder)
+                            try:
+                                run_application_script(app_data, "install", home_folder)
+                            finally:
+                                end_application_processes(app_data)
 
                             # Get the image of an app whose container MyNode starts. The install
                             # script has run, so a folder that is built from is ready.
@@ -1800,6 +1833,7 @@ def uninstall_dynamic_app(short_name):
 
     # Disable service
     disable_service(short_name)
+    end_application_processes(app_data)
 
     # Delete SD card folder
     run_linux_cmd(["rm", "-rf", app_data["install_folder"]])
