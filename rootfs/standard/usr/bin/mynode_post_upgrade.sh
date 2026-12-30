@@ -105,6 +105,10 @@ if ! skip_base_upgrades ; then
 
         # Migrate buster repos to archive
         sed -i 's|deb.debian.org/debian|archive.debian.org/debian|g' /etc/apt/sources.list
+        # Security updates and Raspbian (32-bit) can use other servers, so match the release name.
+        # Raspbian has its own archive.
+        sed -i -E 's#(https?://)[^[:space:]]+([[:space:]]+buster/updates[[:space:]])#\1archive.debian.org/debian-security\2#' /etc/apt/sources.list
+        sed -i -E 's#(https?://)[^[:space:]]+/raspbian/?([[:space:]]+buster[[:space:]]+main)#\1legacy.raspbian.org/raspbian/\2#' /etc/apt/sources.list
 
         # Migrate old buster backports to archive
         sed -i 's|deb.debian.org/debian buster-backports|archive.debian.org/debian buster-backports|g' /etc/apt/sources.list
