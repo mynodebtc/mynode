@@ -2130,6 +2130,48 @@ def reset_tor_connections():
     os.system("rm -f /var/lib/tor/state /var/lib/tor/cached-*")
     start_service("tor@default")
 
+# Tor's service runs whether or not Tor can reach the Tor network. Connecting takes up to a few minutes.
+TOR_CONNECT_TIME = 5 * 60
+
+def get_tor_control_info(*names):
+    # Values from Tor's control port, by name. Raises an exception if Tor does not answer.
+    import socket
+    with open("/var/run/tor/control.authcookie", "rb") as f:
+        cookie = f.read().hex()
+    reply = b""
+    with socket.create_connection(("127.0.0.1", 9051), timeout=1) as s:
+        s.sendall("AUTHENTICATE {}\r\nGETINFO {}\r\nQUIT\r\n".format(cookie, " ".join(names)).encode())
+        while b"closing connection" not in reply:
+            data = s.recv(4096)
+            if not data:
+                break
+            reply += data
+    info = dict(re.findall(r"^250-([^=\r]+)=([^\r]*)", to_string(reply), re.MULTILINE))
+    return {name: info[name] for name in names}
+
+def get_tor_connection():
+    # "connected", "connecting", "not_connected" or "unknown" (Tor does not answer), and how far Tor got in
+    # percent. It stays at 100 when Tor loses its connection later. Tor notices that after a few minutes.
+    try:
+        info = get_tor_control_info("status/bootstrap-phase", "network-liveness", "uptime")
+        percent = int(re.search("PROGRESS=([0-9]+)", info["status/bootstrap-phase"]).group(1))
+        uptime = int(info["uptime"])
+    except Exception:
+        return "unknown", 0
+    if percent == 100:
+        return "not_connected" if info["network-liveness"] == "down" else "connected", percent
+    return "connecting" if uptime < TOR_CONNECT_TIME else "not_connected", percent
+
+def get_tor_connection_status():
+    # Status text and color while Tor runs without a connection, otherwise None
+    if get_service_status_code("tor@default") == 0:
+        state, percent = get_tor_connection()
+        if state == "connecting":
+            return "Connecting, {}%".format(percent), "yellow"
+        if state == "not_connected":
+            return "Not connected", "red"
+    return None
+
 def is_tor_remote_access_enabled():
     return not settings_file_exists("tor_remote_access_disabled")
 

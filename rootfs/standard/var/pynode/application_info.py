@@ -609,6 +609,10 @@ def get_application_status_special(short_name):
             return "Running"
         else:
             return "Setting up..."
+    elif short_name == "tor":
+        tor_status = get_tor_connection_status()
+        if tor_status != None:
+            return tor_status[0]
     elif short_name == "electrs":
         return get_electrs_status()
     elif short_name in ["btcrpcexplorer", "mempool"]:
@@ -670,6 +674,10 @@ def get_application_status_color_special(short_name):
             return "yellow"
     elif short_name == "lnd":
         return get_lnd_status_color()
+    elif short_name == "tor":
+        tor_status = get_tor_connection_status()
+        if tor_status != None:
+            return tor_status[1]
     elif short_name == "mempool":
         # It stops at the first new block until Bitcoin's transaction index is complete
         if get_service_status_code("mempool") == 0 and get_bitcoin_tx_index_percent() != None:

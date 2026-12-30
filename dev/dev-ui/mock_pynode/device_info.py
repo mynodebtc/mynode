@@ -233,6 +233,15 @@ def get_memory_pressure():
     return MEMORY_STATES[get_knob("memory", {}).get("state", "ok")][1]
 
 
+# States of Tor's connection, set with /dev/tor
+TOR_CONNECTIONS = {"connected": ("connected", 100), "connecting": ("connecting", 45),
+                   "not_connected": ("not_connected", 5), "lost": ("not_connected", 100)}
+
+
+def get_tor_connection():
+    return TOR_CONNECTIONS[get_knob("tor", {}).get("state", "connected")]
+
+
 # Patch overrides into the real namespace so intra-module calls and
 # star-import copies both resolve to the mocks.
 _real.get_system_uptime_in_seconds = get_system_uptime_in_seconds
@@ -246,6 +255,7 @@ _real.get_debian_version = get_debian_version
 _real.get_tor_version = get_tor_version
 _real.get_kernel_version = get_kernel_version
 _real.get_device_temp = get_device_temp
+_real.get_tor_connection = get_tor_connection
 _real.get_memory_info = get_memory_info
 _real.get_memory_pressure = get_memory_pressure
 _real.get_local_ip = get_local_ip

@@ -324,11 +324,17 @@ def check_nodejs():
                       link=("/settings#mynode", "Settings"))
     return _check("NodeJS", "ok", "Version {}".format(version))
 
-def check_tor_version():
+def check_tor():
     try:
         version = get_tor_version()
     except Exception:
         return None
+    # A Tor service that does not run shows in the Services check
+    if get_service_status_code("tor@default") == 0:
+        state, percent = get_tor_connection()
+        if state == "not_connected":
+            problem = "lost its connection to the Tor network" if percent == 100 else "could not connect to the Tor network (stuck at {}%)".format(percent)
+            return _check("Tor", "error", "Tor is running, but {}. Its log is in Service Status below.".format(problem))
     if version.startswith("0.4.8"):
         return _check("Tor", "warning", "Tor {} is out of date. Reflash your OS drive to get a newer version.".format(version))
     return _check("Tor", "ok", "Version {}".format(version))
@@ -352,7 +358,7 @@ HEALTH_CHECKS = [
     check_server_connection,
     check_operating_system,
     check_nodejs,
-    check_tor_version,
+    check_tor,
 ]
 
 def get_health_checks(max_age=0):

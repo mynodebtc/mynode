@@ -8,6 +8,7 @@
     "mempool": "running",
     "rtl": "running",
     "thunderhub": "running",
+    "tor": "running",
     "tor@default": "running",
     "nginx": "running",
     "www": "running",

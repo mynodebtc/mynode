@@ -498,6 +498,16 @@ def dev_memory():
     return _ok(memory=state)
 
 
+@mynode_dev.route("/dev/tor")
+def dev_tor():
+    """Tor's connection: connected, connecting, not_connected (since its start), lost (later)."""
+    state = request.args.get("state", "connected")
+    if state not in device_info.TOR_CONNECTIONS:
+        return jsonify({"result": "error", "message": "unknown state", "valid": list(device_info.TOR_CONNECTIONS)}), 400
+    set_knob("tor", {"state": state})
+    return _ok(tor=state)
+
+
 @mynode_dev.route("/dev/drive")
 def dev_drive():
     knob = get_knob("drive", {"data": "61%", "os": "34%"})
@@ -590,6 +600,7 @@ def dev_reset():
     set_knob("misc", {"starting": False})
     set_knob("kernel", {})
     set_knob("memory", {})
+    set_knob("tor", {})
     set_knob("wallets", {})
     set_knob("tx_index", {})
     _set_rejected_chain(False)

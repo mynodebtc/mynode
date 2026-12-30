@@ -204,6 +204,7 @@ def page_status():
     running_containers = get_docker_running_containers()
 
     health_checks = get_health_checks()
+    tor_connection_status = get_tor_connection_status() or (get_service_status_basic_text("tor@default"), get_service_status_color("tor@default"))
 
     templateData = {
         "title": "Status",
@@ -256,8 +257,8 @@ def page_status():
         "lit_status": get_service_status_basic_text("lit"),
         "lit_status_color": get_service_status_color("lit"),
         #"tor_status_log": tor_status_log,
-        "tor_status": get_service_status_basic_text("tor@default"),
-        "tor_status_color": get_service_status_color("tor@default"),
+        "tor_status": tor_connection_status[0],
+        "tor_status_color": tor_connection_status[1],
         #"electrs_status_log": electrs_status_log,
         "electrs_status": get_service_status_basic_text("electrs"),
         "electrs_status_color": get_service_status_color("electrs"),
