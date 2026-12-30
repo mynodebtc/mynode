@@ -118,6 +118,10 @@ if ! skip_base_upgrades ; then
         # The Tor Project no longer serves bullseye
         sed -i '/^deb https:\/\/deb.torproject.org/d' /etc/apt/sources.list
         sed -i '/^deb-src https:\/\/deb.torproject.org/d' /etc/apt/sources.list
+
+        # Migrate bullseye security updates to archive. The usual servers still list the packages, but
+        # no longer have them. Matches the release name, since images use different servers and paths.
+        sed -i -E 's#(https?://)[^[:space:]]+([[:space:]]+bullseye-security[[:space:]])#\1archive.debian.org/debian-security\2#' /etc/apt/sources.list
     fi
     # NodeSource removed its per-codename repos (e.g. "node_18.x bookworm main"), which now 404 and
     # make apt-get update fail. Move an old entry to "nodistro", keeping its Node version, before updating.
