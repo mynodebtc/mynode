@@ -26,6 +26,9 @@
 
 source /usr/share/mynode/mynode_config.sh
 
+# New files are root's alone, until they get their owner and mode
+umask 077
+
 APPS_DIR=/usr/share/mynode_apps
 BUILTIN_APPS_FILE=/usr/share/mynode/application_info.json
 # The Bitcoin RPC logins of apps (mynode_gen_bitcoin_config.sh has this path too)
