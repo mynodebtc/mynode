@@ -5,8 +5,9 @@ source /usr/share/mynode/mynode_config.sh
 set -x
 set -e
 
-# Only the explorer uses this folder
-chmod 700 /opt/mynode/btcrpcexplorer
+# Only the explorer uses these folders. It keeps its login token and its cache in the second one.
+chmod 700 /opt/mynode/btcrpcexplorer /mnt/hdd/mynode/btcrpcexplorer
+rm -f /opt/mynode/btcrpcexplorer/token
 
 # The settings are made from MyNode's template each time the explorer starts
 install -m 600 /usr/share/mynode_apps/btcrpcexplorer/app_data/btcrpcexplorer_env /opt/mynode/btcrpcexplorer/.env

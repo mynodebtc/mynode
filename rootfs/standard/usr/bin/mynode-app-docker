@@ -14,6 +14,7 @@
 #
 # app_sdk/create.py loads this file to check an app with the same rules.
 
+import io
 import os
 import re
 import sys
@@ -23,6 +24,7 @@ import stat
 import time
 import signal
 import hashlib
+import tarfile
 import subprocess
 from argparse import ArgumentParser
 
@@ -61,12 +63,24 @@ PLATFORM_FILES = {
 # monitors the device itself (Netdata). The kernel still decides what the app's user may read there.
 HOST_MONITOR_PATHS = ["/etc/group", "/etc/passwd", "/proc", "/sys"]
 
+# "device_runtime": the app's install folder runs with the device's own programs and libraries, such as
+# Node and Python. Its container gets that folder and these paths, read-only, in an image that is empty
+# apart from a few folders and the same for every app. A path the device does not have is left out.
+# Docker's --init needs /sbin for itself, and Python finds libraries with the ldconfig there.
+# The image is only made when it is missing: raise its number when the folders or links change.
+RUNTIME_IMAGE = "mynode_runtime:1"
+RUNTIME_IMAGE_FOLDERS = ["dev", "etc", "proc", "run", "sbin", "sys", "tmp", "var"]
+RUNTIME_IMAGE_LINKS = {"sbin/ldconfig": "/usr/sbin/ldconfig"}
+RUNTIME_PATHS = ["/bin", "/etc/alternatives", "/etc/group", "/etc/ld.so.cache", "/etc/localtime", "/etc/nsswitch.conf",
+                 "/etc/passwd", "/etc/ssl", "/lib", "/lib32", "/lib64", "/usr"]
+
 # Every setting of the block and its value when left out. An app with several containers has a
 # list of such blocks in "containers", each with a "name" as well.
 DOCKER_DEFAULTS = {
-    "image": None,              # always the container's name on the device, so apps leave it out
+    "image": None,              # MyNode names it (see get_image_name), so apps leave it out
     "pull": None,
     "build": False,
+    "device_runtime": False,
     "container_port": None,
     "data_path": None,
     "data_folder": None,        # the app's data folder itself
@@ -116,7 +130,7 @@ def get_containers(app):
         settings = dict(DOCKER_DEFAULTS, name=None)
         settings.update(container)
         if settings["image"] == None:
-            settings["image"] = get_container_name(app, settings)
+            settings["image"] = get_image_name(app, settings)
         containers.append(settings)
     return containers
 
@@ -125,6 +139,10 @@ def get_container_name(app, settings):
     if settings["name"] == None:
         return app.get("short_name")
     return "{}-{}".format(app.get("short_name"), settings["name"])
+
+# An image pulled or built for the app has the container's name
+def get_image_name(app, settings):
+    return RUNTIME_IMAGE if settings["device_runtime"] == True else get_container_name(app, settings)
 
 # What is wrong with the app's docker block, as a list of messages. Empty when it can be started.
 def check_docker_block(app):
@@ -183,8 +201,8 @@ def check_docker_block(app):
 
 def check_container(app, settings):
     errors = []
-    if settings["image"] != get_container_name(app, settings):
-        errors.append("docker image can only be {}: leave it out".format(get_container_name(app, settings)))
+    if settings["image"] != get_image_name(app, settings):
+        errors.append("docker image can only be {}: leave it out".format(get_image_name(app, settings)))
     if settings["pull"] != None:
         if not isinstance(settings["pull"], str) or get_pull_source(settings, "1") == None:
             errors.append("docker pull must be repository:tag, such as myorg/myapp:{VERSION}")
@@ -192,6 +210,11 @@ def check_container(app, settings):
             errors.append("docker pull and build cannot both be set")
     if not isinstance(settings["build"], bool):
         errors.append("docker build must be true or false")
+    if settings["device_runtime"] == True:
+        if settings["pull"] != None or settings["build"] == True:
+            errors.append("docker device_runtime cannot be used with pull or build")
+        if not isinstance(settings["command"], list) or not is_container_path((settings["command"] or [None])[0]):
+            errors.append("docker device_runtime needs command, starting with the full path of a program such as /usr/bin/node")
     if settings["container_port"] != None:
         if not is_port(settings["container_port"]):
             errors.append("docker container_port must be a port number")
@@ -222,6 +245,8 @@ def check_container(app, settings):
                 mounts.append(path)
     if settings["host_monitor"] == True:
         mounts += ["/host" + path for path in HOST_MONITOR_PATHS]
+    if settings["device_runtime"] == True:
+        mounts += RUNTIME_PATHS + ["{}/{}".format(INSTALL_DIR, app.get("short_name"))]
     if not isinstance(settings["tmpfs"], list) or not all(is_container_path(p) for p in settings["tmpfs"]):
         errors.append("docker tmpfs must be a list of paths in the container, such as /tmp")
     else:
@@ -236,7 +261,7 @@ def check_container(app, settings):
         errors.append("docker env values must be strings, numbers, true or false")
     if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
         errors.append("docker command must be a list of strings")
-    for key in ["host_access", "host_monitor", "writable_root", "setup", "terminal"]:
+    for key in ["device_runtime", "host_access", "host_monitor", "writable_root", "setup", "terminal"]:
         if not isinstance(settings[key], bool):
             errors.append("docker {} must be true or false".format(key))
     if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
@@ -338,6 +363,11 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
         args += ["--publish", "127.0.0.1:{}:{}".format(get_internal_port(app), settings["container_port"])]
     if settings["host_access"]:
         args.append("--add-host=host.docker.internal:host-gateway")
+    if settings["device_runtime"]:
+        # --init starts a small program first that passes signals on and ends what the app leaves behind
+        args += ["--init", "--workdir", get_install_folder(app)]
+        for path in [p for p in RUNTIME_PATHS if os.path.exists(p)] + [get_install_folder(app)]:
+            args += ["--mount", "type=bind,src={0},dst={0},readonly".format(path)]
     if settings["data_path"] != None:
         args += ["--mount", "type=bind,src={},dst={}".format(get_data_folder(app, settings), settings["data_path"])]
     if settings["credentials_path"] != None:
@@ -395,6 +425,10 @@ def check_host_paths(app, settings):
             return os.lstat(path)
         except OSError:
             return None
+    if settings["device_runtime"]:
+        info = mode_of(get_install_folder(app))
+        if info == None or not stat.S_ISDIR(info.st_mode):
+            fail("{} is not a folder".format(get_install_folder(app)))
     if settings["data_path"] != None:
         folder = get_storage_folder(app)
         for part in [None] + (settings["data_folder"] or "").split("/"):
@@ -461,6 +495,29 @@ def make_network(app):
         if docker_quiet(["network", "create", "--opt", option, network]) != 0:
             fail("cannot create the network {}".format(network))
 
+# Made when an app first needs it, so an app with device_runtime starts without being installed again
+# when Docker has lost its images
+def make_runtime_image(app):
+    if not any(settings["device_runtime"] for settings in get_containers(app)):
+        return
+    if docker_quiet(["image", "inspect", RUNTIME_IMAGE]) == 0:
+        return
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        for name in RUNTIME_IMAGE_FOLDERS:
+            folder = tarfile.TarInfo(name)
+            folder.type = tarfile.DIRTYPE
+            folder.mode = 0o755
+            tar.addfile(folder)
+        for name, target in RUNTIME_IMAGE_LINKS.items():
+            link = tarfile.TarInfo(name)
+            link.type = tarfile.SYMTYPE
+            link.linkname = target
+            tar.addfile(link)
+    result = subprocess.run([DOCKER, "import", "-", RUNTIME_IMAGE], input=archive.getvalue(), stdout=subprocess.DEVNULL, env=FIXED_ENV)
+    if result.returncode != 0:
+        fail("cannot make the image {}".format(RUNTIME_IMAGE))
+
 def get_checked_user_ids(app):
     user_ids = get_user_ids(app["linux_user"])
     if user_ids == None:
@@ -503,6 +560,7 @@ def run(app):
     # A container left over from an unclean stop holds the name
     remove_containers(app)
     make_network(app)
+    make_runtime_image(app)
     if len(containers) > 1:
         sys.exit(run_together(app, containers, user_ids))
     command = get_start_command(app, containers[0], user_ids, open_env_file(app, containers[0]))
@@ -598,6 +656,7 @@ def setup_start(app):
     env_path = None if env_fd == None else "/dev/fd/{}".format(env_fd)
     docker_quiet(["rm", "-f", name])
     make_network(app)
+    make_runtime_image(app)
     # Docker's error, if any, shows; the container's ID does not
     sys.stdout.flush()
     with open(os.devnull, "w") as devnull:
@@ -632,6 +691,9 @@ def setup_stop(app):
 def remove_images(app):
     names = []
     for settings in get_containers(app):
+        if settings["device_runtime"]:
+            # Other apps use it too
+            continue
         names.append(settings["image"].split(":")[0])
         if settings["pull"] != None:
             # A name without an owner, such as mariadb, may be in use by something else too
@@ -711,8 +773,8 @@ def get_pull_reference(app, settings, version, pins, custom):
 def install(app, version, pins, custom):
     containers = get_containers(app)
     for settings in containers:
-        if settings["pull"] == None and not settings["build"]:
-            fail("{} has no pull or build setting to get its image with".format(get_container_name(app, settings)))
+        if settings["pull"] == None and not settings["build"] and not settings["device_runtime"]:
+            fail("{} has no pull, build or device_runtime setting to get its image with".format(get_container_name(app, settings)))
     if version == None or not TAG_REGEX.match(version):
         fail("install needs --version")
     if get_user_ids(app["linux_user"]) == None:

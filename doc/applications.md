@@ -89,7 +89,7 @@ This is the systemd service file that will launch your application. Updating the
 - **Lines that start with `+`** run as root and can only be MyNode's own steps, for this app: `wait_on_bitcoin.sh`, `wait_on_lnd.sh`, `mynode_app_credentials.sh prepare` (see Bitcoin and Lightning Access), `mynode_app_address.sh`, and `mynode-app-docker` for a Docker app (see Docker Launcher). Without Docker they go through `mynode_root_step.sh` (see Sandbox).
 - **`Wants=` and `After=`** can have MyNode's services and the apps in `installed_app_dependencies`.
 - **Variables** go on the `ExecStart` line, `ExecStart=/usr/bin/env PORT=17000 /usr/bin/node app.js`, not in `Environment=`. `EnvironmentFile=` can be the app's `bitcoin_rpc.env` or `/run/mynode/sampleapp.env`, both with a dash in front.
-- **The other settings** it can have are `Description`, `WorkingDirectory`, `UMask` (0022, 0027 or 0077), `Type`, `KillMode`, `Restart`, `RestartSec`, `TimeoutSec`, `LimitNOFILE`, `StandardOutput` and `StandardError` (journal), `SyslogIdentifier`, the `Exec` lines with one command each and no quotes around the command itself, and `WantedBy=multi-user.target`. A line cannot go on in the next one.
+- **The other settings** it can have are `Description`, `WorkingDirectory`, `UMask` (0022, 0027 or 0077), `Type`, `KillMode`, `Restart`, `RestartSec`, `TimeoutSec`, `SuccessExitStatus` (143), `LimitNOFILE`, `StandardOutput` and `StandardError` (journal), `SyslogIdentifier`, the `Exec` lines with one command each and no quotes around the command itself, and `WantedBy=multi-user.target`. A line cannot go on in the next one.
 
 An app that has to know the addresses it can be opened at runs `mynode_app_address.sh`, which writes them to `/run/mynode/sampleapp.env`: `APP_ADDRESSES` has all of them, separated by commas, and `APP_PUBLIC_ADDRESS` the Tor address, or the local IP when Tor remote access is off. Terminal is an example:
 ```
@@ -359,6 +359,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | --- | --- | --- |
 | <sub>`pull` | <sub>none | <sub>The image to download when the app is installed, as `repository:tag`, where `{VERSION}` in the tag is the app's version. It is pulled by the digest in `IMAGE_DIGEST` under `install_env_vars` (see Pinning Downloads). A version the user picked on the Manage Apps page has no digest and is pulled by its tag. |
 | <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool, Netdata and PyBlock start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
+| <sub>`device_runtime` | <sub>false | <sub>Instead of `pull` or `build`: runs the files the install script put in the install folder, with the device's own programs and libraries (see The device's own runtime below). Needs `command`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
 | <sub>`data_folder` | <sub>none | <sub>A folder inside the app's data folder, such as `mysql/data`, to give the container as `data_path` instead of the whole folder. It must exist, so the pre-start script makes it. |
@@ -380,6 +381,26 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 MyNode gets the image when the app is installed, never at start, and gives it the container's name: the app's short name.
 
 Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
+
+**The device's own runtime.** An app that is installed on the device without Docker, such as a Node or Python app, can still run in a container, without an image of its own. With `device_runtime`, MyNode starts the app in an image that is empty and the same for every app, and gives it, read-only, the app's install folder at its own path, the device's `/usr` and the few files in `/etc` that programs need. BTC RPC Explorer is an example:
+
+```
+"docker": {
+    "device_runtime": true,
+    "command": ["/usr/bin/node", "./bin/www"],
+    "container_port": 3002,
+    "data_path": "/data",
+    "host_access": true
+}
+```
+
+The command starts in the install folder. The app differs in three ways from one that runs without a container:
+
+- It listens on `0.0.0.0:<container_port>`, not on `127.0.0.1:<internal_port>`, where MyNode publishes that port.
+- `127.0.0.1` is the container itself. The app reaches Bitcoin, LND's gRPC and REST APIs and Electrum Server at `host.docker.internal`, with `host_access`.
+- It cannot write to its install folder. Files it makes go in `data_path`. The pre-start script can still write settings into the install folder, as it runs outside the container.
+
+Its service has `SuccessExitStatus=143`, the code most programs end with when they are stopped, so that a stopped app is not listed as failed. Leave `requires_docker_image_installation` out: the install script does not change, and there is no image to get.
 
 **Several containers.** An app that needs more than one lists them in `containers`, each with a `name` and the settings above, and has nothing else in `docker`:
 

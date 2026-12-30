@@ -270,7 +270,7 @@ def get_app_settings_errors(app, other_apps, shipped):
 SERVICE_SETTINGS = {
     "Unit": ["Description", "Wants", "After", "ConditionPathExists"],
     "Service": ["User", "Group", "WorkingDirectory", "EnvironmentFile", "UMask", "Type", "KillMode", "Restart", "RestartSec",
-                "TimeoutSec", "LimitNOFILE", "StandardOutput", "StandardError", "SyslogIdentifier",
+                "TimeoutSec", "SuccessExitStatus", "LimitNOFILE", "StandardOutput", "StandardError", "SyslogIdentifier",
                 "ExecStartPre", "ExecStart", "ExecStartPost", "ExecStop", "ExecStopPost"],
     "Install": ["WantedBy"],
 }
@@ -312,6 +312,9 @@ def get_service_line_error(app, key, value):
     elif key == "UMask":
         if value not in ["0022", "0027", "0077"]:
             return "UMask cannot be {}".format(value)
+    elif key == "SuccessExitStatus":
+        if value != "143":
+            return "SuccessExitStatus cannot be {}".format(value)
     elif key in ["StandardOutput", "StandardError"]:
         if value not in ["journal", "syslog"]:
             return "{} cannot be {}".format(key, value)

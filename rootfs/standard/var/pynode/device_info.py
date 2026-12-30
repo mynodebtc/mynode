@@ -2276,7 +2276,7 @@ def read_sso_token_file(filename):
 
 def get_sso_token(short_name):
     if short_name == "btcrpcexplorer":
-        token = read_sso_token_file("/opt/mynode/btcrpcexplorer/token")
+        token = read_sso_token_file("/mnt/hdd/mynode/btcrpcexplorer/token")
     else:
         token = "UNKNOWN_APP"
     return to_string(token)

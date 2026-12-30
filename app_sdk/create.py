@@ -422,7 +422,7 @@ def check_app_docker(short_name, app_dir, app_data):
         return errors
     containers = launcher.get_containers(app_data)
 
-    if not app_data.get("requires_docker_image_installation"):
+    if any(not c["device_runtime"] for c in containers) and not app_data.get("requires_docker_image_installation"):
         errors.append("docker is set, but requires_docker_image_installation is false")
     gets_credentials = app_data.get("bitcoin_rpc_methods") or app_data.get("lnd_permissions") or app_data.get("loop_macaroon")
     if any(c["credentials_path"] != None for c in containers) and not gets_credentials:
@@ -436,8 +436,8 @@ def check_app_docker(short_name, app_dir, app_data):
             digest_name = "{}_IMAGE_DIGEST".format(container["name"].upper().replace("-", "_"))
             if os.path.isdir(os.path.join(os.path.dirname(app_dir), "{}-{}".format(short_name, container["name"]))):
                 errors.append("{} has the name of another app".format(label))
-        if container["pull"] == None and not container["build"]:
-            errors.append("{} needs pull or build, so MyNode can get the image when the app is installed".format(label))
+        if container["pull"] == None and not container["build"] and not container["device_runtime"]:
+            errors.append("{} needs pull or build, so MyNode can get the image when the app is installed, or device_runtime".format(label))
         if container["pull"] != None:
             image, tag_template = container["pull"].split(":", 1)
             if [digest_name, image, tag_template] not in get_marketplace_docker_images(short_name):
