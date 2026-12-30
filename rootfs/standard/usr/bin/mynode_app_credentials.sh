@@ -387,8 +387,9 @@ copy_loop_macaroon() {
         network=testnet
     fi
     rm -f "$file" "$file.tmp"
-    # Read as Loop's user, since the folder is not root's
-    if runuser -u lnd -- cat "/mnt/hdd/mynode/loop/$network/loop.macaroon" > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
+    # The folder is not root's, so only a file of a sensible size counts
+    if dd if="/mnt/hdd/mynode/loop/$network/loop.macaroon" iflag=nofollow,nonblock bs=64k count=1 status=none \
+          > "$file.tmp" 2> /dev/null && [ -s "$file.tmp" ]; then
         set_file_owner "$file.tmp"
         mv -f "$file.tmp" "$file"
     else

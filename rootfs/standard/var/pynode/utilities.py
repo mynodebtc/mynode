@@ -88,12 +88,13 @@ def get_file_contents(filename):
     return to_bytes(contents)
 
 # Reads a file from a folder that belongs to another user. Returns its bytes, or None if it is not a
-# regular file of at most max_size bytes.
-def read_regular_file(filename, max_size):
+# regular file of at most max_size bytes, or not a file of the owner, when one is given.
+def read_regular_file(filename, max_size, owner=None):
     fd = None
     try:
         fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or (owner and info.st_uid != pwd.getpwnam(owner).pw_uid):
             return None
         with os.fdopen(fd, "rb") as f:
             fd = None

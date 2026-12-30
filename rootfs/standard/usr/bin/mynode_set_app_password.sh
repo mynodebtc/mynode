@@ -22,8 +22,16 @@ function save_user_set_as_app_user() {
     runuser -u "$1" -- /bin/bash -e -c 'source /usr/share/mynode/mynode_functions.sh; save_app_password_user_set "$1"' bash "$1"
 }
 
+# Nothing else runs as the app's user while its files are changed. The app starts again at the end,
+# also when the change fails. LndBoss runs in a container, so it can stay on.
+function stop_app_until_exit() {
+    trap 'rc=$?; systemctl is-enabled --quiet "$APP" && systemctl start --no-block "$APP" || true; exit $rc' EXIT
+    systemctl stop "$APP"
+}
+
 case "$APP" in
     rtl)
+        stop_app_until_exit
         # Run as RTL's own user
         export RTL_PASSWORD="$PASSWORD"
         runuser -u rtl -- /usr/bin/mynode-python - <<'EOF'
@@ -40,9 +48,9 @@ with open(path, "w") as f:
 EOF
         unset RTL_PASSWORD
         save_user_set_as_app_user rtl
-        systemctl try-restart --no-block rtl
         ;;
     thunderhub)
+        stop_app_until_exit
         # Run as Thunderhub's own user
         export THUNDERHUB_PASSWORD="$PASSWORD"
         runuser -u thunderhub -- /usr/bin/mynode-python - <<'EOF'
@@ -60,18 +68,26 @@ with open(path, "w") as f:
 EOF
         unset THUNDERHUB_PASSWORD
         save_user_set_as_app_user thunderhub
-        systemctl try-restart --no-block thunderhub
         ;;
     lndg)
-        # Run as LNDg's own user, with the password on stdin
-        cd /opt/mynode/lndg
-        printf '%s' "$PASSWORD" | sudo -u lndg .venv/bin/python manage.py shell -c "
-import sys
-from django.contrib.auth import get_user_model
-admin = get_user_model().objects.get(username='admin')
-admin.set_password(sys.stdin.read())
-admin.save()
-"
+        stop_app_until_exit
+        # Run as LNDg's own user, but not with LNDg's own programs. The hash is in the format of
+        # Django's PBKDF2PasswordHasher, which LNDg uses (and pre_lndg.sh checks).
+        export LNDG_PASSWORD="$PASSWORD"
+        runuser -u lndg -- /usr/bin/mynode-python - <<'EOF'
+import base64, hashlib, os, secrets, sqlite3
+ITERATIONS = 1000000
+salt = secrets.token_hex(16)
+digest = hashlib.pbkdf2_hmac("sha256", os.environ["LNDG_PASSWORD"].encode("utf-8"), salt.encode("ascii"), ITERATIONS)
+value = "pbkdf2_sha256${}${}${}".format(ITERATIONS, salt, base64.b64encode(digest).decode("ascii"))
+# rw: never creates a missing database
+db = sqlite3.connect("file:/mnt/hdd/mynode/lndg/data/db.sqlite3?mode=rw", uri=True)
+with db:
+    count = db.execute("UPDATE auth_user SET password = ? WHERE username = 'admin'", (value,)).rowcount
+if count != 1:
+    raise SystemExit("LNDg has no admin user")
+EOF
+        unset LNDG_PASSWORD
         save_user_set_as_app_user lndg
         ;;
     lndboss)
@@ -96,10 +112,8 @@ EOF
         save_user_set_as_app_user lndboss
         ;;
     specter)
-        # Specter keeps users in memory and writes users.json itself, so stop it while the
-        # file is changed, and start it again even if the change fails
-        systemctl stop specter
-        trap 'rc=$?; systemctl is-enabled --quiet specter && systemctl start --no-block specter || true; exit $rc' EXIT
+        # Specter also keeps users in memory and writes users.json itself
+        stop_app_until_exit
         # Run as Specter's own user
         export SPECTER_PASSWORD="$PASSWORD"
         runuser -u specter -- /usr/bin/mynode-python - <<'EOF'

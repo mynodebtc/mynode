@@ -1284,8 +1284,8 @@ def restart_application(short_name):
     finally:
         clear_service_status_cache()
 
-# The value an app's page shows on request (app_page_secret), such as a code to pair a phone. It is
-# read as the app's user, since the file is in the app's own folder.
+# The value an app's page shows on request (app_page_secret), such as a code to pair a phone. The file
+# is in the app's own folder, so only a file of the app's user counts.
 def get_application_page_secret(short_name):
     app = get_application(short_name)
     if app == None or not app["is_installed"] or not isinstance(app["app_page_secret"], dict):
@@ -1295,7 +1295,7 @@ def get_application_page_secret(short_name):
         return ""
     path = "{}/{}".format(app["storage_folder"], filename)
     try:
-        return to_string(subprocess.check_output(["runuser", "-u", app["linux_user"], "--", "head", "-c", "4096", path], stderr=subprocess.DEVNULL)).strip()
+        return to_string(read_regular_file(path, 4096, owner=app["linux_user"])).strip()
     except Exception:
         return ""
 
