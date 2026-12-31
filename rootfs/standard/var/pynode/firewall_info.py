@@ -84,6 +84,16 @@ SOURCE_PORT_RANGE_FILE = "/proc/sys/net/ipv4/ip_local_port_range"
 # Ports in here are not picked. The files are for IPv6 too.
 RESERVED_PORTS_FILE = "/proc/sys/net/ipv4/ip_local_reserved_ports"
 
+# Connections of apps' containers do not pass the chains for accounts, as the device forwards them. They too
+# come only from the ports Linux picks. This range is Linux's default, which each container has. The chain is
+# in the mangle table, which ufw and Docker leave alone.
+CONTAINER_CHAIN = "MYNODE_CONTAINERS"
+CONTAINER_PORT_RANGE = (32768, 60999)
+
+# Names on the local network (mDNS and LLMNR) are avahi's to answer, not an app's
+NAME_CHAIN = "MYNODE_NAMES"
+NAME_MATCH = "-p udp -m multiport --ports 5353,5355"
+
 # Web pages that apps and the services above do not open, neither from their accounts nor from the
 # containers of apps: those of apps with the MyNode login, and these. 81 is for the web UI's onion service.
 WEB_PAGE_CHAIN = "MYNODE_PAGES"
@@ -190,15 +200,19 @@ def get_service_ports_in_range(apps, first, last):
             ports += [app.get("http_port"), app.get("https_port"), app.get("internal_port")] + list(app.get("extra_ports") or [])
     return sorted({int(port) for port in ports if str(port).isdigit() and first <= int(port) <= last})
 
-def get_source_rules(accounts, first, last, service_ports):
+def get_source_port_matches(first, last, service_ports):
+    # Connections from a port Linux does not pick
+    matches = ["-p tcp ! --sport {}:{}".format(first, last)]
+    for i in range(0, len(service_ports), 15):
+        matches.append("-p tcp -m multiport --sports {}".format(",".join(map(str, service_ports[i:i + 15]))))
+    return matches
+
+def get_account_drop_rules(accounts, matches):
     rules = []
     for account in sorted(accounts):
         uid = get_account_id(account)
         if uid != None:
-            matches = ["! --sport {}:{}".format(first, last)]
-            for i in range(0, len(service_ports), 15):
-                matches.append("-m multiport --sports {}".format(",".join(map(str, service_ports[i:i + 15]))))
-            rules += ["-p tcp {} -m owner --uid-owner {} -j DROP".format(match, uid) for match in matches]
+            rules += ["{} -m owner --uid-owner {} -j DROP".format(match, uid) for match in matches]
     return rules
 
 def reserve_ports(ports):
@@ -211,9 +225,9 @@ def reserve_ports(ports):
     except Exception as e:
         log_message("ERROR: Reserving the ports of services failed - {}".format(str(e)))
 
-def update_firewall_chain(command, table, chain, rules, match, direction="OUTPUT"):
+def update_firewall_chain(command, table, chain, rules, match, direction="OUTPUT", protocol="tcp"):
     # Replaces the whole chain at once, then makes sure the matching packets go through it
-    hook = [direction, "-p", "tcp"] + match + ["-j", chain]
+    hook = [direction, "-p", protocol] + match + ["-j", chain]
     lines = ["*" + table, ":{} - [0:0]".format(chain)] + ["-A {} {}".format(chain, rule) for rule in rules] + ["COMMIT", ""]
     try:
         subprocess.run([command + "-restore", "-w", "--noflush"], input="\n".join(lines).encode(), check=True)
@@ -231,11 +245,19 @@ def update_app_port_rules(apps):
     with open(SOURCE_PORT_RANGE_FILE) as f:
         first, last = map(int, f.read().split())
     service_ports = get_service_ports_in_range(apps, first, last)
-    reserve_ports(service_ports)
-    source_rules = get_source_rules(answer_ports, first, last, service_ports)
+    container_ports = get_service_ports_in_range(apps, *CONTAINER_PORT_RANGE)
+    # mynode-app-docker reserves the same ports in containers
+    reserve_ports(sorted(set(service_ports + container_ports)))
+    source_rules = get_account_drop_rules(answer_ports, get_source_port_matches(first, last, service_ports))
+    name_rules = get_account_drop_rules(set(answer_ports) | {"bitcoin", "lnd"}, [NAME_MATCH])
+    container_matches = get_source_port_matches(*CONTAINER_PORT_RANGE, container_ports) + [NAME_MATCH]
+    container_rules = [match + " -j DROP" for match in container_matches]
     for command in ["iptables", "ip6tables"]:
         update_firewall_chain(command, "raw", ANSWER_CHAIN, answer_rules, ["--tcp-flags", "SYN,ACK", "SYN,ACK"])
         update_firewall_chain(command, "raw", SOURCE_CHAIN, source_rules, ["--tcp-flags", "SYN,ACK", "SYN"])
+        update_firewall_chain(command, "raw", NAME_CHAIN, name_rules, [], protocol="udp")
+        update_firewall_chain(command, "mangle", CONTAINER_CHAIN, container_rules,
+                              ["-i", "mn-+", "!", "-o", "mn-+", "-m", "conntrack", "--ctstate", "NEW"], "FORWARD", "all")
 
 def get_firewall_public_overrides():
     for path in FIREWALL_PUBLIC_SETTINGS_FILES:

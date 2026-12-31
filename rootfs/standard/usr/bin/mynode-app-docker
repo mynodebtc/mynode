@@ -33,6 +33,9 @@ INSTALL_DIR = "/opt/mynode"
 STORAGE_DIR = "/mnt/hdd/mynode"
 CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
 SETUP_ADDRESS_DIR = "/run/mynode"
+# The ports of MyNode's services, which Linux does not pick for connections (see reserve_ports() in
+# firewall_info.py). Containers have a list of their own.
+RESERVED_PORTS_SETTING = "net.ipv4.ip_local_reserved_ports"
 DOCKER = "/usr/bin/docker"
 STOP_TIMEOUT = 10
 ENV_FILE_LIMIT = 16384
@@ -324,6 +327,13 @@ def get_bridge_name(app):
     name = "mn-{}".format(app["short_name"])
     return name if len(name) <= 15 else "mn-" + hashlib.sha256(app["short_name"].encode()).hexdigest()[:12]
 
+def get_reserved_ports():
+    try:
+        with open("/proc/sys/" + RESERVED_PORTS_SETTING.replace(".", "/")) as f:
+            return f.read().strip()
+    except IOError:
+        return ""
+
 def get_setup_name(app):
     return "{}-setup".format(app["short_name"])
 
@@ -353,6 +363,9 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
     args += ["--pids-limit", str(settings["pids_limit"]),
              "--memory", settings["memory"],
              "--network", get_network_name(app)]
+    reserved_ports = get_reserved_ports()
+    if reserved_ports:
+        args += ["--sysctl", "{}={}".format(RESERVED_PORTS_SETTING, reserved_ports)]
     if settings["name"] != None:
         # The other containers of the app reach it by this name
         args += ["--network-alias", settings["name"]]
