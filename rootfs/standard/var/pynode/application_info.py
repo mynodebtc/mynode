@@ -1006,6 +1006,23 @@ def update_application_folder_owner(app_data):
             log_message("  Changing owner of {} to {}...".format(folder, username))
             run_linux_cmd(["chown", "-R", "{}:{}".format(username, username), folder])
 
+# The data drive can come from another install of MyNode, where the app's account had another number, which
+# can be another account's here. Everything in the data folder belongs to the app's account, as after an
+# install. Only the folder itself is checked. chown changes it last, so one that was cut short runs again.
+# The containers of root's apps can run as other users, so those folders are left as they are.
+def correct_storage_folder_owner(app_data):
+    username = app_data["linux_user"]
+    data_folder = app_data["storage_folder"]
+    if username in ["root", "admin"] or not linux_user_exists(username):
+        return
+    if not os.path.isdir(data_folder) or os.path.islink(data_folder):
+        return
+    account = pwd.getpwnam(username)
+    info = os.lstat(data_folder)
+    if (info.st_uid, info.st_gid) != (account.pw_uid, account.pw_gid):
+        log_message("  Changing owner of {} from {}:{} to {}...".format(data_folder, info.st_uid, info.st_gid, username))
+        run_linux_cmd(["chown", "-Rh", "{}:{}".format(account.pw_uid, account.pw_gid), data_folder], ignore_failure=True)
+
 def take_over_built_in_install(app_data):
     # Apps that used to be built into MyNode are taken over as they are. Their install marker and
     # version file have the same names, so the app is only reinstalled if its version changed.
@@ -1582,7 +1599,7 @@ def install_app_service(app_info, app_dir):
     os.chmod(path + ".new", 0o644)
     os.rename(path + ".new", path)
 
-def init_dynamic_app(app_info):
+def init_dynamic_app(app_info, at_startup=False):
     app_name = app_info["short_name"]
     if not is_safe_name(app_name):
         log_message(" Skipping app with unusable short_name")
@@ -1595,6 +1612,8 @@ def init_dynamic_app(app_info):
     create_application_user(app_info)
     take_over_built_in_install(app_info)
     update_application_folder_owner(app_info)
+    if at_startup:
+        correct_storage_folder_owner(app_info)
     # A new drive does not have the data folders of the apps on the OS disk
     if app_info["is_installed"] and is_mynode_drive_mounted() and not os.path.isdir(app_info["storage_folder"]):
         create_application_storage_folder(app_info)
@@ -1644,7 +1663,8 @@ def init_dynamic_app(app_info):
 
     log_message(" Done.")
 
-def init_dynamic_apps(short_name="all", need_drive=True):
+# at_startup: the drive was just mounted and no app runs yet
+def init_dynamic_apps(short_name="all", need_drive=True, at_startup=False):
     # Ensure external drive is mounted (there is none while a new device is set up)
     if need_drive and not is_mynode_drive_mounted():
         log_message("  ERROR: Data drive not mounted. Cannot Init Dynamic Apps.")
@@ -1667,7 +1687,7 @@ def init_dynamic_apps(short_name="all", need_drive=True):
                 refuse_application(app_name, package_errors[app_name])
                 continue
             try:
-                init_dynamic_app(initialize_application_defaults(app_info))
+                init_dynamic_app(initialize_application_defaults(app_info), at_startup)
 
             except Exception as e:
                 log_message("  ERROR: Error loading {}.json file ({})".format(app_name, str(e)))

@@ -582,7 +582,7 @@ rm -rf /usr/share/mynode_apps/wardenterminal/app_data /usr/share/mynode_apps/war
 rm -f /usr/share/mynode/wardenterminal.ini /var/www/mynode/wardenterminal.py /var/www/mynode/templates/wardenterminal.html || true
 
 # Initialize Dynamic Apps
-mynode-manage-apps init || true
+mynode-manage-apps init --startup || true
 mynode-manage-apps openports || true
 
 # Backup Tor files, as the Tor user, since both folders are its own
