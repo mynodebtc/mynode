@@ -78,6 +78,12 @@ ANSWER_PORTS = {
 # Not limited. The owner can give Bitcoin and LND other ports in their config files.
 ANSWER_UNLIMITED_ACCOUNTS = APP_PORT_ACCOUNTS + ["bitcoin", "lnd"]
 
+# The same accounts connect only from the ports Linux picks for connections, without those of services
+SOURCE_CHAIN = "MYNODE_SOURCES"
+SOURCE_PORT_RANGE_FILE = "/proc/sys/net/ipv4/ip_local_port_range"
+# Ports in here are not picked. The files are for IPv6 too.
+RESERVED_PORTS_FILE = "/proc/sys/net/ipv4/ip_local_reserved_ports"
+
 # Web pages that apps and the services above do not open, neither from their accounts nor from the
 # containers of apps: those of apps with the MyNode login, and these. 81 is for the web UI's onion service.
 WEB_PAGE_CHAIN = "MYNODE_PAGES"
@@ -146,7 +152,7 @@ def get_web_page_rules(apps):
     return ["-p tcp -m multiport --dports {} -j REJECT --reject-with tcp-reset".format(",".join(ports[i:i + 14]))
             for i in range(0, len(ports), 14)]
 
-def get_answer_rules(apps):
+def get_answer_ports(apps):
     ports = {account: list(account_ports) for account, account_ports in ANSWER_PORTS.items()}
     for app in apps:
         account = app.get("linux_user") or "bitcoin"
@@ -160,6 +166,9 @@ def get_answer_rules(apps):
         for port in [app.get("internal_port")] + list(app.get("extra_ports") or []):
             if str(port).isdigit() and str(port) not in web_ports + app_ports:
                 app_ports.append(str(port))
+    return ports
+
+def get_answer_rules(ports):
     rules = []
     for account in sorted(ports):
         uid = get_account_id(account)
@@ -168,6 +177,39 @@ def get_answer_rules(apps):
                 rules.append("-p tcp --sport {} -m owner --uid-owner {} -j RETURN".format(port, uid))
             rules.append("-m owner --uid-owner {} -j DROP".format(uid))
     return rules
+
+def get_service_ports_in_range(apps, first, last):
+    # Ports of MyNode's services and apps that Linux could pick for a connection
+    ports = list(WEB_PAGE_PORTS)
+    for service in FIREWALL_CORE_SERVICES:
+        ports += [port.replace("/tcp", "") for port in service["ports"]]
+    for account_ports in ANSWER_PORTS.values():
+        ports += account_ports
+    for app in apps:
+        if not app.get("package_errors"):
+            ports += [app.get("http_port"), app.get("https_port"), app.get("internal_port")] + list(app.get("extra_ports") or [])
+    return sorted({int(port) for port in ports if str(port).isdigit() and first <= int(port) <= last})
+
+def get_source_rules(accounts, first, last, service_ports):
+    rules = []
+    for account in sorted(accounts):
+        uid = get_account_id(account)
+        if uid != None:
+            matches = ["! --sport {}:{}".format(first, last)]
+            for i in range(0, len(service_ports), 15):
+                matches.append("-m multiport --sports {}".format(",".join(map(str, service_ports[i:i + 15]))))
+            rules += ["-p tcp {} -m owner --uid-owner {} -j DROP".format(match, uid) for match in matches]
+    return rules
+
+def reserve_ports(ports):
+    # Adds to the ports that are reserved already, such as by the owner
+    try:
+        with open(RESERVED_PORTS_FILE) as f:
+            reserved = f.read().strip()
+        with open(RESERVED_PORTS_FILE, "w") as f:
+            f.write(",".join(([reserved] if reserved else []) + [str(port) for port in ports]))
+    except Exception as e:
+        log_message("ERROR: Reserving the ports of services failed - {}".format(str(e)))
 
 def update_firewall_chain(command, table, chain, rules, match, direction="OUTPUT"):
     # Replaces the whole chain at once, then makes sure the matching packets go through it
@@ -184,9 +226,16 @@ def update_app_port_rules(apps):
     # The first chain is for containers, and the second one uses it for accounts
     update_firewall_chain("iptables", "filter", WEB_PAGE_CHAIN, get_web_page_rules(apps), ["-i", "mn-+", "--syn"], "INPUT")
     update_firewall_chain("iptables", "filter", APP_PORT_CHAIN, get_app_port_rules(apps), ["--syn"])
-    answer_rules = get_answer_rules(apps)
+    answer_ports = get_answer_ports(apps)
+    answer_rules = get_answer_rules(answer_ports)
+    with open(SOURCE_PORT_RANGE_FILE) as f:
+        first, last = map(int, f.read().split())
+    service_ports = get_service_ports_in_range(apps, first, last)
+    reserve_ports(service_ports)
+    source_rules = get_source_rules(answer_ports, first, last, service_ports)
     for command in ["iptables", "ip6tables"]:
         update_firewall_chain(command, "raw", ANSWER_CHAIN, answer_rules, ["--tcp-flags", "SYN,ACK", "SYN,ACK"])
+        update_firewall_chain(command, "raw", SOURCE_CHAIN, source_rules, ["--tcp-flags", "SYN,ACK", "SYN"])
 
 def get_firewall_public_overrides():
     for path in FIREWALL_PUBLIC_SETTINGS_FILES:
