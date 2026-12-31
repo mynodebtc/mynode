@@ -96,6 +96,12 @@ services:
     volumes:
       - postgres_datadir:/var/lib/postgresql
 
+networks:
+  default:
+    driver_opts:
+      # MyNode's firewall rules for the containers of apps go by this name
+      com.docker.network.bridge.name: mn-btcpayserver
+
 volumes:
   btcpay_datadir:
   btcpay_pluginsdir:

@@ -11,7 +11,10 @@ BTCPAY_PASSWORD_TOOL="/usr/bin/mynode-python /usr/share/mynode/btcpay_password.p
 # admin exists, BTCPay lets whoever asks first create one - through its registration page and
 # through POST /api/v1/users, neither of which needs a login - and a server admin can spend from
 # the node's lightning wallet. Creating it here also leaves registration locked, which BTCPay
-# does itself once the first administrator exists.
+# does itself once the first administrator exists. nginx does not open BTCPay before that.
+open_btcpay() {
+    rm -f /run/mynode/btcpayserver_setup
+}
 
 # Wait for the API to answer - BTCPay brings up a container stack, so this takes a while. Its
 # database is only ready to read once this answers. btcpay_up returns success even when the
@@ -49,6 +52,7 @@ ADMINS_RESULT=$?
 set -x
 
 if [ "$ADMINS_RESULT" != "0" ] || [ -n "$ADMINS" ]; then
+    open_btcpay
     if is_app_password_user_set btcpayserver; then
         # The user manages this login themselves
         exit 0
@@ -80,6 +84,8 @@ elif [ "$PASSWORD_OWNER" = "user" ]; then
 else
     set -x
     echo "ERROR: BTCPay administrator account was not set up"
+    exit 1
 fi
+open_btcpay
 unset BTCPAY_PASSWORD
 set -x

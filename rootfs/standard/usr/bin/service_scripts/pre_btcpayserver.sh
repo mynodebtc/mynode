@@ -9,6 +9,9 @@ BTCPAY_DIR=/mnt/hdd/mynode/btcpayserver
 BTCPAY_ENV_FILE=$BTCPAY_DIR/.env
 mkdir -p $BTCPAY_DIR
 
+# nginx opens BTCPay once post_btcpayserver.sh removes this
+touch /run/mynode/btcpayserver_setup || exit 1
+
 btcpay_compose() {
     docker-compose --project-directory $BTCPAY_DIR -f /usr/share/btcpayserver/docker-compose.yml "$@"
 }
@@ -61,6 +64,13 @@ MYNODE_DATABASE_PASSWORD=$DATABASE_PASSWORD
 ENV_FILE
 mv -f $BTCPAY_ENV_FILE.tmp $BTCPAY_ENV_FILE || exit 1
 set -x
+
+# A network without the bridge name in docker-compose.yml is made again, with the containers on it.
+# Compose alone would put the database back on it without its name. The volumes stay.
+BTCPAY_BRIDGE=$(docker network inspect -f '{{index .Options "com.docker.network.bridge.name"}}' generated_default 2> /dev/null)
+if [ "$BTCPAY_BRIDGE" != "mn-btcpayserver" ]; then
+    btcpay_compose down --remove-orphans -t 180 || exit 1
+fi
 
 # Make the volumes and the containers, without starting them. Containers with other settings, like
 # those of an older version that Docker started by itself, are stopped and replaced here.
