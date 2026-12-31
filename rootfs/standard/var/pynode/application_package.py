@@ -56,7 +56,8 @@ SETTING_KINDS = {
         download_source_url download_type homepage_section journalctl_log_name latest_version linux_user log_file
         login_username name previous_install_folder short_description short_name tor_service_name""",
     "a link": "app_tile_button_href",
-    "true or false": """app_page_show_open_button app_tile_button_always_shown app_tile_button_open_app_directly
+    "true or false": """always_open_with_https app_page_show_open_button app_tile_button_always_shown
+        app_tile_button_open_app_directly
         can_enable_disable can_reinstall can_uninstall data_manageable download_skip hide_status_icon is_beta
         is_deprecated is_premium linux_user_in_bitcoin_group loop_macaroon requires_bitcoin
         requires_docker_image_installation requires_electrs requires_lightning show_on_application_page

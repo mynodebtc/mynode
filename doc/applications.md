@@ -532,6 +532,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>app_tile_button_text               | <sub>"Info" | <sub>This defines the text of the link displayed in the application tile on the home page. |
 | <sub>app_tile_button_href               | <sub>"/app/sampleapp/info" | <sub>This defines the destination of the link displayed on the application tile on the home page. |
 | <sub>app_tile_button_open_app_directly | <sub>false | <sub>Makes the app tile button open the app itself instead of app_tile_button_href. Requires a port to be set. |
+| <sub>always_open_with_https           | <sub>false | <sub>Makes the Open buttons use https_port even when the web UI is opened over HTTP, for an app whose login only works over HTTPS. |
 | <sub>app_tile_button_always_shown | <sub>false | <sub>Shows the app tile button on the home page even while the app is disabled, instead of an Enable button. For apps whose own page has an on/off control. |
 | <sub>app_page_show_open_button          | <sub>true | <sub>This toggles whether or not the Open button is displayed on the application page. It should be true for web-based applications. |
 | <sub>app_page_content                   | <sub>Sample Data | <sub>This defines the application page content if using the generic application page (ex. /app/[app]/info). It is a list of dictionaries with two items - heading and content. Content can be a list of string to be displayed as paragraphs. |

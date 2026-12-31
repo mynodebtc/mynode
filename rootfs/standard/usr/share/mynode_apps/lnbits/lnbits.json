@@ -63,6 +63,7 @@
     "app_tile_button_text": "Info",
     "app_tile_button_href": "/app/lnbits/info",
     "app_page_show_open_button": true,
+    "always_open_with_https": true,
     "login_username": "admin",
     "can_uninstall": true,
     "can_reinstall": true,
