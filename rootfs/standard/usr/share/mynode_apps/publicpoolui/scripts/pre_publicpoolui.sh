@@ -2,13 +2,23 @@
 
 # This will run prior to launching the application
 
-# Edit app's environment.ts file with current local IP address. The API is reached through
-# nginx at /api on the UI's own port, so it works over HTTP, HTTPS and Tor.
+# The installed pages show the public server at public-pool.io. nginx serves this copy of them, which
+# has the pool on this device instead: the current local IP address for miners, and /api on the UI's
+# own port, which nginx passes on to the pool, so it works over HTTP, HTTPS and Tor.
+set -e
+
 LOCAL_IP_ADDR=$(hostname -I | head -n 1 | cut -d' ' -f1)
-echo """
-export const environment = {
-    production: false,
-    API_URL: '',
-    STRATUM_URL: '${LOCAL_IP_ADDR}:3333'
-};
-""" > /opt/mynode/publicpoolui/src/environments/environment.ts
+
+cd /opt/mynode/publicpoolui
+rm -rf www.new
+cp -r dist/public-pool-ui www.new
+rm -f www.new/*.gz www.new/*.br
+sed -i "s|https://public-pool\.io:40557||g; s|public-pool\.io:21496|${LOCAL_IP_ADDR}:3333|g" www.new/main.*.js
+
+if grep -q "public-pool\.io:" www.new/*.js || ! grep -qF "${LOCAL_IP_ADDR}:3333" www.new/main.*.js; then
+    echo "The addresses in the pages of Public Pool UI could not be changed"
+    exit 1
+fi
+
+rm -rf www
+mv www.new www

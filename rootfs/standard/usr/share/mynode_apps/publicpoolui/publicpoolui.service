@@ -11,9 +11,9 @@ WorkingDirectory=/opt/mynode/publicpoolui
 
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/bin/bash -c 'if [ -f /usr/bin/service_scripts/pre_publicpoolui.sh ]; then /bin/bash /usr/bin/service_scripts/pre_publicpoolui.sh; fi'
-ExecStart=npx --no ng serve --host 127.0.0.1 --port 14200
+# Static files are served by nginx, from the folder the pre-start script makes
+ExecStart=/usr/bin/sleep 365d
 ExecStartPost=/bin/bash -c 'if [ -f /usr/bin/service_scripts/post_publicpoolui.sh ]; then /bin/bash /usr/bin/service_scripts/post_publicpoolui.sh; fi'
-#ExecStop=FILL_IN_EXECSTOP_AND_UNCOMMENT_IF_NEEDED
 
 User=publicpoolui
 Group=publicpoolui
@@ -21,8 +21,8 @@ Type=simple
 TimeoutSec=120
 Restart=always
 RestartSec=60
-StandardOutput=syslog
-StandardError=syslog
+StandardOutput=journal
+StandardError=journal
 SyslogIdentifier=publicpoolui
 
 [Install]
