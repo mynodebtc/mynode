@@ -78,6 +78,15 @@ ANSWER_PORTS = {
 # Not limited. The owner can give Bitcoin and LND other ports in their config files.
 ANSWER_UNLIMITED_ACCOUNTS = APP_PORT_ACCOUNTS + ["bitcoin", "lnd"]
 
+# Web pages that apps and the services above do not open, neither from their accounts nor from the
+# containers of apps: those of apps with the MyNode login, and these. 81 is for the web UI's onion service.
+WEB_PAGE_CHAIN = "MYNODE_PAGES"
+WEB_PAGE_PORTS = ["80", "81", "443",         # MyNode's web UI
+                  "8010:8019",               # USB extras
+                  "8443",                    # Lightning Terminal
+                  "49392", "49393",          # BTCPay Server
+                  "61208", "61209"]          # Glances
+
 
 def get_app_bridge_name(short_name):
     # The network of an app's containers, named as get_bridge_name() in mynode-app-docker does
@@ -103,6 +112,15 @@ def get_app_port_rules(apps):
     for account in APP_PORT_ACCOUNTS:
         allow(account)
     for app in apps:
+        # Such as DATUM's /NOTIFY, for Bitcoin's blocknotify
+        if (app.get("nginx") or {}).get("local_paths") and app.get("http_port") and not app.get("package_errors"):
+            allow("bitcoin", "-o lo -p tcp --dport {} ".format(app["http_port"]))
+    app_accounts = [app.get("linux_user") or "bitcoin" for app in apps if not app.get("package_errors")]
+    for account in sorted(set(app_accounts + list(ANSWER_PORTS) + ["bitcoin", "lnd"]) - set(APP_PORT_ACCOUNTS)):
+        uid = get_account_id(account)
+        if uid != None:
+            rules.append("-o lo -m owner --uid-owner {} -j {}".format(uid, WEB_PAGE_CHAIN))
+    for app in apps:
         # An app that cannot be used has no say in who connects to a port
         if app.get("package_errors"):
             continue
@@ -117,6 +135,16 @@ def get_app_port_rules(apps):
             allow(account, "-o {} ".format(get_app_bridge_name(app["short_name"])))
     refuse("-o mn-+ -p tcp ")
     return rules
+
+def get_web_page_rules(apps):
+    ports = list(WEB_PAGE_PORTS)
+    for app in apps:
+        if not app.get("package_errors") and (app.get("nginx") or {}).get("login", True):
+            ports += [str(app.get(key)) for key in ["http_port", "https_port"] if str(app.get(key)).isdigit()]
+    ports = list(dict.fromkeys(ports))
+    # iptables allows at most 15 ports per rule; a range counts as 2, and there is one
+    return ["-p tcp -m multiport --dports {} -j REJECT --reject-with tcp-reset".format(",".join(ports[i:i + 14]))
+            for i in range(0, len(ports), 14)]
 
 def get_answer_rules(apps):
     ports = {account: list(account_ports) for account, account_ports in ANSWER_PORTS.items()}
@@ -141,9 +169,9 @@ def get_answer_rules(apps):
             rules.append("-m owner --uid-owner {} -j DROP".format(uid))
     return rules
 
-def update_firewall_chain(command, table, chain, rules, match):
+def update_firewall_chain(command, table, chain, rules, match, direction="OUTPUT"):
     # Replaces the whole chain at once, then makes sure the matching packets go through it
-    hook = ["OUTPUT", "-p", "tcp"] + match + ["-j", chain]
+    hook = [direction, "-p", "tcp"] + match + ["-j", chain]
     lines = ["*" + table, ":{} - [0:0]".format(chain)] + ["-A {} {}".format(chain, rule) for rule in rules] + ["COMMIT", ""]
     try:
         subprocess.run([command + "-restore", "-w", "--noflush"], input="\n".join(lines).encode(), check=True)
@@ -153,6 +181,8 @@ def update_firewall_chain(command, table, chain, rules, match):
         log_message("ERROR: Updating the {} rules of {} failed - {}".format(command, chain, str(e)))
 
 def update_app_port_rules(apps):
+    # The first chain is for containers, and the second one uses it for accounts
+    update_firewall_chain("iptables", "filter", WEB_PAGE_CHAIN, get_web_page_rules(apps), ["-i", "mn-+", "--syn"], "INPUT")
     update_firewall_chain("iptables", "filter", APP_PORT_CHAIN, get_app_port_rules(apps), ["--syn"])
     answer_rules = get_answer_rules(apps)
     for command in ["iptables", "ip6tables"]:

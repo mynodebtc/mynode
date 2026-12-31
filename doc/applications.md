@@ -131,6 +131,7 @@ A web app listens only on localhost, and nginx serves it on the app's public por
 - The app's own scripts that call its API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 - On the device, only nginx, root, `admin` and the app's own `linux_user` can connect to the localhost port, and to the network of the app's containers. Other accounts are refused, those of other apps too. The rules are made from the app definitions, in `update_app_port_rules()` in `var/pynode/firewall_info.py`.
 - An app that runs with an account of its own answers TCP connections on `internal_port` and `extra_ports` only. Its service can listen on another port, but connections to it time out, those from the device too. A helper process of the app can use a Unix socket instead.
+- An app cannot open MyNode's web UI, BTCPay Server, or the pages of apps with the MyNode login at their public ports, neither from its account nor from its container. Apps with `"login": false`, such as LNbits and Mempool, stay open to others.
 
 Set `internal_port` in the app JSON only when the app does not use the default (for example when it has no `http_port`), or to `null` for an app that does not follow this. `app_sdk/create.py check <app>` checks that every port the app publishes is `127.0.0.1:<internal_port>`, that the `nginx` setting can be used, and that no other app uses any of its ports.
 
@@ -167,7 +168,7 @@ With `"nginx": {}`, `http_port` and `https_port` both require the MyNode login a
 | `root` | `"build"` | Serves the static files in this folder of the app's install folder, instead of an app on localhost. A path without a file gets the start page, and so does a link. |
 | `login` | `false` | Opens the app without the MyNode login (see Apps without the MyNode login). |
 | `paths` | `{"/api/": 3334}` | Sends the paths that start with this to another port. That is one of the app's own ports, from `extra_ports` or `internal_port`, or one in the `extra_ports` of an app listed in `installed_app_dependencies`. |
-| `local_paths` | `["/NOTIFY"]` | Paths that programs on the device can open on `http_port` without the login. Tor connects from the device too, so list only paths that are harmless for anyone with the app's onion address. |
+| `local_paths` | `["/NOTIFY"]` | Paths that programs on the device, such as Bitcoin's `blocknotify`, can open on `http_port` without the login. Other apps cannot (see Ports). Tor connects from the device too, so list only paths that are harmless for anyone with the app's onion address. |
 | `closed_paths` | `["/info"]` | Paths that nobody can open through nginx, with everything below them, in upper or lower case. `"/"` closes only the start page. |
 
 `websocket` was needed for WebSockets before. It does nothing now.
