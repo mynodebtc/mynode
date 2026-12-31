@@ -2136,8 +2136,7 @@ TOR_CONNECT_TIME = 5 * 60
 def get_tor_control_info(*names):
     # Values from Tor's control port, by name. Raises an exception if Tor does not answer.
     import socket
-    with open("/var/run/tor/control.authcookie", "rb") as f:
-        cookie = f.read().hex()
+    cookie = read_regular_file("/var/run/tor/control.authcookie", 32, owner="debian-tor").hex()
     reply = b""
     with socket.create_connection(("127.0.0.1", 9051), timeout=1) as s:
         s.sendall("AUTHENTICATE {}\r\nGETINFO {}\r\nQUIT\r\n".format(cookie, " ".join(names)).encode())
