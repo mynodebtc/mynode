@@ -27,7 +27,7 @@ ALBYHUB_URL=$(cat $SETUP_ADDRESS_FILE)
 
 function albyhub_info() {
     curl -sf --max-time 5 $ALBYHUB_URL/api/info | \
-        /usr/bin/mynode-python -c 'import json, sys; v = json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else str(v).lower())' "$1"
+        /usr/bin/mynode-python -I -c 'import json, sys; v = json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else str(v).lower())' "$1"
 }
 
 # Prints the HTTP status. 401 means the hub does not accept the password.

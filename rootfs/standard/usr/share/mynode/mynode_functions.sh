@@ -241,7 +241,7 @@ function remove_old_app_pythons() {
 
 function generate_app_password() {
     # Letters and digits only, so the password copies with a double-click
-    /usr/bin/mynode-python -c 'import secrets, string; a = string.ascii_letters + string.digits; print("".join(secrets.choice(a) for i in range(24)))'
+    /usr/bin/mynode-python -I -c 'import secrets, string; a = string.ascii_letters + string.digits; print("".join(secrets.choice(a) for i in range(24)))'
 }
 
 function has_app_password() {
@@ -294,10 +294,13 @@ function configure_vpn_firewall() {
 function save_app_default_password() {
     # Record the login password MyNode set for an app, so the app page can show it.
     # Stored in the app's storage folder, which is owned by the app's user.
-    (umask 077; printf '%s\n' "$2" > "/mnt/hdd/mynode/${1}/.app_password")
+    # Always a new file: noclobber does not write to one that is there.
+    local file="/mnt/hdd/mynode/${1}/.app_password"
+    rm -f "$file"
+    (umask 077; set -o noclobber; printf '%s\n' "$2" > "$file")
     # When written as root, keep it readable by pre-start scripts that run as the app's user
     if [ "$(id -u)" = "0" ]; then
-        chown --reference="/mnt/hdd/mynode/${1}" "/mnt/hdd/mynode/${1}/.app_password"
+        chown -h --reference="/mnt/hdd/mynode/${1}" "$file"
     fi
 }
 
