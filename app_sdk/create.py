@@ -296,12 +296,6 @@ def check_app_access(short_name, app_dir, app_data):
         if short_name not in ALL_RPC_METHODS_APPS:
             errors.append('bitcoin_rpc_methods ["*"] (every method) is only for apps built into MyNode: list the methods the app calls')
             methods = []
-    elif not isinstance(methods, list) or not all(isinstance(m, str) and re.fullmatch(r'[a-z0-9]+', m) for m in methods):
-        errors.append("bitcoin_rpc_methods must be a list of Bitcoin RPC method names, such as getblockchaininfo")
-        methods = []
-    if not isinstance(permissions, list) or not all(isinstance(p, str) and re.fullmatch(r'uri:/[A-Za-z0-9_.]+/[A-Za-z0-9_]+|[a-z]+:[a-z]+', p) for p in permissions):
-        errors.append('lnd_permissions must be a list of LND permissions, such as "uri:/lnrpc.Lightning/GetInfo" or "info:read"')
-        permissions = []
     own_user = app_data.get("linux_user", "bitcoin") != "bitcoin" and app_data.get("linux_user_in_bitcoin_group", True) == False
 
     groups = app_data.get("linux_user_groups", [])

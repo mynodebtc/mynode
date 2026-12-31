@@ -10,7 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access
 from application_nginx import get_app_nginx_config, get_app_nginx_errors
-from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_reserved_app_name, load_app_definition
+from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_taken_app_name, load_app_definition
 from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside, has_own_account
 import copy
 import glob
@@ -447,6 +447,7 @@ def initialize_applications():
         try:
             app = load_app_definition(dynamic_app_dir + "/" + app_name)
             app["package_errors"] = package_errors.get(app_name, [])
+            app["is_dynamic"] = True
             apps.append(initialize_application_defaults(app))
 
         except Exception as e:
@@ -1368,11 +1369,13 @@ def get_dynamic_app_dir():
 def get_dynamic_app_names():
     app_dir = get_dynamic_app_dir()
     app_names = []
+    shipped_apps = get_shipped_app_names()
     for app_folder_name in os.listdir( app_dir ):
         if os.path.isdir(app_dir + "/" +app_folder_name):
-            # Nothing is done with an app that has a name of MyNode's own, since the files to use or
-            # remove would be MyNode's
-            if not is_safe_name(app_folder_name) or is_reserved_app_name(app_folder_name):
+            # Nothing is done with an app that has a name of MyNode's own or of the system's, since the
+            # files to use or remove would be theirs
+            is_shipped = shipped_apps == None or app_folder_name in shipped_apps
+            if not is_safe_name(app_folder_name) or is_taken_app_name(app_folder_name, is_shipped):
                 log_message("Skipping app folder with unusable name: {}".format(app_folder_name))
                 continue
             app_names.append(app_folder_name)

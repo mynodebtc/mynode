@@ -68,11 +68,12 @@ Each application lives in its own folder under `rootfs/standard/usr/share/mynode
 
 The folder holds plain files and folders only, and its name is the app's `short_name`.
 
-**Apps that cannot be loaded.** MyNode checks each app before it loads it, with the same rules as `app_sdk/create.py check`, so that App Permissions says all an app can do. An app that does not pass is turned off. Its tile says "Needs an update", its Marketplace page and the log of `mynode-manage-apps init` list the reasons, and it cannot be installed. Its data stays, and it can be enabled again after an update. The rules are in `application_package.py`:
+**Apps that cannot be loaded.** MyNode checks each app before it loads it, with the same rules as `app_sdk/create.py check`, so that App Permissions matches what the app's settings give it. It does not check what the app's code and scripts do, so only add an app from someone you trust. An app that does not pass is turned off. Its tile says "Needs an update", its Marketplace page and the log of `mynode-manage-apps init` list the reasons, and it cannot be installed. Its data stays, and it can be enabled again after an update. The rules are in `application_package.py`:
 - There are no links in its folder.
-- `short_name` has lowercase letters, digits and underscores, and starts with a letter. An app with a name MyNode uses itself, such as `settings` or `mynode_...`, is skipped, with a line in the log only.
+- `short_name` has lowercase letters, digits and underscores, and starts with a letter. An app with a name MyNode uses itself, such as `settings` or `mynode_...`, is skipped, with a line in the log only. So is an app that does not come with MyNode and has the name of a system account.
 - Every setting holds the kind of value listed under Application Data: text, a number, true or false, or a list. Links start with `https://`, `http://` or `/`.
 - `linux_user` is the app's own name, `bitcoin` or `root`.
+- Each entry of `bitcoin_rpc_methods` is one method, and each entry of `lnd_permissions` is one permission.
 - Its ports and `tor_service_name` are not MyNode's or another app's. When two apps want the same one, the app that comes with MyNode keeps it, then the one that is installed.
 - Its service file has only what is listed under sampleapp.service below.
 

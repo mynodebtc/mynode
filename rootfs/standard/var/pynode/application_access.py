@@ -60,7 +60,7 @@ LND_PERMISSIONS = {
     "signer:generate":   ([SPEND],           "Sign with the wallet's keys"),
     "signer:read":       ([SPEND],           "Sign with the wallet's keys"),
     "macaroon:generate": ([SPEND],           "Create access tokens with any permission"),
-    "macaroon:write":    ([CONTROL],         "Remove access tokens"),
+    "macaroon:write":    ([SPEND, CONTROL],  "See and remove the access tokens of other apps"),
     "info:write":        ([CONTROL],         "Stop LND and change its log level"),
     "peers:write":       ([CHANNELS],        "Connect and disconnect peers"),
     "invoices:write":    ([RECEIVE],         "Create invoices"),
@@ -86,7 +86,7 @@ LND_CALLS = {
             "SendToRoute", "SendToRouteSync", "SendToRouteV2", "OpenChannel", "OpenChannelSync",
             "BatchOpenChannel", "FundingStateStep", "CloseChannel", "FundPsbt", "SignPsbt",
             "FinalizePsbt", "PublishTransaction", "BumpFee", "BumpForceCloseFee", "SignOutputRaw",
-            "ComputeInputScript", "BakeMacaroon"],
+            "ComputeInputScript", "BakeMacaroon", "RegisterRPCMiddleware"],
     CHANNELS: ["OpenChannel", "OpenChannelSync", "BatchOpenChannel", "FundingStateStep",
                "CloseChannel", "AbandonChannel", "UpdateChannelPolicy", "ConnectPeer",
                "DisconnectPeer", "RestoreChannelBackups"],
@@ -370,7 +370,8 @@ def make_access(level, rows, level_text, note, empty_text=""):
             "empty_text": empty_text, "level_text": level_text, "login_text": "", "note": note}
 
 # Returns None for the parts of MyNode itself that run as the bitcoin or lnd account or root, which are
-# not apps a user chooses to add. "rows" holds only the areas the app can reach.
+# not apps a user chooses to add. Those are never in a folder of their own ("is_dynamic"). "rows" holds
+# only the areas the app can reach.
 # "source" is the app named in "access_from", whose services this app's are.
 def get_application_access(app, source=None):
     access = get_access_without_login_text(app, source)
@@ -380,7 +381,8 @@ def get_application_access(app, source=None):
 
 def get_access_without_login_text(app, source):
     own_account = get_app_account(app) not in ["bitcoin", "lnd", "root"]
-    if not app.get("can_uninstall", False) and not (own_account and app.get("show_on_application_page", True)):
+    if not app.get("is_dynamic", False) and not app.get("can_uninstall", False) and \
+            not (own_account and app.get("show_on_application_page", True)):
         return None
 
     note = str(app.get("access_note", "") or "")

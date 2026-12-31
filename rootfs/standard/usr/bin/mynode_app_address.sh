@@ -40,7 +40,7 @@ if [ -n "$NAME" ]; then
 fi
 TAILSCALE=""
 if command -v tailscale > /dev/null 2>&1; then
-    TAILSCALE=$(timeout 5 tailscale status --json 2>/dev/null | python3 -c '
+    TAILSCALE=$(timeout 5 tailscale status --json 2>/dev/null | python3 -I -c '
 import json, sys
 s = json.load(sys.stdin).get("Self", {})
 print(" ".join([s.get("DNSName", "").rstrip(".")] + s.get("TailscaleIPs", [])))' 2>/dev/null)

@@ -3,6 +3,7 @@
 # app_sdk/create.py uses the same checks.
 import json
 import os
+import pwd
 import re
 import stat
 
@@ -13,6 +14,12 @@ from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings
 ENV_NAME_REGEX = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 APP_NAME_REGEX = re.compile(r"[a-z][a-z0-9_]{0,31}")
 TOR_NAME_REGEX = re.compile(r"[a-z0-9_]+")
+# What each entry of these settings can be, as in mynode_app_credentials.sh
+ACCESS_SETTINGS = {
+    "bitcoin_rpc_methods": (re.compile(r"[a-z0-9]+"), "Bitcoin RPC method names, such as getblockchaininfo"),
+    "lnd_permissions": (re.compile(r"uri:/[A-Za-z0-9_.]+/[A-Za-z0-9_]+|[a-z]+:[a-z]+"),
+                        "LND permissions, such as uri:/lnrpc.Lightning/GetInfo or info:read"),
+}
 
 # The apps that come with MyNode, one name on each line. make_rootfs.sh writes it.
 SHIPPED_APPS_FILE = "/usr/share/mynode/shipped_apps"
@@ -143,6 +150,11 @@ def get_app_setting_kind_errors(app):
         for name, value in override.items():
             if name not in OVERRIDE_SETTINGS or not is_setting_kind(value, OVERRIDE_SETTINGS[name]):
                 errors.append("version_overrides cannot have this {}".format(name))
+    for name, (regex, text) in ACCESS_SETTINGS.items():
+        # ["*"] is every Bitcoin RPC method
+        all_methods = name == "bitcoin_rpc_methods" and app.get(name) == ["*"]
+        if not all_methods and not all(regex.fullmatch(value) for value in app.get(name) or []):
+            errors.append("{} must be a list of {}".format(name, text))
     for group in app.get("linux_user_groups") or []:
         if group not in LINUX_USER_GROUPS:
             errors.append("linux_user_groups can only have {}".format(" and ".join(LINUX_USER_GROUPS)))
@@ -159,6 +171,16 @@ def get_shipped_app_names():
 # Whether MyNode uses this name itself, so there cannot be an app with it
 def is_reserved_app_name(name):
     return name in RESERVED_NAMES or name.startswith("mynode")
+
+# Whether there cannot be an app with this name. An app that does not come with MyNode cannot have the
+# name of one of the system's accounts either: those have numbers below 1000, unlike accounts of apps.
+def is_taken_app_name(name, shipped):
+    if is_reserved_app_name(name):
+        return True
+    try:
+        return not shipped and pwd.getpwnam(name).pw_uid < 1000
+    except KeyError:
+        return False
 
 # Returns the reasons the files in the app's folder cannot be used, or an empty list
 def get_app_folder_errors(app_dir):
@@ -226,7 +248,7 @@ def get_app_settings_errors(app, other_apps, shipped):
     name = app["short_name"]
     if not APP_NAME_REGEX.fullmatch(name):
         errors.append("short_name must be lowercase letters, digits and underscores, and start with a letter")
-    if is_reserved_app_name(name) or any(other["short_name"] == name for other in other_apps):
+    if is_taken_app_name(name, shipped) or any(other["short_name"] == name for other in other_apps):
         errors.append("The name {} is taken".format(name))
 
     # The account decides what App Permissions says
