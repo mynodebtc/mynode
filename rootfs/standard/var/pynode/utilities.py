@@ -7,6 +7,7 @@ import sys
 import codecs
 import urllib
 import requests
+import hashlib
 import re
 import pwd
 import grp
@@ -506,6 +507,15 @@ def linux_user_exists(username):
         pass
     return False
 
+# The accounts of apps get a number made from their name, so it is the same on every device and the folders
+# on a data drive also fit another install. Nothing else gives out numbers from this range: useradd stops at
+# 60000 and systemd at 65535, and the numbers for users in containers start at 100000.
+APP_ACCOUNT_NUMBERS = (70000, 99999)
+
+def get_app_account_number(username):
+    first, last = APP_ACCOUNT_NUMBERS
+    return first + int(hashlib.sha256(username.encode("utf-8")).hexdigest(), 16) % (last - first + 1)
+
 # May need to add options for passwords, making home folder, etc... later. For now, no passwd.
 def linux_create_user(username, make_home_folder=False):
     if linux_user_exists(username):
@@ -513,8 +523,15 @@ def linux_create_user(username, make_home_folder=False):
     cmd = ["useradd"]
     if make_home_folder:
         cmd.append("-m")
-    cmd += ["-s", "/bin/bash", username]
-    run_linux_cmd(cmd, ignore_failure=True, print_command=True)
+    cmd += ["-s", "/bin/bash"]
+    # With one number to choose from, useradd makes the user and its group with that number, or nothing if it
+    # is taken. -l leaves out lastlog, a file with a place for every number up to the highest one.
+    number_args = ["-l"]
+    for key in ["UID_MIN", "UID_MAX", "GID_MIN", "GID_MAX"]:
+        number_args += ["-K", "{}={}".format(key, get_app_account_number(username))]
+    run_linux_cmd(cmd + number_args + [username], ignore_failure=True, print_command=True)
+    if not linux_user_exists(username):
+        run_linux_cmd(cmd + [username], ignore_failure=True, print_command=True)
 
 def user_is_in_group(username, group):
     try:
