@@ -45,6 +45,19 @@ function local_port_rules()
 LOCAL_PORTS_RULE=(OUTPUT -o lo -p tcp --syn -j MYNODE_LOCAL)
 iptables -w -C "${LOCAL_PORTS_RULE[@]}" || iptables -w -I "${LOCAL_PORTS_RULE[@]}" || true
 
+# Loop's REST API is for this device and for RTL's container, whose network has the bridge mn-rtl
+# (mynode-app-docker names it), also when Settings allows all local traffic
+{
+    echo "*filter"
+    echo ":MYNODE_LOOP - [0:0]"
+    echo "-A MYNODE_LOOP -i lo -j RETURN"
+    echo "-A MYNODE_LOOP -i mn-rtl -j ACCEPT"
+    echo "-A MYNODE_LOOP -p tcp -j REJECT --reject-with tcp-reset"
+    echo "COMMIT"
+} | iptables-restore -w --noflush || true
+LOOP_RULE=(INPUT -p tcp --syn --dport 8081 -j MYNODE_LOOP)
+iptables -w -C "${LOOP_RULE[@]}" || iptables -w -I "${LOOP_RULE[@]}" || true
+
 # Only the bitcoin user serves Bitcoin's RPC port, on testnet too. In the raw table, as
 # ufw clears the usual IPv6 table when it reloads.
 BITCOIN_RPC_RULE=(OUTPUT -p tcp --sport 8332 --tcp-flags SYN SYN -m owner ! --uid-owner bitcoin -j DROP)

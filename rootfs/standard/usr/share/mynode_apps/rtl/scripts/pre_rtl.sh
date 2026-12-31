@@ -15,8 +15,10 @@ mkdir -p /opt/mynode/rtl/macaroons
 ln -sfT $APP_CREDENTIALS_DIR/rtl/lnd.macaroon /opt/mynode/rtl/macaroons/admin.macaroon
 ln -sfT $APP_CREDENTIALS_DIR/rtl/loop.macaroon /opt/mynode/rtl/macaroons/loop.macaroon
 
-# The config is kept with the data
-ln -sfT /mnt/hdd/mynode/rtl/RTL-Config.json /opt/mynode/rtl/RTL-Config.json
+# RTL's own database was in the install folder, which its container cannot write to
+if [ -d /opt/mynode/rtl/database ] && [ ! -e /mnt/hdd/mynode/rtl/database ]; then
+    cp -r /opt/mynode/rtl/database /mnt/hdd/mynode/rtl/database
+fi
 
 RTL_CONFIG=/mnt/hdd/mynode/rtl/RTL-Config.json
 # Hash of the last password MyNode set, so it can be told apart from one the user chose
@@ -90,8 +92,17 @@ else
     sed -i "s/testnet/mainnet/g" /mnt/hdd/mynode/rtl/RTL-Config.json || true
 fi
 
-# Update for loop connection
-sed -i "s/localhost:8081/127.0.0.1:8081/g" /mnt/hdd/mynode/rtl/RTL-Config.json || true
+# The container reaches LND and Loop at the device's address. Nodes the user added keep theirs.
+sed -i -E \
+    -e 's#("lnServerUrl": *"https://)(localhost|127\.0\.0\.1):10080#\1host.docker.internal:10080#' \
+    -e 's#("swapServerUrl": *"https://)(localhost|127\.0\.0\.1):8081#\1host.docker.internal:8081#' \
+    $RTL_CONFIG
+
+# mynode_startup.sh moves the channel backups into the data folder and leaves a link. Until then RTL
+# must not start a new folder there.
+if [ -L /mnt/hdd/mynode/rtl_backup ] || [ ! -e /mnt/hdd/mynode/rtl_backup ]; then
+    sed -i -E 's#("channelBackupPath": *)"/mnt/hdd/mynode/rtl_backup/?"#\1"/mnt/hdd/mynode/rtl/channel_backup/"#' $RTL_CONFIG
+fi
 
 # Older configs use the node's own macaroons, and show LND's config file
 sed -i -E \

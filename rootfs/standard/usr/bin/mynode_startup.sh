@@ -386,7 +386,6 @@ mkdir -p /mnt/hdd/mynode/mongodb
 mkdir -p /mnt/hdd/mynode/electrs
 mkdir -p /mnt/hdd/mynode/docker
 mkdir -p /mnt/hdd/mynode/containerd
-mkdir -p /mnt/hdd/mynode/rtl_backup
 mkdir -p /mnt/hdd/mynode/whirlpool
 mkdir -p /mnt/hdd/mynode/joinmarket
 mkdir -p /mnt/hdd/mynode/tor_backup
@@ -663,13 +662,12 @@ rm -f /mnt/hdd/mynode/bitcoin/env /mnt/hdd/mynode/loop/env /mnt/hdd/mynode/pool/
 
 
 # Set proper permissions on drive (the folders of the bitcoin and lnd users are done above)
-# RTL's channel backups are outside its data folder
-if id -u rtl > /dev/null 2>&1; then
-    USER=$(stat -c '%U' /mnt/hdd/mynode/rtl_backup)
-    if [ "$USER" != "rtl" ]; then
-        chown -R rtl:rtl /mnt/hdd/mynode/rtl_backup
-    fi
-    chmod 700 /mnt/hdd/mynode/rtl_backup
+# RTL's channel backups are in its data folder. The folder they had before becomes a link to them.
+if id -u rtl > /dev/null 2>&1 && [ -d /mnt/hdd/mynode/rtl ] && [ -d /mnt/hdd/mynode/rtl_backup ] && \
+   [ ! -L /mnt/hdd/mynode/rtl_backup ] && [ ! -e /mnt/hdd/mynode/rtl/channel_backup ] && [ ! -L /mnt/hdd/mynode/rtl/channel_backup ]; then
+    chown -R rtl:rtl /mnt/hdd/mynode/rtl_backup
+    mv -T /mnt/hdd/mynode/rtl_backup /mnt/hdd/mynode/rtl/channel_backup && \
+        ln -s rtl/channel_backup /mnt/hdd/mynode/rtl_backup || true
 fi
 # These apps keep their logins here, so only their own user opens them. The folders stay when an
 # app is uninstalled or disabled.

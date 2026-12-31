@@ -21,10 +21,10 @@
                 "userPersona": "MERCHANT",
                 "themeMode": "DAY",
                 "themeColor": "PURPLE",
-                "channelBackupPath": "/mnt/hdd/mynode/rtl_backup/",
+                "channelBackupPath": "/mnt/hdd/mynode/rtl/channel_backup/",
                 "enableLogging": true,
-                "lnServerUrl": "https://localhost:10080",
-                "swapServerUrl": "https://localhost:8081",
+                "lnServerUrl": "https://host.docker.internal:10080",
+                "swapServerUrl": "https://host.docker.internal:8081",
                 "fiatConversion": false
             }
         }

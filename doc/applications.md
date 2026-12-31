@@ -382,7 +382,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 
 MyNode gets the image when the app is installed, never at start, and gives it the container's name: the app's short name.
 
-Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, in `mynode_firewall.sh`).
+Every container started this way runs as the app's user with no capabilities and no new privileges, on a Docker network of its own (`mynode_<app>`). The data folder, the credentials folder, the listed `platform_files` and the `host_monitor` paths are the only paths of the device it gets. An app that needs more has to start Docker itself, as root (see Apps that start Docker themselves). The network's bridge on the device is named `mn-<app>` when that fits in 15 characters, so a firewall rule can let one app reach a port of the device that the others cannot (Jam and the JoinMarket API, RTL and Loop, in `mynode_firewall.sh`).
 
 **The device's own runtime.** An app that is installed on the device without Docker, such as a Node or Python app, can still run in a container, without an image of its own. With `device_runtime`, MyNode starts the app in an image that is empty and the same for every app, and gives it, read-only, the app's install folder at its own path, the device's `/usr` and the few files in `/etc` that programs need. BTC RPC Explorer is an example:
 
@@ -401,6 +401,8 @@ The command starts in the install folder. The app differs in three ways from one
 - It listens on `0.0.0.0:<container_port>`, not on `127.0.0.1:<internal_port>`, where MyNode publishes that port.
 - `127.0.0.1` is the container itself. The app reaches Bitcoin, LND's gRPC and REST APIs and Electrum Server at `host.docker.internal`, with `host_access`.
 - It cannot write to its install folder. Files it makes go in `data_path`. The pre-start script can still write settings into the install folder, as it runs outside the container.
+
+`data_path` and `credentials_path` can be the paths the folders have on the device, as in RTL. The links and paths in the settings of an app that ran without a container then stay valid.
 
 Its service has `SuccessExitStatus=143`, the code most programs end with when they are stopped, so that a stopped app is not listed as failed. Leave `requires_docker_image_installation` out: the install script does not change, and there is no image to get.
 
