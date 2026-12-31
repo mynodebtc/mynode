@@ -762,7 +762,9 @@ echo "Generating certificates..."
 /usr/bin/mynode_gen_cert_electrs.sh
 
 # Setup nginx HTTPS proxy
-mkdir -p /var/log/nginx || true
+install -d -m 750 -o root -g www-data /var/log/nginx || true
+# An update of the nginx package keeps that owner and mode
+dpkg-statoverride --list /var/log/nginx > /dev/null || dpkg-statoverride --add root www-data 750 /var/log/nginx || true
 mkdir -p /etc/nginx || true
 rm -f /etc/nginx/modules-enabled/50-mod-* || true # Remove unnecessary files
 cp -f /usr/share/mynode/nginx.conf /etc/nginx/nginx.conf

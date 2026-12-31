@@ -50,7 +50,7 @@ rm -f /home/bitcoin/.mynode/torify_apt_get /home/bitcoin/.mynode/.torify_apt_get
 
 # Delete ramlog to prevent ram issues (remake necessary folders)
 rm -rf /var/log/*
-mkdir -p /var/log/nginx
+install -d -m 750 -o root -g www-data /var/log/nginx
 if [ $IS_RASPI = 1 ] || [ $IS_X86 = 1 ]; then
     log2ram write || true
     log2ram stop || true
@@ -259,7 +259,7 @@ if ! skip_base_upgrades ; then
 
 
     # Install nginx
-    mkdir -p /var/log/nginx || true
+    install -d -m 750 -o root -g www-data /var/log/nginx || true
     apt-get -y install nginx || true
     apt-get install libnginx-mod-stream || true
     # Install may fail, so we need to edit the default config file and reconfigure
