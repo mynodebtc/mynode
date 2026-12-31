@@ -21,7 +21,29 @@
     ],
     "linux_user": "thunderhub",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": { "read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"] },
+    "docker": {
+        "device_runtime": true,
+        "command": [
+            "/bin/sh",
+            "-c",
+            "export npm_package_version=$(node -p 'require(\"./package.json\").version'); exec node --enable-source-maps dist/main"
+        ],
+        "container_port": 3030,
+        "data_path": "/mnt/hdd/mynode/thunderhub",
+        "credentials_path": "/var/lib/mynode/app_credentials/thunderhub",
+        "platform_files": { "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert" },
+        "host_access": true,
+        "memory": "2g",
+        "env": {
+            "NODE_ENV": "production",
+            "HOST": "0.0.0.0",
+            "PORT": "3030",
+            "COOKIE_PATH": "/mnt/hdd/mynode/thunderhub/.cookie",
+            "SSO_SERVER_URL": "host.docker.internal:10009",
+            "SSO_CERT_PATH": "/mnt/hdd/mynode/lnd/tls.cert",
+            "SSO_MACAROON_PATH": "/opt/mynode/thunderhub/macaroons"
+        }
+    },
     "lnd_permissions": [
         "address:read",
         "address:write",

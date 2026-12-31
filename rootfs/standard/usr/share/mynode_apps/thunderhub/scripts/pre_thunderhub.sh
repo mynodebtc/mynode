@@ -114,11 +114,9 @@ EOF
         -e 's#(/home/bitcoin/\.lnd|/mnt/hdd/mynode/lnd)/data/chain/bitcoin/(mainnet|testnet)/admin\.macaroon#/opt/mynode/thunderhub/macaroons/admin.macaroon#' \
         -e 's#/home/bitcoin/\.lnd/tls\.cert#/mnt/hdd/mynode/lnd/tls.cert#' \
         $THUB_CONFIG
-fi
 
-# Thunderhub rewrites its login cookie at every start but keeps the file's mode
-if [ -f /opt/mynode/thunderhub/.cookie ]; then
-    chmod 600 /opt/mynode/thunderhub/.cookie
+    # The container reaches LND at the device's address. Nodes the user added keep theirs.
+    sed -i -E "s#^([ -]*serverUrl: *['\"]?)(localhost|127\.0\.0\.1):10009#\1host.docker.internal:10009#" $THUB_CONFIG
 fi
 
 sync
