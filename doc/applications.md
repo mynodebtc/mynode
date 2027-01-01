@@ -288,6 +288,7 @@ What the app's service can use:
 | USB devices (`/dev/bus/usb`) and USB serial ports (`/dev/ttyACM*`, `/dev/ttyUSB*`) | Only with `"linux_user_groups": ["plugdev"]`, where the rules in `/etc/udev/rules.d` allow it. Also the ones plugged in later. Such an app sees the names in the device's `/dev`, but of the devices there it can open only these: `/dev/hidraw*` is refused, so an app uses libusb for a HID device |
 | Other hardware devices, root privileges and system administration calls | None |
 | The network | As without the sandbox |
+| Programs outside the sandbox, those of the app's own account too | Out of reach. Accounts other than root and the app's own show as `nobody`, while group permissions work as usual |
 
 An app that needs more of the data drive lists it. The paths must be plain paths in `/mnt/hdd/mynode/`, and the file permissions still apply:
 
