@@ -450,8 +450,8 @@ def check_app_docker(short_name, app_dir, app_data):
             service_src = re.sub(r"\\\n", " ", f.read())
     except IOError:
         return errors
-    # What the container is given is in the app JSON
-    if re.search(r"^EnvironmentFile=", service_src, re.M):
+    # What the container is given is in the app JSON. The app's addresses are for the pre-start script.
+    if re.search(r"^EnvironmentFile=(?!-/run/mynode/)", service_src, re.M):
         errors.append("The service has EnvironmentFile; with docker set, put the values in docker env instead")
     # The launcher needs root, whatever user the rest of the service runs as
     steps = [("ExecStart", "run"), ("ExecStop", "stop")]

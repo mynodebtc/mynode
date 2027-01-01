@@ -16,7 +16,33 @@
     ],
     "linux_user": "sphinxrelay",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": { "read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"] },
+    "docker": {
+        "device_runtime": true,
+        "command": [
+            "/usr/bin/node",
+            "dist/app.js",
+            "--config=/mnt/hdd/mynode/sphinxrelay/app.json",
+            "--db=/mnt/hdd/mynode/sphinxrelay/config.json"
+        ],
+        "container_port": 53001,
+        "data_path": "/mnt/hdd/mynode/sphinxrelay",
+        "credentials_path": "/var/lib/mynode/app_credentials/sphinxrelay",
+        "platform_files": { "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert" },
+        "host_access": true,
+        "env": {
+            "NODE_ENV": "production",
+            "PORT": "53001",
+            "USE_PASSWORD": "true",
+            "RATE_LIMIT_TRUST_PROXY": "1",
+            "LND_IP": "host.docker.internal",
+            "MACAROON_LOCATION": "/var/lib/mynode/app_credentials/sphinxrelay/lnd.macaroon",
+            "TLS_LOCATION": "/mnt/hdd/mynode/lnd/tls.cert",
+            "CONNECTION_STRING_PATH": "/mnt/hdd/mynode/sphinxrelay/connection_string.txt",
+            "TRANSPORT_PRIVATE_KEY_LOCATION": "/mnt/hdd/mynode/sphinxrelay/transportTokenPrivateKey.pem",
+            "TRANSPORT_PUBLIC_KEY_LOCATION": "/mnt/hdd/mynode/sphinxrelay/transportTokenPublicKey.pem"
+        },
+        "env_file": "address.env"
+    },
     "lnd_permissions": [
         "uri:/lnrpc.Lightning/GetInfo",
         "uri:/lnrpc.Lightning/ChannelBalance",

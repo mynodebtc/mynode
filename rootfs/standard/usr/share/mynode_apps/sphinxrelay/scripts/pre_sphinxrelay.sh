@@ -21,8 +21,17 @@ fi
 ln -sfT $DATA/app.json $APP/config/app.json
 ln -sfT $DATA/config.json $APP/config/config.json
 
-# Listen on 127.0.0.1 only; nginx serves 53001. The relay has no setting for this.
-sed -i "s/server.listen(port, (err) =>/server.listen(port, '127.0.0.1', (err) =>/" $APP/dist/app.js
-if ! grep -q "server.listen(port, '127.0.0.1'," $APP/dist/app.js; then
-    echo "WARNING: Unable to limit Sphinx Relay to 127.0.0.1"
-fi
+# The address phones connect to, for the container
+TMP_FILE=$(mktemp $DATA/address.env.XXXXXX)
+echo "PUBLIC_URL=$APP_PUBLIC_ADDRESS:53001" > $TMP_FILE
+mv -fT $TMP_FILE $DATA/address.env
+
+# The keys phones encrypt their token with were in the install folder
+for KEY in transportTokenPublicKey.pem transportTokenPrivateKey.pem; do
+    if [ -f $APP/creds/$KEY ] && [ ! -e $DATA/$KEY ]; then
+        cp $APP/creds/$KEY $DATA/$KEY
+    fi
+done
+
+# Without a container, the relay was changed to listen on 127.0.0.1 only
+sed -i "s/server.listen(port, '127.0.0.1', (err) =>/server.listen(port, (err) =>/" $APP/dist/app.js

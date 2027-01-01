@@ -436,7 +436,7 @@ ExecStop=+/usr/bin/mynode-app-docker stop myapp
 ExecStopPost=+/usr/bin/mynode-app-docker setup-stop myapp
 ```
 
-The app's user cannot use Docker, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. The service file cannot use `EnvironmentFile=`; values for the container go in `env`.
+The app's user cannot use Docker, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. Values for the container go in `env`, not in the service file. Its `EnvironmentFile=` can only be `/run/mynode/<app>.env`, the app's addresses, for the pre-start script, which passes the address on in `env_file` (Sphinx Relay is an example).
 
 **Apps used in a terminal.** An app with its own screens for the Linux terminal, such as PyBlock, sets `terminal`, which connects the container to the terminal it is started from. It has no service file. The user starts it with `sudo mynode-<app>`, a script in `/usr/bin` that runs `mynode_app_credentials.sh prepare <app>` if the app has credentials, then `mynode-app-docker run <app>`, and `mynode-app-docker stop <app>` when it ends, so closing the terminal does not leave the container running. Starting it again elsewhere ends the first one.
 
