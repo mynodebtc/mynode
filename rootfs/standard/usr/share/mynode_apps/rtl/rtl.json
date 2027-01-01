@@ -48,11 +48,11 @@
     ],
     "loop_macaroon": true,
     "previous_install_folder": "RTL",
-    "latest_version": "v0.15.16",
+    "latest_version": "v0.15.19",
     "supported_archs": null,
     "download_type": "source",
     "download_source_url": "https://github.com/Ride-The-Lightning/RTL/archive/{VERSION}.tar.gz",
-    "download_source_sha256": "v0.15.16 6954337b3e43134523675076bc1bdc945f17aa7b6eba95ce50f6b04c54735b5a",
+    "download_source_sha256": "v0.15.19 42988788f36ac571009d4ae052f96f8b4f5b6989482675793cf3091e777080a4",
     "version_overrides": [
         {
             "maximum_debian_version": 10,
