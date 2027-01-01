@@ -58,6 +58,16 @@ else
         TOR_ENABLED=1
     fi
 
+    # TunnelSats replaces the other network choices while its app is enabled
+    TUNNELSATS_ENABLED=0
+    if [ -f /mnt/hdd/mynode/settings/lnd_tunnelsats_enabled ] || [ -f /home/bitcoin/.mynode/lnd_tunnelsats_enabled ]; then
+        if systemctl is-enabled --quiet tunnelsats 2> /dev/null; then
+            TUNNELSATS_ENABLED=1
+            IPV4_ENABLED=0
+            TOR_ENABLED=1
+        fi
+    fi
+
     # Append Network Config (IPv4 / Tor)
     if [ $IPV4_ENABLED = 1 ]; then
         cat /usr/share/mynode/lnd_ipv4.conf >> $NEW_LND_CONF
@@ -92,8 +102,25 @@ else
         echo "# Extra LND Config" >> $NEW_LND_CONF
         echo "[Application Options]" >> $NEW_LND_CONF
         echo "" >> $NEW_LND_CONF
-        cat /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        if [ $TUNNELSATS_ENABLED = 1 ]; then
+            # LND announces the address of the tunnel instead of the user's own
+            sed -E "/^\s*(externalip|externalhosts)\s*=/Id" /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        else
+            cat /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        fi
         echo "" >> $NEW_LND_CONF
+    fi
+
+    # Append TunnelSats last, so the extra config can't send LND around it
+    if [ $TUNNELSATS_ENABLED = 1 ]; then
+        cat /usr/share/mynode/lnd_tunnelsats.conf >> $NEW_LND_CONF
+        TUNNELSATS_ADDRESS=$(/usr/bin/mynode_get_tunnelsats_address.sh || true)
+        if [ -n "$TUNNELSATS_ADDRESS" ]; then
+            # LND then also drops the addresses it saved, such as the router's
+            echo "" >> $NEW_LND_CONF
+            echo "[Application Options]" >> $NEW_LND_CONF
+            echo "externalip=$TUNNELSATS_ADDRESS" >> $NEW_LND_CONF
+        fi
     fi
 fi
 

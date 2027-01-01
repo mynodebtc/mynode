@@ -559,8 +559,11 @@ def update_lnd_announced_addresses():
     addresses_file = folder + "/announced_addresses"
     cleaned_file = folder + "/clearnet_addresses_removed"
 
-    # With externalip, LND doesn't use its saved addresses. The TunnelSats app sets its own.
-    user_addresses = using_lnd_custom_config() or settings_file_exists("lnd_tunnelsats_enabled") or \
+    # With externalip, LND doesn't use its saved addresses. TunnelSats replaces the addresses in the
+    # extra config with the one of its tunnel, if it has one (see mynode_gen_lnd_config.sh).
+    if settings_file_exists("lnd_tunnelsats_enabled"):
+        extra_config = "\n".join(re.findall(r"^externalip=.*", config, re.M))
+    user_addresses = using_lnd_custom_config() or \
         re.search(r"^\s*externalip\s*=", extra_config, re.M | re.I) != None
     clearnet = re.search(r"^\s*nat\s*=\s*(true|1)\b", config, re.M | re.I) != None
     if (user_addresses or clearnet) and os.path.isfile(cleaned_file):
@@ -653,6 +656,25 @@ def gen_new_wallet_seed():
 
 def get_lnd_lit_password():
     return to_string( get_file_contents("/mnt/hdd/mynode/settings/.litpw") )
+
+# The address of the TunnelSats tunnel, which LND announces. Empty without a tunnel.
+def get_lnd_tunnelsats_address():
+    try:
+        return to_string(subprocess.check_output(["/usr/bin/mynode_get_tunnelsats_address.sh"], timeout=10)).strip()
+    except Exception as e:
+        log_message("ERROR: Reading the address of TunnelSats failed - {}".format(str(e)))
+        return ""
+
+# Why LND can't use the TunnelSats app for its network. Empty when it can.
+def get_lnd_tunnelsats_block_reason():
+    if using_lnd_custom_config():
+        return "TunnelSats can't be used with a custom LND config."
+    if not is_service_enabled("tunnelsats"):
+        return "Enable the TunnelSats app to use it for Lightning."
+    # When it is on already, it stays on without an address, or saving would bring back Clearnet
+    if not settings_file_exists("lnd_tunnelsats_enabled") and get_lnd_tunnelsats_address() == "":
+        return "Set up a tunnel in the TunnelSats app to use it for Lightning."
+    return ""
 
 def restart_lnd_actual():
     global lnd_ready
