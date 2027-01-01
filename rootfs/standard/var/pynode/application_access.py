@@ -169,6 +169,11 @@ HOST_MONITOR_TEXT = "System statistics"
 HOST_MONITOR_ICON = "fas fa-chart-line"
 HOST_MONITOR_DETAIL = "Read the device's statistics, the programs it runs and its account names"
 
+# A Docker app that gets Tor's proxy ("tor_proxy" in its docker setting)
+TOR_PROXY_TEXT = "Tor network"
+TOR_PROXY_ICON = "fas fa-user-secret"
+TOR_PROXY_DETAIL = "Connect to the internet through the device's Tor"
+
 NO_ACCESS_TEXT = "This app has no Bitcoin or Lightning permissions."
 
 # Apps that do not run on an account of their own
@@ -210,9 +215,9 @@ def is_docker_app_without_root(app):
 def is_in_bitcoin_group(app):
     return not app.get("access_account") and app.get("linux_user_in_bitcoin_group", True)
 
-def uses_host_monitor(app):
+def uses_docker_setting(app, setting):
     block = app.get("docker") or {}
-    return any(b.get("host_monitor") for b in [block] + (block.get("containers") or []))
+    return any(b.get(setting) for b in [block] + (block.get("containers") or []))
 
 # Whether an app reaches Lightning without the permissions it lists
 def reaches_lightning(app):
@@ -414,9 +419,12 @@ def get_access_without_login_text(app, source):
     groups = [g for g in app.get("linux_user_groups", []) or [] if g in APP_GROUP_TEXT]
     device = [{"text": APP_GROUP_TEXT[g], "icon": APP_GROUP_ICONS[g]} for g in groups]
     details = []
-    if uses_host_monitor(app):
+    if uses_docker_setting(app, "host_monitor"):
         device.append({"text": HOST_MONITOR_TEXT, "icon": HOST_MONITOR_ICON})
         details.append(HOST_MONITOR_DETAIL)
+    if uses_docker_setting(app, "tor_proxy"):
+        device.append({"text": TOR_PROXY_TEXT, "icon": TOR_PROXY_ICON})
+        details.append(TOR_PROXY_DETAIL)
     if device:
         rows.append({"name": "Device", "granted": True, "details": details, "summary": device})
     rows = [row for row in rows if row["granted"]]

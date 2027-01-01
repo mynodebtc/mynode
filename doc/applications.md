@@ -386,6 +386,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `bitcoin_cli` and `lnd_tls_cert`. |
 | <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
 | <sub>`host_monitor` | <sub>false | <sub>Shows the app the device's statistics and running programs: `/proc`, `/sys`, `/etc/passwd` and `/etc/group`, read-only under `/host`. For an app that monitors the device, such as Netdata. App Permissions lists it. |
+| <sub>`tor_proxy` | <sub>false | <sub>Gives the container the device's Tor proxy at `127.0.0.1:9050`, the address it also has outside. It is there a moment after the app starts. App Permissions lists it. Not with `terminal`. Specter is an example. |
 | <sub>`env` | <sub>{} | <sub>Environment variables for the container. `{NGINX_ADDRESS}` in a value becomes the address that nginx's requests come from in the container, for an app that has to be told which proxy to trust. |
 | <sub>`env_file` | <sub>none | <sub>A file in the app's data folder with more variables, one `NAME=value` per line, that the pre-start script writes. For passwords: values in `env` can be seen by every user of the device while the container runs. |
 | <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |

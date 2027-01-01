@@ -96,6 +96,11 @@ NETLINK_KOBJECT_UEVENT = 15
 UDEV_MESSAGE_GROUP = 2
 CLONE_NEWNET = 0x40000000
 
+# "tor_proxy": the container finds Tor's proxy where it is on the device. This program of systemd passes
+# the connections on.
+TOR_PROXY = ("127.0.0.1", 9050)
+SOCKET_PROXY = "/lib/systemd/systemd-socket-proxyd"
+
 # Every setting of the block and its value when left out. An app with several containers has a
 # list of such blocks in "containers", each with a "name" as well.
 DOCKER_DEFAULTS = {
@@ -114,6 +119,7 @@ DOCKER_DEFAULTS = {
     "command": [],
     "host_access": False,
     "host_monitor": False,
+    "tor_proxy": False,
     "tmpfs": ["/tmp"],
     "memory": "1g",
     "pids_limit": 512,
@@ -295,7 +301,7 @@ def check_container(app, settings):
         errors.append("docker env values must be strings, numbers, true or false")
     if not isinstance(settings["command"], list) or not all(isinstance(c, str) for c in settings["command"]):
         errors.append("docker command must be a list of strings")
-    for key in ["device_runtime", "host_access", "host_monitor", "writable_root", "setup", "terminal"]:
+    for key in ["device_runtime", "host_access", "host_monitor", "tor_proxy", "writable_root", "setup", "terminal"]:
         if not isinstance(settings[key], bool):
             errors.append("docker {} must be true or false".format(key))
     if not isinstance(settings["memory"], str) or not MEMORY_REGEX.match(settings["memory"]):
@@ -308,6 +314,8 @@ def check_container(app, settings):
         errors.append("docker setup needs container_port, the port the setup copy is reached on")
     if settings["terminal"] == True and (settings["container_port"] != None or settings["tcp_ports"]):
         errors.append("docker terminal cannot be used with container_port or tcp_ports: an app used in a terminal has no port")
+    if settings["terminal"] == True and (settings["tor_proxy"] == True or uses_usb(app)):
+        errors.append("docker terminal cannot be used with tor_proxy or the group {}".format(USB_GROUP))
     return errors
 
 def check_tcp_ports(app, ports):
@@ -650,6 +658,37 @@ def find_usb_nodes():
                 nodes[path] = (info.st_rdev, stat.S_IMODE(info.st_mode))
     return nodes
 
+def get_container_folder(name):
+    return "/proc/{}".format(docker_output(["container", "inspect", "--format", "{{.State.Pid}}", name]))
+
+# What make() returns when it runs in the container's network. A socket it makes stays in that network.
+def run_in_network(name, make):
+    libc = ctypes.CDLL(None, use_errno=True)
+    with open("/proc/self/ns/net") as own, open(get_container_folder(name) + "/ns/net") as container:
+        if libc.setns(container.fileno(), CLONE_NEWNET) != 0:
+            raise OSError(ctypes.get_errno(), "cannot use the network of {}".format(name))
+        try:
+            return make()
+        finally:
+            if libc.setns(own.fileno(), CLONE_NEWNET) != 0:
+                raise OSError(ctypes.get_errno(), "cannot leave the network of {}".format(name))
+
+# Listens in the container's network at the address Tor's proxy has on the device, and passes the
+# connections on to it as the app's user. Returns the process that does.
+def start_tor_proxy(name, user_ids):
+    def listen():
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(TOR_PROXY)
+        listener.listen(128)
+        return listener
+    uid, gid = user_ids.split(":")
+    with run_in_network(name, listen) as listener:
+        # The program expects the socket as number 3, and its own process number in LISTEN_PID
+        script = 'LISTEN_FDS=1 LISTEN_PID=$$ exec "$@" 3<&{}'.format(listener.fileno())
+        return subprocess.Popen(["setpriv", "--reuid", uid, "--regid", gid, "--clear-groups", "--no-new-privs",
+                                 "/bin/bash", "-c", script, "bash", SOCKET_PROXY, "{}:{}".format(*TOR_PROXY)],
+                                stdin=subprocess.DEVNULL, env=FIXED_ENV, pass_fds=[listener.fileno()])
+
 # Keeps the wallets in a container's /dev the same as the device's while it runs, and passes udev's
 # messages about USB devices on to it: they do not reach a container's network, and without them
 # programs do not notice a wallet that is plugged in after their start.
@@ -663,17 +702,8 @@ class UsbWallets:
 
     # Called when the container runs. Nothing in it can change its /dev.
     def connect(self, name):
-        folder = "/proc/{}".format(docker_output(["container", "inspect", "--format", "{{.State.Pid}}", name]))
-        self.dev = os.open(folder + "/root/dev", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        libc = ctypes.CDLL(None, use_errno=True)
-        with open("/proc/self/ns/net") as own, open(folder + "/ns/net") as container:
-            if libc.setns(container.fileno(), CLONE_NEWNET) != 0:
-                raise OSError(ctypes.get_errno(), "cannot use the network of {}".format(name))
-            try:
-                self.container = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_KOBJECT_UEVENT)
-            finally:
-                if libc.setns(own.fileno(), CLONE_NEWNET) != 0:
-                    raise OSError(ctypes.get_errno(), "cannot leave the network of {}".format(name))
+        self.dev = os.open(get_container_folder(name) + "/root/dev", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        self.container = run_in_network(name, lambda: socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_KOBJECT_UEVENT))
         self.update_nodes()
 
     def update_nodes(self):
@@ -733,7 +763,7 @@ def run(app):
     remove_containers(app)
     make_network(app)
     make_runtime_image(app)
-    if len(containers) > 1 or uses_usb(app):
+    if len(containers) > 1 or uses_usb(app) or containers[0]["tor_proxy"]:
         sys.exit(run_together(app, containers, user_ids))
     command = get_start_command(app, containers[0], user_ids, open_env_file(app, containers[0]))
     sys.stdout.flush()
@@ -741,13 +771,14 @@ def run(app):
 
 # Starts the containers in order, each when the one before it runs, and stays until one of them
 # ends. The others are then stopped, so systemd starts all of them again. Also for the one container of
-# an app with USB wallets, which change while it runs.
+# an app with USB wallets, which change while it runs, or with Tor's proxy.
 def run_together(app, containers, user_ids):
     told_to_stop = []
     signal.signal(signal.SIGTERM, lambda signum, frame: told_to_stop.append(signum))
     started = []
+    proxies = []
     def get_ended():
-        return [(name, process.returncode) for name, process in started if process.poll() != None]
+        return [(name, process.returncode) for name, process in started + proxies if process.poll() != None]
     def is_over():
         return told_to_stop or get_ended()
     wallets = UsbWallets() if uses_usb(app) else None
@@ -764,6 +795,8 @@ def run_together(app, containers, user_ids):
                 time.sleep(0.5)
             if is_over():
                 break
+            if settings["tor_proxy"]:
+                proxies.append(("Tor's proxy for {}".format(name), start_tor_proxy(name, user_ids)))
         if wallets and not is_over():
             wallets.connect(name)
         while not is_over():
@@ -780,6 +813,9 @@ def run_together(app, containers, user_ids):
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         stop_containers(app)
+        for name, process in proxies:
+            process.terminate()
+            process.wait()
         # A container that was only just being made was not there to stop
         for name, process in reversed(started):
             while True:
