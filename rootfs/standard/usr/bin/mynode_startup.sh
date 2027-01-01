@@ -381,7 +381,6 @@ mkdir -p /mnt/hdd/mynode/pool
 mkdir -p /mnt/hdd/mynode/faraday
 mkdir -p /mnt/hdd/mynode/lit
 mkdir -p /mnt/hdd/mynode/tapd
-mkdir -p /mnt/hdd/mynode/redis
 mkdir -p /mnt/hdd/mynode/mongodb
 mkdir -p /mnt/hdd/mynode/electrs
 mkdir -p /mnt/hdd/mynode/docker
@@ -682,12 +681,6 @@ USER=$(stat -c '%U' /mnt/hdd/mynode/joinmarket)
 if [ "$USER" != "joinmarket" ]; then
     chown -R joinmarket:joinmarket /mnt/hdd/mynode/joinmarket
 fi
-USER=$(stat -c '%U' /mnt/hdd/mynode/redis)
-if [ "$USER" != "redis" ]; then
-    chown -R redis:redis /mnt/hdd/mynode/redis
-fi
-chmod 700 /mnt/hdd/mynode/redis
-find /mnt/hdd/mynode/redis -type f -exec chmod 600 {} +
 #USER=$(stat -c '%U' /mnt/hdd/mynode/mongodb)
 #if [ "$USER" != "mongodb" ]; then
 #    chown -R mongodb:mongodb /mnt/hdd/mynode/mongodb

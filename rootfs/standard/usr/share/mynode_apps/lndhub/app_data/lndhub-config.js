@@ -9,13 +9,13 @@ let config = {
     //},
     redis: {
       port: 6379,
-      host: '127.0.0.1',
+      host: 'db',
       family: 4,
       password: 'MYNODE_REDIS_PASSWORD', // filled in by pre_lndhub.sh
       db: 0,
     },
     lnd: {
-      url: '127.0.0.1:10009',
+      url: 'host.docker.internal:10009',
       password: '',
     },
   };

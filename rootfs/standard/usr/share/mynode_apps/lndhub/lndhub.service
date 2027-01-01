@@ -4,24 +4,25 @@
 [Unit]
 Description=LND Hub
 Wants=lnd.service
-# Redis can get a new password when it starts
-After=lnd.service redis-server.service
+After=lnd.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
 ExecStartPre=/usr/bin/is_mainnet.sh
-ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_lnd.sh
-ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare lndhub
-ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_redis_password.sh lndhub
+ExecStartPre=+/usr/bin/wait_on_lnd.sh
+ExecStartPre=+/usr/bin/mynode_app_credentials.sh prepare lndhub
+ExecStartPre=+/usr/bin/mynode_copy_redis_data.sh
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_lndhub.sh
 WorkingDirectory=/opt/mynode/lndhub
-ExecStart=/usr/bin/env HOST=127.0.0.1 PORT=13000 /usr/bin/npm start
+ExecStart=+/usr/bin/mynode-app-docker run lndhub
+ExecStop=+/usr/bin/mynode-app-docker stop lndhub
 
 User=lndhub
 Group=lndhub
 Type=simple
-KillMode=control-group
 TimeoutSec=240
+# The container's exit code after a stop
+SuccessExitStatus=143
 Restart=always
 RestartSec=60
 StandardOutput=journal

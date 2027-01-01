@@ -1006,7 +1006,6 @@ systemctl enable lit
 systemctl enable lnd_backup
 systemctl enable lnd_admin_files
 systemctl enable lndconnect
-systemctl enable redis-server
 #systemctl enable mongodb
 #systemctl enable electrs # DISABLED BY DEFAULT
 systemctl disable i2pd # Started when Bitcoin uses I2P
@@ -1027,6 +1026,8 @@ systemctl enable usb_extras
 # Disable services
 systemctl disable hitch || true
 systemctl disable mongodb || true
+systemctl disable --now redis-server || true    # LNDHub runs it in a container
+systemctl mask redis-server || true
 systemctl disable dhcpcd || true
 systemctl disable dphys-swapfile || true
 

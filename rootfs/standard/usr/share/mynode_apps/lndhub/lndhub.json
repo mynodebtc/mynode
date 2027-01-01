@@ -17,7 +17,32 @@
     ],
     "linux_user": "lndhub",
     "linux_user_in_bitcoin_group": false,
-    "sandbox": { "read_paths": ["/mnt/hdd/mynode/lnd/tls.cert"] },
+    "docker": {
+        "containers": [
+            {
+                "name": "db",
+                "device_runtime": true,
+                "command": ["/usr/bin/redis-server", "/opt/mynode/lndhub/redis.conf"],
+                "data_path": "/data",
+                "data_folder": "redis",
+                "memory": "2g",
+                "stop_timeout": 60
+            },
+            {
+                "name": "web",
+                "device_runtime": true,
+                "command": ["/usr/bin/node", "node_modules/.bin/babel-node", "index.js"],
+                "container_port": 3000,
+                "credentials_path": "/var/lib/mynode/app_credentials/lndhub",
+                "platform_files": { "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert" },
+                "host_access": true,
+                "env": {
+                    "HOST": "0.0.0.0",
+                    "PORT": "3000"
+                }
+            }
+        ]
+    },
     "lnd_permissions": [
         "address:write",
         "info:read",

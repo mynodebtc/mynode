@@ -307,7 +307,7 @@ def get_app_root_steps(app):
     steps = ["/usr/bin/wait_on_bitcoin.sh", "/usr/bin/wait_on_lnd.sh", "/usr/bin/mynode_app_credentials.sh prepare " + name,
              "/usr/bin/mynode_app_address.sh " + name]
     if name == "lndhub":
-        steps.append("/usr/bin/mynode_redis_password.sh lndhub")
+        steps.append("/usr/bin/mynode_copy_redis_data.sh")
     # In the sandbox, a step has to leave it first
     if get_app_sandbox_settings(app) != None:
         return ["/usr/bin/mynode_root_step.sh " + step for step in steps]

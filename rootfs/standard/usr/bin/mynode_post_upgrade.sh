@@ -970,6 +970,15 @@ rm -f /home/bitcoin/.mynode/corsproxy_version*
 rm -rf /opt/mynode/corsproxy
 
 
+# Stop the device's Redis (LNDHub has its own, in a container, which copies the data of this one)
+rm -f /etc/systemd/system/redis-server.service
+systemctl daemon-reload
+systemctl disable --now redis-server > /dev/null 2>&1 || true
+systemctl mask redis-server > /dev/null 2>&1 || true
+rm -f /usr/bin/mynode_redis_password.sh /usr/bin/redi.sh
+rm -f /var/lib/mynode/app_credentials/lndhub/redis_password
+
+
 # Stop WebSSH2 (replaced by the Terminal app)
 systemctl disable --now webssh2 || true
 rm -f /etc/systemd/system/webssh2.service
