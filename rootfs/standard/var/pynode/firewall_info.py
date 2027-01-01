@@ -72,7 +72,6 @@ ANSWER_CHAIN = "MYNODE_ANSWERS"
 ANSWER_PORTS = {
     "electrs":    ["4224", "50001"],
     "joinmarket": ["8080", "8082", "25183:25283", "26183:26283", "26601", "27183:27283", "28183", "28283"],
-    "lndg":       ["9001"],
     "tunnelsats": ["9055"],
 }
 # Not limited. The owner can give Bitcoin and LND other ports in their config files.

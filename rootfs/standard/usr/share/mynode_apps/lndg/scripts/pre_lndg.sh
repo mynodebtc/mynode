@@ -8,8 +8,21 @@ set -e
 # Only LNDg uses these folders. nginx does not read from them.
 chmod 700 /opt/mynode/lndg /mnt/hdd/mynode/lndg
 
-# LNDg has its own LND macaroon (see mynode_app_credentials.sh)
-sed -i "s|^LND_MACAROON_PATH = .*|LND_MACAROON_PATH = '$APP_CREDENTIALS_DIR/lndg/lnd.macaroon'|" /opt/mynode/lndg/lndg/settings.py
+# LNDg has its own LND macaroon (see mynode_app_credentials.sh). Its container reaches LND at the
+# device's address.
+sed -i -E \
+    -e "s|^LND_MACAROON_PATH = .*|LND_MACAROON_PATH = '$APP_CREDENTIALS_DIR/lndg/lnd.macaroon'|" \
+    -e "s#^LND_RPC_SERVER = '(localhost|127\.0\.0\.1):#LND_RPC_SERVER = 'host.docker.internal:#" \
+    /opt/mynode/lndg/lndg/settings.py
+
+# The container cannot write in the install folder, so supervisord's logs are with the data. LNDg's own
+# log, which its Logs page shows, has the same file name and is in the data folder itself.
+mkdir -p /mnt/hdd/mynode/lndg/logs
+if [ ! -L /opt/mynode/lndg/logs ]; then
+    mv -f /opt/mynode/lndg/logs/* /mnt/hdd/mynode/lndg/logs/ 2> /dev/null || true
+    rm -rf /opt/mynode/lndg/logs
+    ln -s /mnt/hdd/mynode/lndg/logs /opt/mynode/lndg/logs
+fi
 
 # Work out whose admin password is in the LNDg database: "default" (the old "bolt" default),
 # "mynode" (the last one MyNode set), "unknown" (never tracked, e.g. the random one LNDg sets
