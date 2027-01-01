@@ -39,7 +39,10 @@ set_value = read(SET_HASH_FILE)
 saved = read(DIR + ".app_password")
 # A password saved before the hash file existed was set by MyNode if it still matches auth.json
 if set_value is None and saved and saved != os.environ["APP_PASSWORD_USER_SET"] and verifies(saved):
-    with open(SET_HASH_FILE, "w") as f:
+    # Always a new file
+    if os.path.lexists(SET_HASH_FILE):
+        os.remove(SET_HASH_FILE)
+    with open(SET_HASH_FILE, "x") as f:
         f.write(value)
     set_value = value
 print("mynode" if set_value == value else "user")
@@ -57,7 +60,11 @@ password_hash = bcrypt.hashpw(os.environ["LNDBOSS_PASSWORD"].encode("utf-8"), bc
 with open(os.open("/mnt/hdd/mynode/lndboss/auth.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
     json.dump({"username": "admin", "passwordHash": password_hash}, f, indent=2)
 os.chmod("/mnt/hdd/mynode/lndboss/auth.json", 0o600)
-with open("/mnt/hdd/mynode/lndboss/.app_password_hash", "w") as f:
+# Always a new file
+hash_file = "/mnt/hdd/mynode/lndboss/.app_password_hash"
+if os.path.lexists(hash_file):
+    os.remove(hash_file)
+with open(hash_file, "x") as f:
     f.write(password_hash)
 EOF
     save_app_default_password lndboss "$LNDBOSS_PASSWORD"

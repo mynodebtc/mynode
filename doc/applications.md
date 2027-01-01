@@ -423,6 +423,7 @@ The command starts in the install folder. The app differs in three ways from one
 - It listens on `0.0.0.0:<container_port>`, not on `127.0.0.1:<internal_port>`, where MyNode publishes that port.
 - `127.0.0.1` is the container itself. The app reaches Bitcoin, LND's gRPC and REST APIs and Electrum Server at `host.docker.internal`, with `host_access`.
 - It cannot write to its install folder. Files it makes go in `data_path`. The pre-start script can still write settings into the install folder, as it runs outside the container.
+- The pre-start script finds in the data folder whatever the container left there, links included. It makes a new file for what it saves there (`rm -f` first, then write), and does not run anything from that folder.
 
 `data_path` and `credentials_path` can be the paths the folders have on the device, as in RTL. The links and paths in the settings of an app that ran without a container then stay valid. An app that insists on writing to a folder in its install folder can have a link to the data folder there, as Public Pool does for its database.
 

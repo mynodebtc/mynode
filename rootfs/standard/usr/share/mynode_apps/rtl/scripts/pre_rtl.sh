@@ -53,7 +53,11 @@ if count == 0:
     raise SystemExit("multiPassHashed not found in " + path)
 with open(path, "w") as f:
     f.write(text)
-with open("/mnt/hdd/mynode/rtl/.app_password_hash", "w") as f:
+# Always a new file
+hash_file = "/mnt/hdd/mynode/rtl/.app_password_hash"
+if os.path.lexists(hash_file):
+    os.remove(hash_file)
+with open(hash_file, "x") as f:
     f.write(digest)
 EOF
     save_app_default_password rtl "$RTL_PASSWORD"
@@ -67,6 +71,7 @@ CONFIG_HASH=$(sed -n 's/.*"multiPassHashed": *"\([^"]*\)".*/\1/p' $RTL_CONFIG)
 if [ ! -f $SET_HASH_FILE ] && has_app_password rtl && ! is_app_password_user_set rtl; then
     SAVED_HASH=$(printf '%s' "$(cat $APP_PASSWORD_FILE)" | sha256sum | cut -d' ' -f1)
     if [ "$SAVED_HASH" = "$CONFIG_HASH" ]; then
+        rm -f $SET_HASH_FILE
         printf '%s' "$CONFIG_HASH" > $SET_HASH_FILE
     fi
 fi

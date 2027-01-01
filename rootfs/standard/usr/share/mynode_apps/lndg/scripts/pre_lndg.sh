@@ -66,7 +66,10 @@ set_value = read(SET_HASH_FILE)
 saved = read(DIR + ".app_password")
 # A password saved before the hash file existed was set by MyNode if it still matches the database
 if set_value is None and saved and saved != os.environ["APP_PASSWORD_USER_SET"] and verifies(saved):
-    with open(SET_HASH_FILE, "w") as f:
+    # Always a new file
+    if os.path.lexists(SET_HASH_FILE):
+        os.remove(SET_HASH_FILE)
+    with open(SET_HASH_FILE, "x") as f:
         f.write(value)
     set_value = value
 if set_value is None:
@@ -90,7 +93,11 @@ from django.contrib.auth import get_user_model
 admin = get_user_model().objects.get(username='admin')
 admin.set_password(os.environ['LNDG_ADMIN_PASSWORD'])
 admin.save()
-with open('/mnt/hdd/mynode/lndg/.app_password_hash', 'w') as f:
+# Always a new file
+hash_file = '/mnt/hdd/mynode/lndg/.app_password_hash'
+if os.path.lexists(hash_file):
+    os.remove(hash_file)
+with open(hash_file, 'x') as f:
     f.write(admin.password)
 "
     save_app_default_password lndg "$LNDG_ADMIN_PASSWORD"
