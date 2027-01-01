@@ -47,6 +47,7 @@
         "uri:/lnrpc.Lightning/SubscribeChannelEvents",
         "uri:/lnrpc.Lightning/ForwardingHistory",
         "uri:/routerrpc.Router/SendPaymentV2",
+        "uri:/routerrpc.Router/TrackPaymentV2",
         "uri:/routerrpc.Router/TrackPayments",
         "uri:/invoicesrpc.Invoices/AddHoldInvoice",
         "uri:/invoicesrpc.Invoices/SettleInvoice",
@@ -71,7 +72,7 @@
             "GODEBUG": "multipathtcp=0"
         }
     },
-    "latest_version": "v1.24.4",
+    "latest_version": "v1.24.11",
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
@@ -81,7 +82,7 @@
         "x86_64": "download_url"
     },
     "install_env_vars": {
-        "IMAGE_DIGEST": "v1.24.4 sha256:ac82a3b2a94de92f3f168fab5b41c48f4316ad864cad6afdba2068beb229a2da"
+        "IMAGE_DIGEST": "v1.24.11 sha256:abf35cadffde1c7776f323c2c7ee196b6cc34ac5cace6e47bbcdc310e8fd422d"
     },
     "supports_app_page": true,
     "supports_testnet": false,
