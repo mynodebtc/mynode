@@ -1749,6 +1749,9 @@ def run_application_script(app_data, action, home_folder=None):
     cmd = ["sudo", "-u", app_data["linux_user"]]
     if home_folder != None:
         cmd += ["--preserve-env", "HOME={}".format(home_folder)]
+    if app_data["linux_user"] != "root":
+        # As in the app's service, sudo and su do not work in the script
+        cmd += ["/usr/bin/setpriv", "--no-new-privs"]
     cmd += ["/usr/bin/env"] + get_app_script_variables(app_data) + ["/bin/bash", script]
     folder = app_data["install_folder"] if os.path.isdir(app_data["install_folder"]) else "/"
     # Output goes to stderr, so it is visible on the console

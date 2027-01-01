@@ -6,7 +6,9 @@
 source /usr/share/mynode/mynode_config.sh
 
 if [ $IS_RASPI = 1 ] || [ $IS_X86 = 1 ]; then
-    sudo -u joinmarket bash -c "cd /home/joinmarket/joinmarket-clientserver; bash --rcfile <(echo '. ~/.bashrc; source ./jmvenv/bin/activate; cd scripts')"
+    # The menu of old installs (32-bit devices) uses sudo
+    [ "$IS_32_BIT" = "1" ] || NO_SUDO="setpriv --no-new-privs"
+    sudo -u joinmarket $NO_SUDO bash -c "cd /home/joinmarket/joinmarket-clientserver; bash --rcfile <(echo '. ~/.bashrc; source ./jmvenv/bin/activate; cd scripts')"
 else
     echo "Joinmarket is currently only supported on RP4 and x86"
 fi

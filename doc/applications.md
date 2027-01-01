@@ -310,7 +310,7 @@ ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
 ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/mynode_app_credentials.sh prepare sampleapp
 ```
 
-The install and uninstall scripts run outside the sandbox. What they leave running as the app's own user, or in its crontab, is ended when they are done. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
+The install and uninstall scripts run outside the sandbox, but programs such as `sudo` and `su` do not work in them either. What they leave running as the app's own user, or in its crontab, is ended when they are done. On Debian 10, systemd does not know a few of the settings and skips them; the file settings all work there.
 
 The built-in apps in `application_info.json` are not in the sandbox by default. One joins by setting `sandbox` there, with the same rules. Electrum Server, JoinMarket, LND, Loop, Pool and Lightning Terminal do.
 
