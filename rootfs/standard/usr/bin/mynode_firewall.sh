@@ -20,7 +20,8 @@ iptables -w -t raw -C "${IP_OPTIONS_RULE[@]}" || iptables -w -t raw -I "${IP_OPT
 # Local ports that only some accounts connect to, besides those of apps (see APP_PORT_CHAIN in
 # /var/pynode/firewall_info.py). nginx (www-data) serves Opendime's files. The JoinMarket daemon takes
 # one of the next ports when its own is in use. Its API is for Jam, whose container does not connect
-# through this chain, and for admin. ufw leaves the chain alone, so it stays through a ufw reload.
+# through this chain, and for admin. 9055 is the proxy of the TunnelSats app, which LND connects through.
+# ufw leaves the chain alone, so it stays through a ufw reload.
 function local_port_rules()
 {
     local ports=$1
@@ -39,6 +40,9 @@ function local_port_rules()
         local_port_rules 27183:27283 joinmarket
         local_port_rules 28183 root joinmarket admin
         local_port_rules 28283 root joinmarket admin
+    fi
+    if id lnd > /dev/null 2>&1; then
+        local_port_rules 9055 root lnd admin
     fi
     echo "COMMIT"
 } | iptables-restore -w --noflush || true

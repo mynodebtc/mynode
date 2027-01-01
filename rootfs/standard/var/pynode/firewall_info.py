@@ -67,7 +67,8 @@ APP_PORT_ACCOUNTS = ["root", "www-data", "admin"]
 # The accounts of apps, and the ones below, answer TCP connections on their own ports only. These are
 # the ports that are not in an app's JSON. JoinMarket's daemon takes one of the next 100 ports when its
 # own is in use, and the ones for SNICKER and PayJoin are 1000 and 2000 lower; 8080 and 8082 are where
-# Tor reaches its onion services. The chain is in the raw table, which ufw leaves alone for IPv6 too.
+# Tor reaches its onion services. TunnelSats' is its proxy for LND (see mynode_firewall.sh). The chain is
+# in the raw table, which ufw leaves alone for IPv6 too.
 ANSWER_CHAIN = "MYNODE_ANSWERS"
 ANSWER_PORTS = {
     "datum":      ["23334"],
@@ -75,6 +76,7 @@ ANSWER_PORTS = {
     "joinmarket": ["8080", "8082", "25183:25283", "26183:26283", "26601", "27183:27283", "28183", "28283"],
     "lndg":       ["9001"],
     "redis":      ["6379"],
+    "tunnelsats": ["9055"],
 }
 # Not limited. The owner can give Bitcoin and LND other ports in their config files.
 ANSWER_UNLIMITED_ACCOUNTS = APP_PORT_ACCOUNTS + ["bitcoin", "lnd"]
