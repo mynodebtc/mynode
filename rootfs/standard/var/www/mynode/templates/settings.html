@@ -478,6 +478,11 @@
                     $(this).toggleClass("mn_open");
                 });
 
+                $("#show_app_logins").on("click", function() {
+                    $("#app_logins").toggle();
+                    $(this).toggleClass("mn_open");
+                });
+
                 $("#show_product_key").on("click", function() {
                     $("#show_product_key").hide(0);
                     $("#product_key").show();
@@ -1266,6 +1271,48 @@
                         <a href="/apps/customize-app-versions" class="ui-button ui-widget ui-corner-all settings_button_small">Customize Versions</a>
                         <a href="/settings/refresh-app-database" class="ui-button ui-widget ui-corner-all settings_button_small">Refresh Database</a>
                     </div>
+                </div>
+
+                <div class="mn_setting">
+                    <div class="mn_setting_text">
+                        <div class="mn_setting_title">MyNode Login for Apps</div>
+                        <div class="mn_setting_desc">
+                            Most apps ask for the MyNode login before they open. The apps listed here are also protected by
+                            their own password, so you can turn off the MyNode login for them on your local network.
+                            It is still needed over Tor and from the internet.
+                        </div>
+                    </div>
+                    {% if login_optional_apps %}
+                    <div class="mn_setting_control">
+                        <button id="show_app_logins" class="mn_label mn_label_toggle" title="Show Config">Configure <i class="fas fa-chevron-down"></i></button>
+                    </div>
+                    <div id="app_logins" class="mn_setting_panel" style="display: none;">
+                        <form action="/settings/app-logins" method="POST">
+                            <table class="mn_table">
+                                <tr>
+                                    <th>App</th>
+                                    <th class="mn_table_center">Require MyNode Login</th>
+                                </tr>
+                                {% for app in login_optional_apps %}
+                                <tr>
+                                    <td>{{ app.name }}</td>
+                                    <td class="mn_table_center"><input type="checkbox" name="login_{{ app.short_name }}" aria-label="Require the MyNode login for {{ app.name }}" {% if not app.login_turned_off %}checked{% endif %}></td>
+                                </tr>
+                                {% endfor %}
+                            </table>
+                            <div class="mn_setting_note">Without the MyNode login, any device on your network can reach the app's login page. Use a strong password in the app.</div>
+                            <div class="mn_panel_actions">
+                                <label class="mn_field">
+                                    <span class="mn_label">MyNode Password</span>
+                                    <input type="password" name="password_app_logins" autocomplete="current-password" class="ui-corner-all settings_input"/>
+                                </label>
+                                <input type="submit" value="Save" class="ui-button ui-widget ui-corner-all settings_button_small mn_primary_button"/>
+                            </div>
+                        </form>
+                    </div>
+                    {% else %}
+                    <div class="mn_setting_control mn_setting_desc">No installed apps support this</div>
+                    {% endif %}
                 </div>
 
                 <div class="mn_setting">

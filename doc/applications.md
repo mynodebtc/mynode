@@ -191,6 +191,18 @@ Every app that sets `nginx` in its JSON has this. The app itself has nothing to 
 
 Apps that require the MyNode login: Alby Hub, Astral, BTC RPC Explorer, Canary, Caravan, CKBunker, DATUM, Glances, Jam, Lightning Terminal, LndBoss, LNDg, Netdata, Opendime (USB extras), RTL, Specter, Tailscale, Terminal (WeTTY) and Thunderhub.
 
+### Turning off the MyNode login
+
+In Settings, under MyNode Login for Apps, the owner can turn off the MyNode login for some apps that have a login of their own: Alby Hub, Lightning Terminal and RTL. The app then opens with only its own login on the local network. Over Tor and from the internet the MyNode login stays, and so do the host names, the refusal of requests from other pages, and Force HTTPS. It is on again when the app is installed again after an uninstall.
+
+An app is offered there when it sets `login_optional_since` to the first version this is fine for. Devices that run an older version of the app are not offered it. Set it only when all of this is true:
+
+- The app's login is not in a cookie. Browsers send cookies to every port of a host, so over HTTP other apps could be sent it. A token the page keeps in `sessionStorage` or `localStorage` and sends in a header is fine.
+- Nothing that matters can be read or changed before the login, including WebSockets and setup pages.
+- MyNode sets the app up with a generated password, and the app limits attempts or the password is too long to guess.
+
+If the app limits attempts by address, it has to know the visitor's address. In a container, requests come from the address of the app's network, which `{NGINX_ADDRESS}` gives the app (see `env` in Docker Launcher).
+
 ### Apps without the MyNode login
 
 An app that is meant to be used by other people or by other software sets `"login": false` in `nginx`, and keeps its own logins or accounts. App Permissions then says that it can be opened without the MyNode login. These are the apps that do, and the parts of MyNode that work the same way:
@@ -374,7 +386,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `bitcoin_cli` and `lnd_tls_cert`. |
 | <sub>`host_access` | <sub>false | <sub>Adds the name `host.docker.internal` for the device, so the app can reach Bitcoin, Lightning or Electrum Server. |
 | <sub>`host_monitor` | <sub>false | <sub>Shows the app the device's statistics and running programs: `/proc`, `/sys`, `/etc/passwd` and `/etc/group`, read-only under `/host`. For an app that monitors the device, such as Netdata. App Permissions lists it. |
-| <sub>`env` | <sub>{} | <sub>Environment variables for the container. |
+| <sub>`env` | <sub>{} | <sub>Environment variables for the container. `{NGINX_ADDRESS}` in a value becomes the address that nginx's requests come from in the container, for an app that has to be told which proxy to trust. |
 | <sub>`env_file` | <sub>none | <sub>A file in the app's data folder with more variables, one `NAME=value` per line, that the pre-start script writes. For passwords: values in `env` can be seen by every user of the device while the container runs. |
 | <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |
 | <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system, owned by the app's user. |
@@ -547,6 +559,7 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>app_page_content                   | <sub>Sample Data | <sub>This defines the application page content if using the generic application page (ex. /app/[app]/info). It is a list of dictionaries with two items - heading and content. Content can be a list of string to be displayed as paragraphs. |
 | <sub>app_page_secret                    | <sub>None | <sub>A value the app page shows after the owner enters the MyNode password, such as a code to pair a phone: `{"title": "Connection String", "file": "connection_string.txt"}`. The file is in the app's data folder (/mnt/hdd/mynode/[app]), where the app writes it. |
 | <sub>app_page_additional_buttons       | <sub>[] | <sub>Extra buttons on the app page. A list of dictionaries with a title and an href. |
+| <sub>login_optional_since               | <sub>"" | <sub>The first version of the app that the MyNode login can be turned off for in Settings, for example "v1.2.0" (see Turning off the MyNode login). Leave it out for an app that needs the MyNode login. |
 | <sub>login_username                     | <sub>"" | <sub>The username shown on the app page next to the app password, for apps whose pre script sets a password with save_app_default_password (see mynode_functions.sh). |
 | <sub>can_uninstall                      | <sub>true | <sub>Indicates if the application can be uninstalled. |
 | <sub>can_reinstall                      | <sub>true | <sub>Indicates if the application can be re-installed. |

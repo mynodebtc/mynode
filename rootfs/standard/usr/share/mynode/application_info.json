@@ -94,6 +94,7 @@
     {
         "name": "Lightning Terminal",
         "short_name": "lit",
+        "login_optional_since": "v0.18.0",
         "linux_user_in_bitcoin_group": false,
         "linux_user": "lnd",
         "comment": "===== In sandbox: makes Loop's and Pool's folders when it starts, runs Faraday and Taproot Assets, and a custom config can name the folders in /home/bitcoin =====",

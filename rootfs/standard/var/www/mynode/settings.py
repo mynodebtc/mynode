@@ -107,6 +107,7 @@ def page_settings():
         # Asks BTCPay who its administrators are, so the reset button below names the real account
         "btcpay_admins": get_btcpay_admins() if is_installed("btcpayserver") and is_service_active("btcpayserver") else [],
         "albyhub_installed": is_installed("albyhub"),
+        "login_optional_apps": [app for app in get_all_applications(order_by="alphabetic") if can_turn_off_app_login(app)],
         "logout_time_days": logout_time_days,
         "logout_time_day_options": FLASK_SESSION_TIMEOUT_DAY_OPTIONS,
         "logout_time_hours": logout_time_hours,
@@ -771,6 +772,22 @@ def set_app_password_page():
         return redirect("/settings")
     flash("{} Password Set".format(app_name), category="message")
     return redirect("/settings")
+
+@mynode_settings.route("/settings/app-logins", methods=["POST"])
+def app_logins_page():
+    check_logged_in()
+    pw = request.form.get("password_app_logins")
+    if not is_admin_password_valid(pw):
+        flash(get_admin_password_error(), category="error")
+        return redirect(url_for(".page_settings"))
+
+    for app in get_all_applications():
+        if can_turn_off_app_login(app):
+            set_app_login_turned_off(app["short_name"], request.form.get("login_" + app["short_name"]) == None)
+    trigger_application_refresh()
+
+    flash("App Logins Updated", category="message")
+    return redirect(url_for(".page_settings"))
 
 @mynode_settings.route("/settings/reset-lnbits-super_user-pwd")
 def reset_lnbits_super_user_pwd_page():

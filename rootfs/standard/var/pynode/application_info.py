@@ -379,6 +379,8 @@ def initialize_application_defaults(app):
     if not "app_page_secret" in app: app["app_page_secret"] = None     # A value the app page shows on request, from a file in the app's data folder
     if not "data_manageable" in app: app["data_manageable"] = False
     if not "login_username" in app: app["login_username"] = ""     # Shown with the generated app password, if the app has a username
+    if not "login_optional_since" in app: app["login_optional_since"] = ""     # The first version the MyNode login can be turned off for
+    app["login_turned_off"] = is_app_login_turned_off(app)
 
     # Apps with their own info page get separate Open and Info buttons on their home page tile
     app["has_info_page"] = app["app_tile_button_href"] == "/app/{}/info".format(app["short_name"])
@@ -915,6 +917,22 @@ def is_newer_app_version(version, other_version):
     if a == None or b == None:
         return False
     return a > b
+
+# The owner can turn off the MyNode login for an app that is safe with only its own login. The app's
+# JSON names the first version that is, as login_optional_since.
+def can_turn_off_app_login(app):
+    since = app.get("login_optional_since", "")
+    version = app.get("current_version", "")
+    return since != "" and (version == since or is_newer_app_version(version, since))
+
+def is_app_login_turned_off(app):
+    return can_turn_off_app_login(app) and settings_file_exists("login_turned_off_" + app["short_name"])
+
+def set_app_login_turned_off(short_name, turned_off):
+    if turned_off:
+        create_settings_file("login_turned_off_" + short_name)
+    else:
+        delete_settings_file("login_turned_off_" + short_name)
 
 def save_custom_app_version(short_name, version):
     set_file_contents("/home/bitcoin/.mynode/"+short_name+"_version_latest_custom", version)
@@ -1902,6 +1920,9 @@ def uninstall_dynamic_app(short_name):
     # Delete version files, or installing this version again is skipped
     delete_file("/home/bitcoin/.mynode/"+short_name+"_version")
     delete_file("/mnt/hdd/mynode/settings/"+short_name+"_version")
+
+    # The MyNode login is back on if the app is installed again
+    set_app_login_turned_off(short_name, False)
 
     # Disable service
     disable_service(short_name)

@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, session, abort, Markup, request, redirect, url_for, flash, g, current_app
 from config import *
 from device_info import get_tor_access_password
+from firewall_info import FIREWALL_LOCAL_SOURCES
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 import hashlib
 import hmac
@@ -63,6 +64,12 @@ def get_client_address():
 
 def is_local_client():
     return get_client_address() == None
+
+def is_client_on_local_network():
+    # Not this device itself, where Tor and other tunnels end
+    address = get_client_address()
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address != None and any(address in ipaddress.ip_network(source) for source in FIREWALL_LOCAL_SOURCES)
 
 def get_login_source():
     # Where a password attempt comes from. Attempts are counted per source, so one client

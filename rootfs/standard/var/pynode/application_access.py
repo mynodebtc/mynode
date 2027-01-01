@@ -364,6 +364,7 @@ def get_bitcoin_access(methods):
     return make_access_row("Bitcoin", get_categories(methods, BITCOIN_METHODS), details)
 
 NO_LOGIN_TEXT = "It can be opened without the MyNode login."
+LOGIN_TURNED_OFF_TEXT = "You turned off the MyNode login for it in Settings. On your local network it asks only for its own password."
 
 def make_access(level, rows, level_text, note, empty_text=""):
     return {"level": level, "legacy": level in [ACCESS_SHARED, ACCESS_FULL], "rows": rows,
@@ -377,6 +378,8 @@ def get_application_access(app, source=None):
     access = get_access_without_login_text(app, source)
     if access != None and (app.get("nginx") or {}).get("login", True) == False:
         access["login_text"] = NO_LOGIN_TEXT
+    elif access != None and app.get("login_turned_off", False):
+        access["login_text"] = LOGIN_TURNED_OFF_TEXT
     return access
 
 def get_access_without_login_text(app, source):

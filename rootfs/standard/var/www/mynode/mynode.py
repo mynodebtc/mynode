@@ -1121,6 +1121,17 @@ def get_login_https_port(app_port):
             return str(app["https_port"])
     return ""
 
+def is_app_login_skipped(app_port):
+    # The owner can turn off the MyNode login for some apps that have their own. That counts on the
+    # local network only, not over Tor or from the internet.
+    if app_port == "" or is_onion_request() or not is_client_on_local_network():
+        return False
+    builtin_name = BUILTIN_APP_ONIONS.get(app_port, ("", ""))[1]
+    for app in get_applications_list():
+        if app["short_name"] == builtin_name or app_port in [str(app.get("http_port")), str(app.get("https_port"))]:
+            return is_app_login_turned_off(app)
+    return False
+
 def get_url_on_this_host(scheme, port, path):
     # The name or address this request used, on another port
     host = get_request_hostname()
@@ -1158,6 +1169,11 @@ def page_login():
     if request.method == 'POST' and not login(request.form.get('password')):
         flash(get_login_error_message(), category="error")
         return redirect(url_for("page_login", app=app_port, next=next_page) if return_url != "" else "/login")
+
+    if request.method == 'GET' and return_url != "" and is_https_forced() and \
+            get_session_login_ports()[app_port] == "http" and is_app_login_skipped(app_port):
+        # Here only because HTTPS is forced, and return_url is the app's HTTPS port
+        return redirect(return_url)
 
     if request.method == 'POST' or (return_url != "" and is_logged_in()):
         # Apps refuse the session until the default password is changed, which the home page asks for
@@ -1280,7 +1296,10 @@ def page_auth_check():
     # on a plaintext one; the login page the 401 leads to moves the browser onto HTTPS.
     if is_https_forced() and is_plaintext_request():
         return "", 401
-    if is_logged_in() or (is_onion_request() and has_tor_access(request.headers.get("X-MyNode-App-Port", ""))):
+    app_port = request.headers.get("X-MyNode-App-Port", "")
+    if is_logged_in() or (is_onion_request() and has_tor_access(app_port)):
+        return "", 204
+    if is_app_login_skipped(app_port):
         return "", 204
     return "", 401
 

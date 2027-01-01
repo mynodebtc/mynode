@@ -88,6 +88,7 @@
     "http_port": 3040,
     "https_port": 3041,
     "nginx": {},
+    "login_optional_since": "v1.24.4",
     "requires_bitcoin": true,
     "requires_docker_image_installation": true,
     "requires_electrs": false,

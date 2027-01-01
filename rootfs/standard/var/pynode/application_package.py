@@ -61,7 +61,7 @@ SETTING_KINDS = {
     "text": """access_note access_type app_tile_button_text app_tile_default_status_text app_tile_name
         app_tile_running_status_text app_type category command_path deprecated_reason download_source_sha256
         download_source_url download_type homepage_section journalctl_log_name latest_version linux_user log_file
-        login_username name previous_install_folder short_description short_name tor_service_name""",
+        login_optional_since login_username name previous_install_folder short_description short_name tor_service_name""",
     "a link": "app_tile_button_href",
     "true or false": """always_open_with_https app_page_show_open_button app_tile_button_always_shown
         app_tile_button_open_app_directly

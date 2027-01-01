@@ -28,7 +28,8 @@
             "HOST": "0.0.0.0",
             "PORT": "3010",
             "RTL_CONFIG_PATH": "/mnt/hdd/mynode/rtl",
-            "DB_DIRECTORY_PATH": "/mnt/hdd/mynode/rtl"
+            "DB_DIRECTORY_PATH": "/mnt/hdd/mynode/rtl",
+            "TRUSTED_PROXIES": "{NGINX_ADDRESS}"
         }
     },
     "lnd_permissions": [
@@ -70,6 +71,7 @@
     "http_port": 3010,
     "https_port": 3011,
     "nginx": {},
+    "login_optional_since": "v0.15.16",
     "requires_bitcoin": false,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

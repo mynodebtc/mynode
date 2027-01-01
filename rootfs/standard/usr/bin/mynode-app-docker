@@ -307,6 +307,14 @@ def env_value(value):
         return "true" if value else "false"
     return str(value)
 
+# In the value of an env variable, the address nginx's requests have in the container. An app that is
+# told to trust it reads the visitor's address from X-Forwarded-For.
+NGINX_ADDRESS = "{NGINX_ADDRESS}"
+
+def get_nginx_address(app):
+    # Docker passes on the local port from the network's own address on the device
+    return docker_output(["network", "inspect", "--format", "{{(index .IPAM.Config 0).Gateway}}", get_network_name(app)]) or ""
+
 # The repository and tag "pull" names for a version of the app. None when it is unusable.
 def get_pull_source(settings, version):
     match = PULL_REGEX.match(settings["pull"]) if isinstance(settings["pull"], str) else None
@@ -419,7 +427,10 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
     if settings["env_file"] != None:
         args += ["--env-file", env_path]
     for env_name, value in sorted(settings["env"].items()):
-        args += ["--env", "{}={}".format(env_name, env_value(value))]
+        text = env_value(value)
+        if NGINX_ADDRESS in text:
+            text = text.replace(NGINX_ADDRESS, get_nginx_address(app))
+        args += ["--env", "{}={}".format(env_name, text)]
     args.append(settings["image"])
     args += settings["command"]
     return args
