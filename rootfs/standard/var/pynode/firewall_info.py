@@ -193,6 +193,9 @@ def get_answer_rules(ports):
             for port in ports[account]:
                 rules.append("-p tcp --sport {} -m owner --uid-owner {} -j RETURN".format(port, uid))
             rules.append("-m owner --uid-owner {} -j DROP".format(uid))
+    # With many connections waiting, Linux answers without naming an account (SYN cookies). That is for
+    # other devices only, not for connections on the device and from the containers of apps.
+    rules += ["-o {} -m owner ! --socket-exists -j DROP".format(interface) for interface in ["lo", "mn-+"]]
     return rules
 
 def get_service_ports_in_range(apps, first, last):
