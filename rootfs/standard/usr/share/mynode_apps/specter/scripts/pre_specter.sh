@@ -51,6 +51,9 @@ fi
 # Turn on password login with a generated password the first time Specter starts after an
 # install or reinstall. A password the user set up themselves is left alone.
 set +x
+# Specter 2.4 and later use more iterations for password hashes, and keep the number in each hash
+SPECTER_HASH_ITERATIONS=$(sed -n 's/^PASSWORD_HASH_ITERATIONS = \([0-9]*\)$/\1/p' /opt/mynode/specter/env/lib/python3*/site-packages/cryptoadvance/specter/util/password.py 2> /dev/null)
+export SPECTER_HASH_ITERATIONS=${SPECTER_HASH_ITERATIONS:-10000}
 # Reset Configuration replaces config.json with MyNode's template, which has no login. Turn
 # password login back on with the existing admin password, which the app page shows or the
 # user knows. A missing or default admin password gets a new one below instead.
@@ -64,7 +67,7 @@ USERS_FILE = SPECTER_DIR + "/users.json"
 NEEDS_NEW_PASSWORD = 3
 
 def verify_password(stored, password):
-    pwdhash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), stored["salt"].encode(), 10000)
+    pwdhash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), stored["salt"].encode(), stored.get("iterations", 10000))
     return pwdhash == binascii.a2b_base64(stored["pwdhash"])
 
 config = json.load(open(CONFIG_FILE))
@@ -102,14 +105,15 @@ SET_HASH_FILE = SPECTER_DIR + "/.app_password_hash"
 SPECTER_DEFAULT_PASSWORD = "admin"
 SKIPPED = 3
 
-# Same format as hash_password() and verify_password() in Specter's user.py
+# Same format as hash_password() and verify_password() in Specter's util/password.py
 def hash_password(password):
+    iterations = int(os.environ["SPECTER_HASH_ITERATIONS"])
     salt = binascii.b2a_base64(hashlib.sha256(os.urandom(60)).digest()).strip()
-    pwdhash = binascii.b2a_base64(hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 10000)).strip().decode()
-    return {"salt": salt.decode(), "pwdhash": pwdhash}
+    pwdhash = binascii.b2a_base64(hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)).strip().decode()
+    return {"salt": salt.decode(), "pwdhash": pwdhash, "iterations": iterations}
 
 def verify_password(stored, password):
-    pwdhash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), stored["salt"].encode(), 10000)
+    pwdhash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), stored["salt"].encode(), stored.get("iterations", 10000))
     return pwdhash == binascii.a2b_base64(stored["pwdhash"])
 
 def write_json(path, data):
@@ -147,6 +151,9 @@ auth["method"] = "passwordonly"
 config["auth"] = auth
 write_json(USERS_FILE, users)
 write_json(CONFIG_FILE, config)
+# Always a new file
+if os.path.lexists(SET_HASH_FILE):
+    os.remove(SET_HASH_FILE)
 write_json(SET_HASH_FILE, admin["password"])
 EOF
     RESULT=$?
@@ -161,24 +168,53 @@ EOF
     fi
     unset SPECTER_PASSWORD
 elif ! is_app_password_user_set specter; then
-    # Once the user changes the password inside Specter, it is no longer MyNode's
+    # Once the user changes the password inside Specter, it is no longer MyNode's. This compares the
+    # password and not its hash: Specter makes a new hash at a login when the one it has was made
+    # with fewer iterations. Do that here first, so the saved hash stays the same as Specter's.
+    SPECTER_PASSWORD=$(head -n 1 /mnt/hdd/mynode/specter/.app_password)
+    export SPECTER_PASSWORD
     /usr/bin/mynode-python - <<'EOF'
-import json, sys
+import binascii, hashlib, json, os, sys
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"
+USERS_FILE = SPECTER_DIR + "/users.json"
+SET_HASH_FILE = SPECTER_DIR + "/.app_password_hash"
 CHANGED = 3
 
+# Same format as hash_password() and verify_password() in Specter's util/password.py
+def hash_password(password):
+    iterations = int(os.environ["SPECTER_HASH_ITERATIONS"])
+    salt = binascii.b2a_base64(hashlib.sha256(os.urandom(60)).digest()).strip()
+    pwdhash = binascii.b2a_base64(hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)).strip().decode()
+    return {"salt": salt.decode(), "pwdhash": pwdhash, "iterations": iterations}
+
+def verify_password(stored, password):
+    pwdhash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), stored["salt"].encode(), stored.get("iterations", 10000))
+    return pwdhash == binascii.a2b_base64(stored["pwdhash"])
+
+def write_json(path, data):
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(data, f, indent=4)
+    os.chmod(path, 0o600)
+
 try:
-    users = json.load(open(SPECTER_DIR + "/users.json"))
-    set_hash = json.load(open(SPECTER_DIR + "/.app_password_hash"))
+    users = json.load(open(USERS_FILE))
 except (FileNotFoundError, ValueError):
     sys.exit(0)
 admin = next((u for u in users if u.get("id") == "admin"), None)
-if admin is None or admin.get("password") != set_hash:
+if admin is None or not verify_password(admin["password"], os.environ["SPECTER_PASSWORD"]):
     sys.exit(CHANGED)
+if admin["password"].get("iterations", 10000) < int(os.environ["SPECTER_HASH_ITERATIONS"]):
+    admin["password"] = hash_password(os.environ["SPECTER_PASSWORD"])
+    write_json(USERS_FILE, users)
+# Always a new file
+if os.path.lexists(SET_HASH_FILE):
+    os.remove(SET_HASH_FILE)
+write_json(SET_HASH_FILE, admin["password"])
 EOF
     if [ $? -eq 3 ]; then
         save_app_password_user_set specter
     fi
+    unset SPECTER_PASSWORD
 fi
 set -x

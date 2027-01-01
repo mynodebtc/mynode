@@ -15,7 +15,7 @@ mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env
 mynode-uv pip install --require-hashes --python env/bin/python -r app_data/requirements.lock
 
 # Apply the MyNode patch, which makes Specter ask Bitcoin Core 32+ for v0 PSBTs
-SPECTER_PATCH=$(pwd)/app_data/specter-v2.3.0.patch
+SPECTER_PATCH=$(pwd)/app_data/specter-v2.5.0.patch
 SPECTER_SITE_PACKAGES=$(env/bin/python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
 cd "$SPECTER_SITE_PACKAGES"
 git apply --check "$SPECTER_PATCH"
