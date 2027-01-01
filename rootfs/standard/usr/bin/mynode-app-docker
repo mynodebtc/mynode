@@ -20,9 +20,14 @@ import re
 import sys
 import json
 import pwd
+import grp
+import glob
 import stat
 import time
+import ctypes
+import select
 import signal
+import socket
 import hashlib
 import tarfile
 import subprocess
@@ -77,6 +82,19 @@ RUNTIME_IMAGE_FOLDERS = ["dev", "etc", "proc", "run", "sbin", "sys", "tmp", "var
 RUNTIME_IMAGE_LINKS = {"sbin/ldconfig": "/usr/sbin/ldconfig"}
 RUNTIME_PATHS = ["/bin", "/etc/alternatives", "/etc/group", "/etc/ld.so.cache", "/etc/localtime", "/etc/nsswitch.conf",
                  "/etc/passwd", "/etc/ssl", "/lib", "/lib32", "/lib64", "/usr"]
+
+# An app with this group in linux_user_groups uses USB hardware wallets. Of the USB devices and the USB
+# serial ports, which some wallets are, its container gets the ones that /etc/udev/rules.d gives to the
+# group. The numbers are those of the devices: ttyACM, ttyUSB and USB itself.
+USB_GROUP = "plugdev"
+USB_NODES = ["/dev/bus/usb/*/*", "/dev/ttyACM*", "/dev/ttyUSB*"]
+USB_MAJORS = [166, 188, 189]
+# Where programs look whether udev runs, before they wait for its messages about devices
+UDEV_CONTROL = "/run/udev/control"
+# udev's messages to programs, and their group (1 has the kernel's own)
+NETLINK_KOBJECT_UEVENT = 15
+UDEV_MESSAGE_GROUP = 2
+CLONE_NEWNET = 0x40000000
 
 # Every setting of the block and its value when left out. An app with several containers has a
 # list of such blocks in "containers", each with a "name" as well.
@@ -176,6 +194,8 @@ def check_docker_block(app):
 
     if len(block) != 1:
         errors.append("docker containers cannot be used with other settings: put them in each container")
+    if uses_usb(app):
+        errors.append("linux_user_groups can have {} only for an app with one container".format(USB_GROUP))
     blocks = block["containers"]
     if not isinstance(blocks, list) or not blocks or not all(isinstance(b, dict) for b in blocks):
         return errors + ["docker containers must be a list of objects"]
@@ -374,7 +394,7 @@ def get_setup_address_file(app):
 # The docker arguments that start one of the app's containers. The block must have passed
 # check_docker_block(). user_ids is "uid:gid" of the app's user. env_path is where Docker reads
 # the variables of env_file. The setup copy runs in the background and publishes no port.
-def get_run_args(app, settings, user_ids, env_path=None, setup=False):
+def get_run_args(app, settings, user_ids, env_path=None, setup=False, usb_nodes=()):
     name = get_setup_name(app) if setup else get_container_name(app, settings)
     args = ["run", "--rm", "--pull=never"]
     if setup:
@@ -424,6 +444,14 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
     if settings["host_monitor"]:
         for path in HOST_MONITOR_PATHS:
             args += ["--mount", "type=bind,src={0},dst=/host{0},readonly".format(path)]
+    if uses_usb(app) and not setup:
+        args += ["--group-add", str(get_usb_group_id())]
+        for major in USB_MAJORS:
+            args += ["--device-cgroup-rule", "c {}:* rw".format(major)]
+        # The ones that are plugged in now. UsbWallets does the rest.
+        for path in sorted(usb_nodes):
+            args += ["--device", "{0}:{0}:rw".format(path)]
+        args += ["--mount", "type=bind,src=/dev/null,dst={},readonly".format(UDEV_CONTROL)]
     if settings["env_file"] != None:
         args += ["--env-file", env_path]
     for env_name, value in sorted(settings["env"].items()):
@@ -598,9 +626,103 @@ def open_env_file(app, settings):
     os.set_inheritable(read_end, True)
     return read_end
 
-def get_start_command(app, settings, user_ids, env_fd):
+def uses_usb(app):
+    groups = app.get("linux_user_groups")
+    return isinstance(groups, list) and USB_GROUP in groups
+
+def get_usb_group_id():
+    try:
+        return grp.getgrnam(USB_GROUP).gr_gid
+    except KeyError:
+        fail("the group {} does not exist".format(USB_GROUP))
+
+# The wallets that are plugged in, as path: (device number, permissions)
+def find_usb_nodes():
+    group_id = get_usb_group_id()
+    nodes = {}
+    for pattern in USB_NODES:
+        for path in glob.glob(pattern):
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISCHR(info.st_mode) and info.st_gid == group_id:
+                nodes[path] = (info.st_rdev, stat.S_IMODE(info.st_mode))
+    return nodes
+
+# Keeps the wallets in a container's /dev the same as the device's while it runs, and passes udev's
+# messages about USB devices on to it: they do not reach a container's network, and without them
+# programs do not notice a wallet that is plugged in after their start.
+class UsbWallets:
+    def __init__(self):
+        # Before the first look, so that nothing that changes in between is missed
+        self.messages = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        self.messages.bind((0, UDEV_MESSAGE_GROUP))
+        self.messages.setblocking(False)
+        self.nodes = find_usb_nodes()
+
+    # Called when the container runs. Nothing in it can change its /dev.
+    def connect(self, name):
+        folder = "/proc/{}".format(docker_output(["container", "inspect", "--format", "{{.State.Pid}}", name]))
+        self.dev = os.open(folder + "/root/dev", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        libc = ctypes.CDLL(None, use_errno=True)
+        with open("/proc/self/ns/net") as own, open(folder + "/ns/net") as container:
+            if libc.setns(container.fileno(), CLONE_NEWNET) != 0:
+                raise OSError(ctypes.get_errno(), "cannot use the network of {}".format(name))
+            try:
+                self.container = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+            finally:
+                if libc.setns(own.fileno(), CLONE_NEWNET) != 0:
+                    raise OSError(ctypes.get_errno(), "cannot leave the network of {}".format(name))
+        self.update_nodes()
+
+    def update_nodes(self):
+        current = find_usb_nodes()
+        for path in [p for p in self.nodes if self.nodes[p] != current.get(p)]:
+            try:
+                os.unlink(os.path.relpath(path, "/dev"), dir_fd=self.dev)
+            except FileNotFoundError:
+                pass
+            del self.nodes[path]
+        for path in [p for p in current if p not in self.nodes]:
+            number, permissions = current[path]
+            parts = os.path.relpath(path, "/dev").split("/")
+            for count in range(1, len(parts)):
+                folder = "/".join(parts[:count])
+                try:
+                    os.mkdir(folder, dir_fd=self.dev)
+                    os.chmod(folder, 0o755, dir_fd=self.dev)
+                except FileExistsError:
+                    pass
+            node = "/".join(parts)
+            os.mknod(node, stat.S_IFCHR | 0o600, number, dir_fd=self.dev)
+            os.chown(node, 0, get_usb_group_id(), dir_fd=self.dev)
+            os.chmod(node, permissions, dir_fd=self.dev)
+            self.nodes[path] = current[path]
+
+    # Waits up to a second for changes
+    def wait(self):
+        if not select.select([self.messages], [], [], 1)[0]:
+            return
+        messages = []
+        while True:
+            try:
+                messages.append(self.messages.recv(65536))
+            except BlockingIOError:
+                break
+        # First the devices, as a program opens a new one as soon as it gets the message
+        self.update_nodes()
+        for message in messages:
+            if b"\0SUBSYSTEM=usb\0" in message and b"\0DEVTYPE=usb_device\0" in message:
+                try:
+                    self.container.sendto(message, (0, UDEV_MESSAGE_GROUP))
+                except ConnectionRefusedError:
+                    # No program in the container waits for messages
+                    pass
+
+def get_start_command(app, settings, user_ids, env_fd, usb_nodes=()):
     env_path = None if env_fd == None else "/dev/fd/{}".format(env_fd)
-    return [DOCKER] + get_run_args(app, settings, user_ids, env_path)
+    return [DOCKER] + get_run_args(app, settings, user_ids, env_path, usb_nodes=usb_nodes)
 
 def run(app):
     user_ids = get_checked_user_ids(app)
@@ -611,14 +733,15 @@ def run(app):
     remove_containers(app)
     make_network(app)
     make_runtime_image(app)
-    if len(containers) > 1:
+    if len(containers) > 1 or uses_usb(app):
         sys.exit(run_together(app, containers, user_ids))
     command = get_start_command(app, containers[0], user_ids, open_env_file(app, containers[0]))
     sys.stdout.flush()
     os.execve(DOCKER, command, FIXED_ENV)
 
 # Starts the containers in order, each when the one before it runs, and stays until one of them
-# ends. The others are then stopped, so systemd starts all of them again.
+# ends. The others are then stopped, so systemd starts all of them again. Also for the one container of
+# an app with USB wallets, which change while it runs.
 def run_together(app, containers, user_ids):
     told_to_stop = []
     signal.signal(signal.SIGTERM, lambda signum, frame: told_to_stop.append(signum))
@@ -627,11 +750,12 @@ def run_together(app, containers, user_ids):
         return [(name, process.returncode) for name, process in started if process.poll() != None]
     def is_over():
         return told_to_stop or get_ended()
+    wallets = UsbWallets() if uses_usb(app) else None
     try:
         for settings in containers:
             name = get_container_name(app, settings)
             env_fd = open_env_file(app, settings)
-            command = get_start_command(app, settings, user_ids, env_fd)
+            command = get_start_command(app, settings, user_ids, env_fd, wallets.nodes if wallets else ())
             started.append((name, subprocess.Popen(command, stdin=subprocess.DEVNULL, env=FIXED_ENV,
                                                    pass_fds=[] if env_fd == None else [env_fd])))
             if env_fd != None:
@@ -640,8 +764,13 @@ def run_together(app, containers, user_ids):
                 time.sleep(0.5)
             if is_over():
                 break
+        if wallets and not is_over():
+            wallets.connect(name)
         while not is_over():
-            time.sleep(1)
+            if wallets:
+                wallets.wait()
+            else:
+                time.sleep(1)
         if told_to_stop:
             return 0
         name, code = get_ended()[0]
@@ -867,7 +996,7 @@ def print_args(app):
     user_ids = get_user_ids(app["linux_user"]) or "{0}:{0}".format(app["linux_user"])
     for settings in get_containers(app):
         print("docker")
-        for arg in get_run_args(app, settings, user_ids, get_env_file(app, settings)):
+        for arg in get_run_args(app, settings, user_ids, get_env_file(app, settings), usb_nodes=find_usb_nodes() if uses_usb(app) else ()):
             print(arg)
 
 def main():
