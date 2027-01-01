@@ -89,13 +89,17 @@ RESERVED_PORTS_FILE = "/proc/sys/net/ipv4/ip_local_reserved_ports"
 
 # Connections of apps' containers do not pass the chains for accounts, as the device forwards them. They too
 # come only from the ports Linux picks. This range is Linux's default, which each container has. The chain is
-# in the mangle table, which ufw and Docker leave alone.
+# in the mangle table, which ufw and Docker leave alone. mynode-app-docker uses it for image builds too.
 CONTAINER_CHAIN = "MYNODE_CONTAINERS"
 CONTAINER_PORT_RANGE = (32768, 60999)
 
-# Names on the local network (mDNS and LLMNR) are avahi's to answer, not an app's
-NAME_CHAIN = "MYNODE_NAMES"
-NAME_MATCH = "-p udp -m multiport --ports 5353,5355"
+# Apps send UDP to the ports of DNS, NTP and HTTPS. Answers to other devices, such as for names on the local
+# network (mDNS and LLMNR), are avahi's to give. Bitcoin and LND can also ask the router to open their port.
+UDP_CHAIN = "MYNODE_UDP"
+UDP_PORTS = ["53", "123", "443"]
+UDP_ROUTER_PORTS = ["1900", "5351"]
+UDP_ROUTER_ACCOUNTS = ["bitcoin", "lnd"]
+UDP_MATCH = "-p udp -m multiport ! --dports "
 
 # Web pages that apps and the services above do not open, neither from their accounts nor from the
 # containers of apps: those of apps with the MyNode login, and these. 81 is for the web UI's onion service.
@@ -253,13 +257,15 @@ def update_app_port_rules(apps):
     # mynode-app-docker reserves the same ports in containers
     reserve_ports(sorted(set(service_ports + container_ports)))
     source_rules = get_account_drop_rules(answer_ports, get_source_port_matches(first, last, service_ports))
-    name_rules = get_account_drop_rules(set(answer_ports) | {"bitcoin", "lnd"}, [NAME_MATCH])
-    container_matches = get_source_port_matches(*CONTAINER_PORT_RANGE, container_ports) + [NAME_MATCH]
+    app_udp_match = UDP_MATCH + ",".join(UDP_PORTS)
+    udp_rules = get_account_drop_rules(set(answer_ports) - set(UDP_ROUTER_ACCOUNTS), [app_udp_match])
+    udp_rules += get_account_drop_rules(UDP_ROUTER_ACCOUNTS, [UDP_MATCH + ",".join(UDP_PORTS + UDP_ROUTER_PORTS)])
+    container_matches = get_source_port_matches(*CONTAINER_PORT_RANGE, container_ports) + [app_udp_match]
     container_rules = [match + " -j DROP" for match in container_matches]
     for command in ["iptables", "ip6tables"]:
         update_firewall_chain(command, "raw", ANSWER_CHAIN, answer_rules, ["--tcp-flags", "SYN,ACK", "SYN,ACK"])
         update_firewall_chain(command, "raw", SOURCE_CHAIN, source_rules, ["--tcp-flags", "SYN,ACK", "SYN"])
-        update_firewall_chain(command, "raw", NAME_CHAIN, name_rules, [], protocol="udp")
+        update_firewall_chain(command, "raw", UDP_CHAIN, udp_rules, [], protocol="udp")
         update_firewall_chain(command, "mangle", CONTAINER_CHAIN, container_rules,
                               ["-i", "mn-+", "!", "-o", "mn-+", "-m", "conntrack", "--ctstate", "NEW"], "FORWARD", "all")
 

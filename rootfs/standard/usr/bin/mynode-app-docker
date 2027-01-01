@@ -756,6 +756,14 @@ def remove_images(app):
     for name in tags + image_ids:
         docker_quiet(["rmi", "-f", name])
 
+# The steps of a build run on Docker's own network, which the owner's own containers use too. The limits for
+# apps' containers (see firewall_info.py) are on that network only for as long as the build takes.
+def limit_build_network(action):
+    for command in ["iptables", "ip6tables"]:
+        subprocess.call([command, "-w", "-t", "mangle", action, "FORWARD", "-i", "docker0", "!", "-o", "docker0",
+                         "-m", "conntrack", "--ctstate", "NEW", "-j", "MYNODE_CONTAINERS"], env=FIXED_ENV)
+    subprocess.call(["iptables", "-w", action, "INPUT", "-i", "docker0", "-p", "tcp", "--syn", "-j", "MYNODE_PAGES"], env=FIXED_ENV)
+
 # Builds the image from the app's install folder. The folder is the app's own, so it is read
 # as the app's user and handed to Docker as an archive.
 def build_image(app, settings):
@@ -776,11 +784,15 @@ def build_image(app, settings):
         result = subprocess.call([DOCKER, "build", "-t", image, "-"], stdin=archive.stdout, env=FIXED_ENV)
         archive.stdout.close()
         return archive.wait() == 0, result == 0
-    archived, built = build()
-    if archived and not built:
-        # A build cache that points at missing layers fails every build: clear it and retry
-        docker_quiet(["builder", "prune", "-af"])
+    limit_build_network("-I")
+    try:
         archived, built = build()
+        if archived and not built:
+            # A build cache that points at missing layers fails every build: clear it and retry
+            docker_quiet(["builder", "prune", "-af"])
+            archived, built = build()
+    finally:
+        limit_build_network("-D")
     if not archived or not built:
         # An image made from part of the folder is not kept
         docker_quiet(["rmi", "-f", image])
