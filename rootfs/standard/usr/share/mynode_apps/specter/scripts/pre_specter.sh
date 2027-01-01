@@ -16,6 +16,18 @@ if [ -n "$SPECTER_NODE_PY" ]; then
     sed -i 's/^        except FileNotFoundError:$/        except (FileNotFoundError, PermissionError):/' $SPECTER_NODE_PY
 fi
 
+# From Specter's container, this device is host.docker.internal. Specter must not use Tor for it either.
+SPECTER_HELPERS_PY=$(ls /opt/mynode/specter/env/lib/python3*/site-packages/cryptoadvance/specter/helpers.py 2> /dev/null | head -n 1)
+if [ -n "$SPECTER_HELPERS_PY" ]; then
+    sed -i 's/^        ip == "localhost"$/        ip in ("localhost", "host.docker.internal")/' $SPECTER_HELPERS_PY
+fi
+for NODE_FILE in /mnt/hdd/mynode/specter/nodes/*.json; do
+    if [ -f "$NODE_FILE" ] && jq -e '(.host == "localhost" or .host == "127.0.0.1") and (.port | tostring) == "8332"' "$NODE_FILE" > /dev/null; then
+        (umask 077
+         jq '.host = "host.docker.internal"' "$NODE_FILE" > "$NODE_FILE.tmp" && mv "$NODE_FILE.tmp" "$NODE_FILE")
+    fi
+done
+
 if [ ! -f /mnt/hdd/mynode/specter/config.json ]; then
     cp -f /usr/share/mynode_apps/specter/app_data/specter.conf /mnt/hdd/mynode/specter/config.json
 fi

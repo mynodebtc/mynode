@@ -17,6 +17,25 @@
     "linux_user": "specter",
     "linux_user_in_bitcoin_group": false,
     "linux_user_groups": ["plugdev"],
+    "docker": {
+        "device_runtime": true,
+        "command": ["/bin/bash", "-c", "umask 077; export BTC_RPC_PASSWORD=$(head -n 1 /var/lib/mynode/app_credentials/specter/bitcoin_rpc_password); exec /opt/mynode/specter/env/bin/python3 -m cryptoadvance.specter server --host 0.0.0.0 --port 25442"],
+        "container_port": 25442,
+        "data_path": "/mnt/hdd/mynode/specter",
+        "credentials_path": "/var/lib/mynode/app_credentials/specter",
+        "host_access": true,
+        "tor_proxy": true,
+        "memory": "2g",
+        "env": {
+            "SPECTER_API_ACTIVE": "True",
+            "SPECTER_DATA_FOLDER": "/mnt/hdd/mynode/specter",
+            "BTC_RPC_USER": "specter",
+            "BTC_RPC_HOST": "host.docker.internal",
+            "BTC_RPC_PORT": 8332,
+            "BTC_RPC_PROTOCOL": "http",
+            "PATH": "/opt/mynode/specter/env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        }
+    },
     "bitcoin_rpc_methods": ["*"],
     "latest_version": "2.3.0",
     "supported_archs": ["aarch64", "x86_64"],
