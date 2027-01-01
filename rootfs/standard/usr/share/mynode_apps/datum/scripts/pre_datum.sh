@@ -30,10 +30,14 @@ if [ -f $DATUM_CONFIG ] && [ -s $DATUM_RPC_PASSWORD_FILE ]; then
     unset BTCPSW
 fi
 
-# The dashboard listens on 127.0.0.1:31000 only; nginx serves 21000 and 21001 behind the MyNode login
-if [ -f $DATUM_CONFIG ] && [ "$(jq -r '"\(.api.listen_addr // "")|\(.api.listen_port // "")"' $DATUM_CONFIG)" != "127.0.0.1|31000" ]; then
+# The container's ports for the dashboard and for miners, which nginx passes on to (21000, 21001 and
+# 23334), and the device's Bitcoin. Another address for Bitcoin is the user's own and stays.
+if [ -f $DATUM_CONFIG ]; then
     (umask 077
-     jq '.api.listen_addr = "127.0.0.1" | .api.listen_port = 31000' $DATUM_CONFIG > $DATUM_CONFIG.tmp
+     jq '.api.listen_addr = "0.0.0.0" | .api.listen_port = 31000 |
+         .stratum.listen_addr = "0.0.0.0" | .stratum.listen_port = 23334 |
+         (.bitcoind.rpcurl | strings) |= sub("^(?<scheme>http://)?(127.0.0.1|localhost):8332"; "\(.scheme // "")host.docker.internal:8332")' \
+        $DATUM_CONFIG > $DATUM_CONFIG.tmp
      mv $DATUM_CONFIG.tmp $DATUM_CONFIG)
 fi
 

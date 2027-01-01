@@ -13,6 +13,14 @@
     "short_description": "Self-sovereign Bitcoin mining",
     "linux_user": "datum",
     "linux_user_in_bitcoin_group": false,
+    "docker": {
+        "device_runtime": true,
+        "command": ["/opt/mynode/datum/datum_gateway", "-c", "/mnt/hdd/mynode/datum/datum_config.json"],
+        "container_port": 31000,
+        "tcp_ports": { "23334": 23334 },
+        "data_path": "/mnt/hdd/mynode/datum",
+        "host_access": true
+    },
     "description": [
         "DATUM (Decentralized Alternative Templates for Universal Mining) is a brand new bitcoin mining protocol that allows you to create your own block templates using your own Bitcoin node."
     ],
@@ -34,6 +42,9 @@
     "http_port": 21000,
     "https_port": 21001,
     "nginx": {"local_paths": ["/NOTIFY"]},
+    "extra_ports": [
+        23334
+    ],
     "requires_bitcoin": true,
     "requires_docker_image_installation": false,
     "requires_electrs": false,

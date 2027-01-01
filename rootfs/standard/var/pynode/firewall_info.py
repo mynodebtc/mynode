@@ -46,7 +46,6 @@ FIREWALL_CORE_SERVICES = [
     {"id": "vpn",             "name": "VPN",                         "ports": ["51194"]},
     {"id": "glances",         "name": "Glances",                     "ports": ["61208/tcp", "61209/tcp"]},
     {"id": "joinmarket",      "name": "JoinMarket Orderbook",        "ports": ["62601/tcp", "62602/tcp"], "app": "joininbox"},
-    {"id": "datum",           "name": "DATUM",                       "ports": ["23334/tcp"]},
 ]
 
 # Services reachable from anywhere unless the owner changes it in Settings
@@ -71,7 +70,6 @@ APP_PORT_ACCOUNTS = ["root", "www-data", "admin"]
 # in the raw table, which ufw leaves alone for IPv6 too.
 ANSWER_CHAIN = "MYNODE_ANSWERS"
 ANSWER_PORTS = {
-    "datum":      ["23334"],
     "electrs":    ["4224", "50001"],
     "joinmarket": ["8080", "8082", "25183:25283", "26183:26283", "26601", "27183:27283", "28183", "28283"],
     "lndg":       ["9001"],

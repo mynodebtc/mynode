@@ -128,7 +128,7 @@ A web app listens only on localhost, and nginx serves it on the app's public por
 
 - The app listens on `127.0.0.1:<internal_port>`, which defaults to `http_port + 10000`. MyNode publishes the port of a Docker app there (see Docker Launcher). An app that starts Docker itself publishes on localhost only: `--publish 127.0.0.1:18000:<container port>`, never on all interfaces (`-p 8000:8000`).
 - nginx listens on `http_port` (plain HTTP) and `https_port` (HTTPS) and proxies both to the localhost port. The `http_port` and `https_port` values in the JSON are these public ports, and tiles, Tor and the firewall all use them.
-- A port in `extra_ports` that is not a web page, such as the one miners use for Public Pool, is served by nginx too when a Docker app lists it in `tcp_ports` (see Docker Launcher): MyNode publishes the container on `127.0.0.1:<port + 10000>`, and nginx passes connections to the port on to it as they are. The app sees them come from the device, not from the visitor's address.
+- A port in `extra_ports` that is not a web page, such as the one miners use for Public Pool or DATUM, is served by nginx too when a Docker app lists it in `tcp_ports` (see Docker Launcher): MyNode publishes the container on `127.0.0.1:<port + 10000>`, and nginx passes connections to the port on to it as they are. The app sees them come from the device, not from the visitor's address.
 - The app's own scripts that call its API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 - On the device, only nginx, root, `admin` and the app's own `linux_user` can connect to the localhost port, and to the network of the app's containers. Other accounts are refused, those of other apps too. The rules are made from the app definitions, in `update_app_port_rules()` in `var/pynode/firewall_info.py`.
 - An app that runs with an account of its own answers TCP connections on `internal_port` and `extra_ports` only. Its service can listen on another port, but connections to it time out, those from the device too. A helper process of the app can use a Unix socket instead. Its connections to others need a port that Linux picks, which is the default: one from a source port the app sets itself times out. That goes for apps in containers too.
@@ -148,6 +148,7 @@ Apps that follow this today:
 | Alby Hub | 3040 / 3041 | 13040 |
 | BTCPay Server | 49392 / 49393 | 61392 |
 | Canary | 3005 / 3006 | 13005 |
+| DATUM | 21000 / 21001, and 23334 for miners | 31000 and 33334 |
 | Jam | 5020 / 5021 | 15020 |
 | JoinMarket orderbook | 62601 / 62602 | 26601 |
 | LndBoss | 8055 / 8056 | 18055 |
@@ -209,7 +210,7 @@ These apps answer only to the host names the MyNode web interface accepts: IP ad
 
 Someone who opens an app by their own domain name, for example a BTCPay store behind a port forward, adds that name under Allowed Host Names. Docker containers can reach these apps on the host as `host.docker.internal`. For apps that require the MyNode login, the login check already refuses names the web interface does not accept.
 
-Services without a web interface, such as Electrum Server, Bitcoin RPC, LND's gRPC and REST APIs, and Public Pool's Stratum ports, are used by their own clients with their own credentials. nginx is not in front of them.
+Services without a web interface, such as Electrum Server, Bitcoin RPC, LND's gRPC and REST APIs, and the Stratum ports of Public Pool and DATUM, are used by their own clients with their own credentials. nginx asks for no login there.
 
 ### The login and the firewall
 
