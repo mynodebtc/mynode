@@ -17,7 +17,30 @@
     "latest_version": "v0.4.0",
     "linux_user": "lntop",
     "linux_user_in_bitcoin_group": false,
-    "command_path": "bin/lntop",
+    "lnd_permissions": [
+        "info:read",
+        "invoices:read",
+        "offchain:read",
+        "onchain:read"
+    ],
+    "docker": {
+        "device_runtime": true,
+        "terminal": true,
+        "command": [
+            "/bin/bash",
+            "/usr/share/mynode_apps/lntop/app_data/start_lntop.sh"
+        ],
+        "data_path": "/mnt/hdd/mynode/lntop",
+        "credentials_path": "/var/lib/mynode/app_credentials/lntop",
+        "platform_files": {
+            "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert"
+        },
+        "host_access": true,
+        "env": {
+            "HOME": "/mnt/hdd/mynode/lntop",
+            "TERM": "xterm-256color"
+        }
+    },
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
@@ -50,13 +73,13 @@
             "content": [
                 "Command line utility for Lightning.",
                 "Access the utility by running 'lntop' command on the linux terminal. For more information, visit the project's GitHub page.",
+                "You can choose its columns in /mnt/hdd/mynode/lntop/.lntop/config.toml on your device.",
                 "Enjoy!"
             ]
         }
     ],
     "can_uninstall": true,
-    "access_type": "command_line",
-    "access_uses": ["Lightning"],
+    "access_note": "lntop runs only when you start it in a terminal.",
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_beta": false,

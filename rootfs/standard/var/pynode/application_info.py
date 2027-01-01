@@ -288,8 +288,8 @@ def initialize_application_defaults(app):
     if not "loop_macaroon" in app: app["loop_macaroon"] = False
     if not "access_note" in app: app["access_note"] = ""     # Shown with the app's access, for what the other settings do not say
     # For App Permissions: see the settings table in doc/applications.md
-    if not "access_type" in app: app["access_type"] = ""        # command_line, exception or removed
-    if not "access_uses" in app: app["access_uses"] = []        # Areas a command-line tool uses
+    if not "access_type" in app: app["access_type"] = ""        # exception or removed
+    if not "access_uses" in app: app["access_uses"] = []        # Areas an app with full system access uses
     if not "access_from" in app: app["access_from"] = ""        # The app entry whose services are this app's
     if not "access_account" in app: app["access_account"] = ""  # A built-in app's account, when not linux_user
     # How to start the app's container, for apps started by mynode-app-docker
@@ -309,7 +309,6 @@ def initialize_application_defaults(app):
     if not "package_errors" in app: app["package_errors"] = []
     apply_version_override(app)
     if not "previous_install_folder" in app: app["previous_install_folder"] = None
-    if not "command_path" in app: app["command_path"] = None    # A command-line tool's program in its install folder
     if not "download_skip" in app: app["download_skip"] = False
     if not "download_type" in app: app["download_type"] = "source"      # source or binary
     if not "download_source_url" in app: app["download_source_url"] = "not_specified"
@@ -950,8 +949,9 @@ def clear_custom_app_version(short_name):
 ######################################################################################
 ## Single Application Actions
 ######################################################################################
-# Where the commands of command-line tools are linked (see command_path)
+# An app used in a terminal (docker "terminal") has a command here with its short name, a link to this script
 APP_COMMANDS_FOLDER = "/usr/local/bin"
+APP_COMMAND_SCRIPT = "/usr/bin/mynode-app-command"
 
 def create_application_user(app_data):
     #log_message("  Running create_application_user...")
@@ -1103,47 +1103,43 @@ def create_application_folders(app_data):
 def get_application_command_link(app_data):
     return "{}/{}".format(APP_COMMANDS_FOLDER, app_data["short_name"])
 
-# Whether there is a command of this name that is not the one in this install folder
-def is_other_command(name, install_folder):
-    for folder in ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]:
-        path = "{}/{}".format(folder, name)
-        if os.path.lexists(path) and not (os.path.islink(path) and os.readlink(path).startswith(install_folder + "/")):
+def has_application_command(app_data):
+    return (app_data.get("docker") or {}).get("terminal", False) == True and is_safe_name(app_data["short_name"])
+
+# Whether there is a command of this name that is not this app's. Before the command-line tools ran in a
+# container, it was a link to the program in the install folder.
+def is_other_command(app_data):
+    for folder in ["/usr/local/sbin", "/usr/local/bin", "/usr/local/go/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]:
+        path = "{}/{}".format(folder, app_data["short_name"])
+        target = os.readlink(path) if os.path.islink(path) else ""
+        if os.path.lexists(path) and target != APP_COMMAND_SCRIPT and not target.startswith(app_data["install_folder"] + "/"):
             return True
     return False
 
 def install_application_command(app_data):
-    # Put a command-line tool on the PATH, under the app's short name. Its install script runs as
-    # the app's own user, which can't write there. The finished install folder is given to root, and
-    # changes again only when the tool is installed, upgraded or uninstalled.
-    if app_data["command_path"] == None:
-        return
-    install_folder = app_data["install_folder"]
-    program = "{}/{}".format(install_folder, app_data["command_path"])
+    short_name = app_data["short_name"]
     link = get_application_command_link(app_data)
-    if not is_safe_name(app_data["short_name"]) or not is_safe_command_path(app_data["command_path"]):
-        raise ValueError("App {} has an unusable command_path".format(app_data["short_name"]))
-    if not os.path.isfile(program) or not os.access(program, os.X_OK):
-        raise ValueError("The install did not make {}".format(program))
+    if not has_application_command(app_data) or (os.path.islink(link) and os.readlink(link) == APP_COMMAND_SCRIPT):
+        return
     if os.path.lexists(link) and not os.path.islink(link):
         raise ValueError("{} exists and is not a link".format(link))
     # Only an app that comes with MyNode replaces a command, such as its older version
-    if app_data["short_name"] not in (get_shipped_app_names() or [app_data["short_name"]]) and \
-            is_other_command(app_data["short_name"], install_folder):
-        raise ValueError("There already is a command named {}".format(app_data["short_name"]))
+    if short_name not in (get_shipped_app_names() or [short_name]) and is_other_command(app_data):
+        raise ValueError("There already is a command named {}".format(short_name))
 
     log_message("  Adding command {}...".format(link))
-    run_linux_cmd(["chown", "-R", "root:root", install_folder])
-    run_linux_cmd(["ln", "-sfn", program, link + ".new"])
+    run_linux_cmd(["/usr/bin/mynode_copy_command_settings.sh", short_name])
+    run_linux_cmd(["ln", "-sfn", APP_COMMAND_SCRIPT, link + ".new"])
     run_linux_cmd(["mv", "-T", link + ".new", link])
 
     # The new command works, so the copy an older version installed can go
-    run_linux_cmd(["/usr/bin/mynode_remove_old_command.sh", app_data["short_name"]], ignore_failure=True)
+    run_linux_cmd(["/usr/bin/mynode_remove_old_command.sh", short_name], ignore_failure=True)
 
 def uninstall_application_command(app_data):
-    if app_data["command_path"] == None or not is_safe_name(app_data["short_name"]):
+    if not has_application_command(app_data):
         return
     link = get_application_command_link(app_data)
-    if os.path.islink(link) and os.readlink(link).startswith(app_data["install_folder"] + "/"):
+    if os.path.islink(link) and os.readlink(link) == APP_COMMAND_SCRIPT:
         os.remove(link)
     run_linux_cmd(["/usr/bin/mynode_remove_old_command.sh", app_data["short_name"]], ignore_failure=True)
 
@@ -1702,6 +1698,11 @@ def init_dynamic_app(app_info, at_startup=False):
     # Setup tor hidden service
     create_application_tor_service(app_info)
 
+    # Installed apps that did not have this command yet. A tool that an older version installed for the
+    # whole device keeps its own until it is installed again, in its install folder.
+    if app_info["is_installed"] and os.path.isdir(app_info["install_folder"]) and not is_other_command(app_info):
+        install_application_command(app_info)
+
     log_message(" Done.")
 
 # at_startup: the drive was just mounted and no app runs yet
@@ -1849,7 +1850,7 @@ def upgrade_dynamic_apps(short_name="all"):
                             # script has run, so a folder that is built from is ready.
                             install_application_docker_image(app_data)
 
-                            # Add the command of a command-line tool
+                            # Add the command of an app used in a terminal
                             install_application_command(app_data)
 
                             # Mark update latest version if success
@@ -1908,7 +1909,7 @@ def uninstall_dynamic_app(short_name):
     # Remove the container and image of an app whose container MyNode starts
     uninstall_application_docker_image(app_data)
 
-    # Remove the command of a command-line tool
+    # Remove the command of an app used in a terminal
     uninstall_application_command(app_data)
 
     # Revoke and delete the credentials MyNode made for the app

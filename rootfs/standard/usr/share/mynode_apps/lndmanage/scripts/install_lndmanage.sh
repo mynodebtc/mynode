@@ -9,7 +9,7 @@ set -e
 echo "==================== INSTALLING APP ===================="
 
 # The current directory is the app install folder. lndmanage has no download: it is installed from
-# PyPI into a venv on the Python for apps (64-bit only), and MyNode links its command (command_path
+# PyPI into a venv on the Python for apps (64-bit only), which its container gets read-only (see docker
 # in lndmanage.json). lndmanage.lock pins it and its dependencies with hashes (latest_version in
 # lndmanage.json must match lndmanage.in).
 mynode-uv venv --python $APP_PYTHON_MINOR_VERSION env

@@ -1,19 +1,10 @@
 #!/bin/bash
 
 # mynode-pyblock
-# Starts PyBlock in its container ("docker" in pyblock.json). This script needs to be run with sudo.
+# The command PyBlock had before it got one with its own name, as every app used in a terminal has
 
-if [ "$(id -u)" != "0" ]; then
-    echo "Run PyBlock with sudo: sudo mynode-pyblock"
-    exit 1
-fi
-if [ ! -d /opt/mynode/pyblock ]; then
+if [ ! -e /usr/local/bin/pyblock ]; then
     echo "PyBlock is not installed"
     exit 1
 fi
-
-/usr/bin/mynode_app_credentials.sh prepare pyblock || exit 1
-
-# Closing the terminal ends the container too
-trap "/usr/bin/mynode-app-docker stop pyblock > /dev/null 2>&1" EXIT
-/usr/bin/mynode-app-docker run pyblock
+exec /usr/local/bin/pyblock "$@"

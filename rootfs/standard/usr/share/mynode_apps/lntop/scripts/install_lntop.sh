@@ -9,7 +9,7 @@ set -e
 echo "==================== INSTALLING APP ===================="
 
 # The current directory is the app install folder. lntop has no download: Go builds it into the bin
-# folder, and MyNode links its command (command_path in lntop.json).
+# folder, which its container gets read-only (see docker in lntop.json).
 source /etc/profile.d/go.sh
 export GOBIN="$(pwd)/bin"
 export GOPATH="$(pwd)/build"

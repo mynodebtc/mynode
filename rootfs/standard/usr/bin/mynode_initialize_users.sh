@@ -72,8 +72,15 @@ elif grep -q "^joinmarket ALL=(ALL) NOPASSWD:ALL$" /etc/sudoers; then
     fi
     rm -f $SUDOERS_TMP
 fi
-# Programs run with sudo get a terminal of their own, as by default since Debian 12
-(umask 337; echo "Defaults use_pty" > /etc/sudoers.d/mynode)
+# Programs run with sudo get a terminal of their own, as by default since Debian 12. admin starts the apps
+# that are used in a terminal without a password, also from scripts. What is typed after an app's command
+# can be a key, so it is not in the log.
+(umask 337; cat > /etc/sudoers.d/mynode << EOF
+Defaults use_pty
+Defaults!/usr/bin/mynode-app-docker !syslog
+admin ALL=(root) NOPASSWD: /usr/bin/mynode-app-docker terminal *
+EOF
+)
 passwd -l root
 
 # SSH password check (only once the script is installed)

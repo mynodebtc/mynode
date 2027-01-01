@@ -16,7 +16,40 @@
     ],
     "linux_user": "lndmanage",
     "linux_user_in_bitcoin_group": false,
-    "command_path": "env/bin/lndmanage",
+    "lnd_permissions": [
+        "uri:/lnrpc.Lightning/GetInfo",
+        "uri:/lnrpc.Lightning/GetChanInfo",
+        "uri:/lnrpc.Lightning/GetNodeInfo",
+        "uri:/lnrpc.Lightning/DescribeGraph",
+        "uri:/lnrpc.Lightning/ListChannels",
+        "uri:/lnrpc.Lightning/FeeReport",
+        "uri:/lnrpc.Lightning/UpdateChannelPolicy",
+        "uri:/lnrpc.Lightning/ForwardingHistory",
+        "uri:/lnrpc.Lightning/ClosedChannels",
+        "uri:/lnrpc.Lightning/BatchOpenChannel",
+        "uri:/lnrpc.Lightning/ConnectPeer",
+        "uri:/walletrpc.WalletKit/ListUnspent",
+        "uri:/routerrpc.Router/QueryMissionControl"
+    ],
+    "docker": {
+        "device_runtime": true,
+        "terminal": true,
+        "command": [
+            "/bin/bash",
+            "/usr/share/mynode_apps/lndmanage/app_data/start_lndmanage.sh"
+        ],
+        "data_path": "/mnt/hdd/mynode/lndmanage",
+        "credentials_path": "/var/lib/mynode/app_credentials/lndmanage",
+        "platform_files": {
+            "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert"
+        },
+        "host_access": true,
+        "memory": "2g",
+        "env": {
+            "HOME": "/mnt/hdd/mynode/lndmanage",
+            "TERM": "xterm-256color"
+        }
+    },
     "latest_version": "0.16.0",
     "supported_archs": [
         "aarch64",
@@ -43,14 +76,14 @@
             "content": [
                 "lndmanage is an advanced channel management tool for lnd.",
                 "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
-                "Once you have terminal access, run commands starting with 'lndmanage'. For example: lndmanage status, lndmanage listchannels, lndmanage rebalance ... or lndmanage circle ...",
+                "Once you have terminal access, run commands starting with 'lndmanage'. For example: lndmanage status, lndmanage listchannels rebalance, lndmanage report or lndmanage update-fees.",
+                "lndmanage cannot open files in your home folder. Its settings are in /mnt/hdd/mynode/lndmanage/.lndmanage/config.ini on your device.",
                 "Enjoy lndmanage!"
             ]
         }
     ],
     "can_uninstall": true,
-    "access_type": "command_line",
-    "access_uses": ["Lightning"],
+    "access_note": "lndmanage runs only when you start it in a terminal.",
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_premium": false,

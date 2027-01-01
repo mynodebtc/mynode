@@ -16,7 +16,42 @@
     ],
     "linux_user": "bos",
     "linux_user_in_bitcoin_group": false,
-    "command_path": "bin/bos",
+    "lnd_permissions": [
+        "address:read",
+        "address:write",
+        "info:read",
+        "invoices:read",
+        "invoices:write",
+        "message:read",
+        "message:write",
+        "offchain:read",
+        "offchain:write",
+        "onchain:read",
+        "onchain:write",
+        "peers:read",
+        "peers:write",
+        "signer:generate",
+        "signer:read"
+    ],
+    "docker": {
+        "device_runtime": true,
+        "terminal": true,
+        "command": [
+            "/bin/bash",
+            "/usr/share/mynode_apps/bos/app_data/start_bos.sh"
+        ],
+        "data_path": "/mnt/hdd/mynode/bos",
+        "credentials_path": "/var/lib/mynode/app_credentials/bos",
+        "platform_files": {
+            "lnd_tls_cert": "/mnt/hdd/mynode/lnd/tls.cert"
+        },
+        "host_access": true,
+        "memory": "2g",
+        "env": {
+            "HOME": "/mnt/hdd/mynode/bos",
+            "TERM": "xterm-256color"
+        }
+    },
     "latest_version": "27.0.1",
     "version_overrides": [
         {
@@ -53,13 +88,13 @@
                 "Balance of Satoshis (bos) is a tool for viewing and interacting with lnd.",
                 "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
                 "Once you have terminal access, run commands starting with 'bos'. For example: bos peers, bos balance, bos utxos, bos report or bos help.",
+                "bos cannot open files in your home folder. Its settings and saved nodes are in /mnt/hdd/mynode/bos/.bos on your device.",
                 "Enjoy Balance of Satoshis!"
             ]
         }
     ],
     "can_uninstall": true,
-    "access_type": "command_line",
-    "access_uses": ["Lightning"],
+    "access_note": "bos runs only when you start it in a terminal.",
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_premium": false,

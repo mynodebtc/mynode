@@ -9,7 +9,7 @@ set -e
 echo "==================== INSTALLING APP ===================="
 
 # The current directory is the app install folder. Balance of Satoshis has no download: npm
-# installs it into this folder, and MyNode links its command (command_path in bos.json). Newer
+# installs it into this folder, which its container gets read-only (see docker in bos.json). Newer
 # versions need NodeJS 22+, so devices that stay on NodeJS 18 get an older one (see
 # version_overrides in bos.json).
 npm install -g --prefix "$(pwd)" balanceofsatoshis@$VERSION

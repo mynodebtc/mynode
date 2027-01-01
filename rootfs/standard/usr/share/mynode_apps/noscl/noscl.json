@@ -17,7 +17,20 @@
     "latest_version": "v0.6.0",
     "linux_user": "noscl",
     "linux_user_in_bitcoin_group": false,
-    "command_path": "bin/noscl",
+    "docker": {
+        "device_runtime": true,
+        "terminal": true,
+        "command": [
+            "/bin/bash",
+            "/usr/share/mynode_apps/noscl/app_data/start_noscl.sh"
+        ],
+        "data_path": "/mnt/hdd/mynode/noscl",
+        "host_access": true,
+        "env": {
+            "HOME": "/mnt/hdd/mynode/noscl",
+            "TERM": "xterm-256color"
+        }
+    },
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
@@ -50,12 +63,13 @@
             "content": [
                 "Command line client for Nostr.",
                 "Access the utility by running 'noscl' commands on the linux terminal. For more information, visit the project's GitHub page.",
+                "Noscl cannot open files in your home folder. Its settings are in /mnt/hdd/mynode/noscl on your device.",
                 "Enjoy!"
             ]
         }
     ],
     "can_uninstall": true,
-    "access_type": "command_line",
+    "access_note": "noscl runs only when you start it in a terminal. It keeps your Nostr key in its own folder.",
     "can_reinstall": true,
     "can_enable_disable": false,
     "is_beta": false,

@@ -8,16 +8,15 @@
 # "text" in place of categories.
 #
 # An app that does not run on an account of its own is not held to the settings read here, so
-# its rows say only that it can reach the area, with the reason in the details. Command-line
-# tools, exceptions and removed apps ("access_type") get their own note instead of the legacy one.
+# its rows say only that it can reach the area, with the reason in the details. Exceptions and
+# removed apps ("access_type") get their own note instead of the legacy one.
 
 ACCESS_LIMITED = "limited"      # Own account, with the access its settings list
 ACCESS_SHARED = "shared"        # The account Bitcoin runs as
 ACCESS_FULL = "full"            # root
-ACCESS_COMMAND_LINE = "command_line"    # Runs only when started from a terminal
 ACCESS_EXCEPTION = "exception"  # Needs more than a list of permissions can give, for a stated reason
 ACCESS_REMOVED = "removed"      # No longer part of MyNode; it can only be uninstalled
-ACCESS_TYPES = [ACCESS_COMMAND_LINE, ACCESS_EXCEPTION, ACCESS_REMOVED]
+ACCESS_TYPES = [ACCESS_EXCEPTION, ACCESS_REMOVED]
 
 # Categories, in the order they are shown
 SPEND = "Spend funds"
@@ -186,9 +185,6 @@ AREAS = [
     ("Device", "Not limited to its own files and folders"),
 ]
 
-COMMAND_LINE_TEXT = "Command-line tool: it runs only when you start it in a terminal, with the access of the account you start it from. For admin that includes full Lightning access."
-COMMAND_LINE_BITCOIN_TEXT = "Command-line tool: it runs only when you start it in a terminal, and then as the account Bitcoin runs as, so it is not limited to a list of permissions."
-COMMAND_LINE_DETAIL = "Full permission while it runs"
 EXCEPTION_DETAIL = "Full permission: needs full system access"
 FULL_SYSTEM_TEXT = "Full system access"
 REMOVED_TEXT = "Removed from MyNode. Uninstall removes what is left."
@@ -311,19 +307,6 @@ def get_legacy_rows(app, first_detail=LEGACY_DETAIL):
         rows.append(make_full_row(app, name, [first_detail, get_legacy_reason(app), text]))
     return [row for row in rows if row["granted"]]
 
-# A tool installed as the bitcoin account is started as that account by its launcher. Any other
-# runs as whoever starts it, and its rows are the areas it uses ("access_uses").
-def get_command_line_rows(app):
-    if get_app_account(app) == "bitcoin":
-        return [make_full_row(app, name, [COMMAND_LINE_DETAIL, "Started as the account Bitcoin runs as", text])
-                for name, text in AREAS if name != "Lightning"]
-    details = ["Runs only when started from a terminal", "Uses the access of the account that starts it"]
-    if get_app_account(app) == "root":
-        details.append("Installed as root")
-    uses = app.get("access_uses", []) or []
-    return [{"name": name, "granted": True, "summary": [], "details": details}
-            for name, text in AREAS if name in uses]
-
 def count_text(items, one, many):
     return "{} {}".format(len(items), one if len(items) == 1 else many)
 
@@ -403,9 +386,6 @@ def get_access_without_login_text(app, source):
 
     if access_type == ACCESS_REMOVED:
         return make_access(access_type, [], REMOVED_TEXT, note)
-    if access_type == ACCESS_COMMAND_LINE:
-        text = COMMAND_LINE_BITCOIN_TEXT if get_app_account(app) == "bitcoin" else COMMAND_LINE_TEXT
-        return make_access(access_type, get_command_line_rows(app), text, note)
     if access_type == ACCESS_EXCEPTION:
         return make_access(access_type, get_exception_rows(app), "", note)
 

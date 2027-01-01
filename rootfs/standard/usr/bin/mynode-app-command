@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# mynode-app-command
+# Starts an app that is used in the Linux terminal, in its container ("terminal" in the docker setting of
+# its app JSON). Each installed one has a link to this in /usr/local/bin, under the app's short name.
+
+APP=$(basename "$0")
+
+# What is piped in is only for the app when it is told to read it ("-"). A loop that reads a file and
+# starts the app for each line would lose its lines to it.
+if [ ! -t 0 ] && [[ " $* " != *" - "* ]]; then
+    exec < /dev/null
+fi
+
+if [ "$(id -u)" = "0" ]; then
+    exec /usr/bin/mynode-app-docker terminal "$APP" "$@"
+elif [ "$(id -un)" != "admin" ]; then
+    echo "Run $APP as admin" >&2
+    exit 1
+fi
+exec sudo /usr/bin/mynode-app-docker terminal "$APP" "$@"

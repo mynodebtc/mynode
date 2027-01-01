@@ -11,6 +11,9 @@
 #   mynode-app-docker uninstall <app>  remove the app's container, images and network
 #   mynode-app-docker setup <app>    start the setup copy (docker "setup"), unless the app is set up
 #   mynode-app-docker setup-stop <app>  stop the setup copy
+#   mynode-app-docker terminal <app> [<argument>]...
+#                                    start an app that is used in a terminal (docker "terminal"), which
+#                                    mynode-app-command does for the app's command
 #
 # app_sdk/create.py loads this file to check an app with the same rules.
 
@@ -24,6 +27,7 @@ import grp
 import glob
 import stat
 import time
+import fcntl
 import ctypes
 import select
 import signal
@@ -37,7 +41,8 @@ APPS_DIR = "/usr/share/mynode_apps"
 INSTALL_DIR = "/opt/mynode"
 STORAGE_DIR = "/mnt/hdd/mynode"
 CREDENTIALS_DIR = "/var/lib/mynode/app_credentials"
-SETUP_ADDRESS_DIR = "/run/mynode"
+# Root's files that do not stay through a restart of the device
+RUN_DIR = "/run/mynode"
 # The ports of MyNode's services, which Linux does not pick for connections (see reserve_ports() in
 # firewall_info.py). Containers have a list of their own.
 RESERVED_PORTS_SETTING = "net.ipv4.ip_local_reserved_ports"
@@ -128,6 +133,14 @@ DOCKER_DEFAULTS = {
     "setup": False,
     "terminal": False,
 }
+
+# "terminal": each start has a container of its own, with the app's name in this label. A start leaves the
+# app's logins as they are while what they are made from is the same: a new Lightning login ends the one
+# before, which another start of the app may be using, and takes seconds.
+TERMINAL_LABEL = "mynode.terminal"
+LOGIN_SETTINGS = ["bitcoin_rpc_methods", "lnd_permissions", "loop_macaroon"]
+# LND makes these together with its wallet
+LND_MACAROONS = "/mnt/hdd/mynode/lnd/data/chain/bitcoin/*/admin.macaroon"
 
 # Users an app's container never runs as
 SHARED_USERS = ["root", "bitcoin", "lnd", "admin"]
@@ -393,22 +406,53 @@ def get_reserved_ports():
     except IOError:
         return ""
 
+def make_run_dir():
+    os.makedirs(RUN_DIR, 0o755, exist_ok=True)
+
 def get_setup_name(app):
     return "{}-setup".format(app["short_name"])
 
 def get_setup_address_file(app):
-    return "{}/{}_setup_address".format(SETUP_ADDRESS_DIR, app["short_name"])
+    return "{}/{}_setup_address".format(RUN_DIR, app["short_name"])
+
+# Docker prints a warning for a limit the device's kernel does not have, which an app used in a terminal
+# would show at each start. What the kernel has can only change with a restart of the device.
+def get_memory_args(settings):
+    if not settings["terminal"]:
+        return ["--memory", settings["memory"]]
+    path = RUN_DIR + "/docker_limits"
+    try:
+        with open(path) as f:
+            limits = f.read()
+    except IOError:
+        try:
+            limits = subprocess.check_output([DOCKER, "info", "--format", "{{.MemoryLimit}} {{.SwapLimit}}"],
+                                             stderr=subprocess.DEVNULL, env=FIXED_ENV).decode().strip()
+        except (OSError, subprocess.CalledProcessError):
+            limits = ""
+        if limits in ["true true", "true false", "false false"]:
+            with open("{}.{}".format(path, os.getpid()), "w") as f:
+                f.write(limits)
+            os.rename("{}.{}".format(path, os.getpid()), path)
+    if limits == "false false":
+        return []
+    return ["--memory", settings["memory"]] + (["--memory-swap", "-1"] if limits == "true false" else [])
 
 # The docker arguments that start one of the app's containers. The block must have passed
 # check_docker_block(). user_ids is "uid:gid" of the app's user. env_path is where Docker reads
-# the variables of env_file. The setup copy runs in the background and publishes no port.
-def get_run_args(app, settings, user_ids, env_path=None, setup=False, usb_nodes=()):
+# the variables of env_file. The setup copy runs in the background and publishes no port. tty: an app
+# used in a terminal is started from one, not in a script or with its output sent elsewhere.
+def get_run_args(app, settings, user_ids, env_path=None, setup=False, usb_nodes=(), tty=True):
     name = get_setup_name(app) if setup else get_container_name(app, settings)
     args = ["run", "--rm", "--pull=never"]
     if setup:
         args.append("--detach")
     if settings["terminal"]:
-        args += ["--interactive", "--tty"]
+        name += "-" + os.urandom(4).hex()
+        # Docker does not keep what the app prints
+        args += ["--interactive", "--label", "{}={}".format(TERMINAL_LABEL, app["short_name"]), "--log-driver", "none"]
+        if tty:
+            args.append("--tty")
     args += ["--name", name,
             "--user", user_ids,
             "--cap-drop=ALL",
@@ -419,9 +463,8 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False, usb_nodes=
     tmpfs_owner = "uid={},gid={},mode=0700".format(*user_ids.split(":"))
     for path in settings["tmpfs"]:
         args += ["--tmpfs", "{}:{}".format(path, tmpfs_owner)]
-    args += ["--pids-limit", str(settings["pids_limit"]),
-             "--memory", settings["memory"],
-             "--network", get_network_name(app)]
+    args += ["--pids-limit", str(settings["pids_limit"])] + get_memory_args(settings)
+    args += ["--network", get_network_name(app)]
     reserved_ports = get_reserved_ports()
     if reserved_ports:
         args += ["--sysctl", "{}={}".format(RESERVED_PORTS_SETTING, reserved_ports)]
@@ -613,7 +656,17 @@ def get_checked_user_ids(app):
 def remove_containers(app):
     for settings in get_containers(app):
         docker_quiet(["rm", "-f", get_container_name(app, settings)])
+    containers = get_terminal_containers(app, ["-a"])
+    if containers:
+        docker_quiet(["rm", "-f"] + containers)
     remove_compose_leftovers(app)
+
+# The containers of an app that is used in a terminal, one for each start
+def get_terminal_containers(app, options=()):
+    if not get_containers(app)[0]["terminal"]:
+        return []
+    label = "label={}={}".format(TERMINAL_LABEL, app["short_name"])
+    return (docker_output(["ps", "-q", "--filter", label] + list(options)) or "").split()
 
 # The app writes env_file itself, so it is read as the app's user, and Docker gets what is in it
 # through a pipe. Returns the pipe's number, or None without env_file.
@@ -757,6 +810,8 @@ def get_start_command(app, settings, user_ids, env_fd, usb_nodes=()):
 def run(app):
     user_ids = get_checked_user_ids(app)
     containers = get_containers(app)
+    if containers[0]["terminal"]:
+        fail("{} is used in a terminal: start it with its command".format(app["short_name"]))
     for settings in containers:
         check_host_paths(app, settings)
     # A container left over from an unclean stop holds the name
@@ -830,9 +885,86 @@ def stop_containers(app):
     for settings in reversed(get_containers(app)):
         docker_quiet(["stop", "-t", str(settings["stop_timeout"]), get_container_name(app, settings)])
 
+def get_login_state_file(app):
+    return "{}/{}_logins".format(RUN_DIR, app["short_name"])
+
+# The app's logins, when they are not there yet or what they are made from has changed
+def prepare_logins(app, state_file):
+    if not any(app.get(setting) for setting in LOGIN_SETTINGS):
+        return
+    state = hashlib.sha256(json.dumps([app.get(setting) for setting in ["linux_user"] + LOGIN_SETTINGS]).encode())
+    for path in sorted(glob.glob(LND_MACAROONS)):
+        with open(path, "rb") as f:
+            state.update(f.read())
+    state_file.seek(0)
+    if state_file.read() == state.hexdigest() and \
+            (not app.get("lnd_permissions") or os.path.exists(get_credentials_folder(app) + "/lnd.macaroon")):
+        return
+    if subprocess.call(["/usr/bin/mynode_app_credentials.sh", "prepare", app["short_name"]],
+                       stdout=subprocess.DEVNULL, env=FIXED_ENV) != 0:
+        fail("{} has no login yet{}".format(app["short_name"],
+             ". Is Lightning running, with its wallet unlocked?" if app.get("lnd_permissions") else ""))
+    state_file.seek(0)
+    state_file.truncate()
+    state_file.write(state.hexdigest())
+    state_file.flush()
+
+# Starts an app with "terminal" and its arguments, and stays until it ends
+def run_in_terminal(app, arguments):
+    settings = get_containers(app)[0]
+    if not settings["terminal"]:
+        fail("{} is not used in a terminal".format(app["short_name"]))
+    if arguments and not settings["command"]:
+        fail("{} takes no arguments".format(app["short_name"]))
+    if not os.path.isdir(get_install_folder(app)):
+        fail("{} is not installed".format(app["short_name"]))
+    user_ids = get_checked_user_ids(app)
+    make_run_dir()
+    # One start at a time up to here
+    with open(get_login_state_file(app), "a+") as state_file:
+        fcntl.flock(state_file, fcntl.LOCK_EX)
+        prepare_logins(app, state_file)
+        make_network(app)
+        make_runtime_image(app)
+    check_host_paths(app, settings)
+
+    # Docker passes Ctrl+C on to the app. Closing the terminal ends the app, unless it was started with nohup.
+    # Docker passes that signal on as well, so then it gets none.
+    nohup = signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    def end(signum, frame):
+        sys.exit(128 + signum)
+    signal.signal(signal.SIGINT, lambda signum, frame: None)
+    signal.signal(signal.SIGTERM, end)
+    if not nohup:
+        signal.signal(signal.SIGHUP, end)
+    env_fd = open_env_file(app, settings)
+    env_path = None if env_fd == None else "/dev/fd/{}".format(env_fd)
+    args = get_run_args(app, settings, user_ids, env_path, tty=os.isatty(0) and os.isatty(1))
+    process = subprocess.Popen([DOCKER] + args + arguments, env=FIXED_ENV, start_new_session=nohup,
+                               pass_fds=[] if env_fd == None else [env_fd])
+    try:
+        process.wait()
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        name = args[args.index("--name") + 1]
+        # A container that was only just being made is not there to stop yet
+        while process.returncode != 0:
+            docker_quiet(["stop", "-t", str(settings["stop_timeout"]), name])
+            try:
+                process.wait(timeout=2)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+    sys.exit(process.returncode if process.returncode >= 0 else 128 - process.returncode)
+
 def stop(app):
     stop_compose_leftovers(app)
     containers = get_containers(app)
+    if containers[0]["terminal"]:
+        # An older version gave the container the app's name
+        docker_quiet(["stop", "-t", str(containers[0]["stop_timeout"])] + get_terminal_containers(app) + [app["short_name"]])
+        return
     if len(containers) > 1:
         stop_containers(app)
         return
@@ -887,8 +1019,7 @@ def setup_start(app):
     if not isinstance(ip, str) or not IPV4_REGEX.match(ip):
         docker_quiet(["rm", "-f", name])
         fail("{} has no address on {}".format(name, get_network_name(app)))
-    if not os.path.isdir(SETUP_ADDRESS_DIR):
-        os.makedirs(SETUP_ADDRESS_DIR, 0o755)
+    make_run_dir()
     temp_file = "{}.{}".format(address_file, os.getpid())
     remove_file(temp_file)
     fd = os.open(temp_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
@@ -1024,6 +1155,7 @@ def uninstall(app):
     remove_containers(app)
     docker_quiet(["rm", "-f", get_setup_name(app)])
     remove_file(get_setup_address_file(app))
+    remove_file(get_login_state_file(app))
     remove_images(app)
     docker_quiet(["network", "rm", get_network_name(app)])
 
@@ -1036,6 +1168,9 @@ def print_args(app):
             print(arg)
 
 def main():
+    # Everything after the app's name is for the app
+    if sys.argv[1:2] == ["terminal"] and len(sys.argv) > 2:
+        run_in_terminal(load_app(sys.argv[2]), sys.argv[3:])
     parser = ArgumentParser(description="Start and stop the Docker container of a MyNode app")
     parser.add_argument("command", choices=["run", "stop", "print", "install", "uninstall", "setup", "setup-stop"])
     parser.add_argument("app", help="The app's short name")

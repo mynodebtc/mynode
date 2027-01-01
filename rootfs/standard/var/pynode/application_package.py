@@ -59,7 +59,7 @@ RESERVED_PORTS = set([
 # out: MyNode fills in the rest itself, and services, access_account and access_from are for built-in apps.
 SETTING_KINDS = {
     "text": """access_note access_type app_tile_button_text app_tile_default_status_text app_tile_name
-        app_tile_running_status_text app_type category command_path deprecated_reason download_source_sha256
+        app_tile_running_status_text app_type category deprecated_reason download_source_sha256
         download_source_url download_type homepage_section journalctl_log_name latest_version linux_user log_file
         login_optional_since login_username name previous_install_folder short_description short_name tor_service_name""",
     "a link": "app_tile_button_href",
@@ -366,8 +366,8 @@ def get_service_line_error(app, key, value):
 # Reads the text of a service file. Returns the lines MyNode installs, and the reasons it cannot be
 # used. An app that runs as root can do anything already, so its file is used as it is.
 def read_app_service(app, text):
-    if app.get("access_type") in ["command_line", "removed"]:
-        return [], ["An app with access_type {} has no service".format(app["access_type"])]
+    if app.get("access_type") == "removed":
+        return [], ["An app with access_type removed has no service"]
     if app.get("linux_user") == "root":
         return text.split("\n"), []
     # systemd takes a carriage return as the end of a line

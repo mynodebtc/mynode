@@ -223,7 +223,6 @@ def check_app(short_name, pins_are_errors=False):
     errors += access_errors
     warnings += access_warnings
 
-    errors += check_app_command(short_name, app_data)
 
     errors += check_app_docker(short_name, app_dir, app_data)
     errors += check_app_sandbox(short_name, app_dir, app_data)
@@ -302,8 +301,7 @@ def check_app_access(short_name, app_dir, app_data):
     if groups and app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
         errors.append("linux_user_groups needs the app to have its own linux_user")
 
-    # A command-line tool uses the access of whoever starts it
-    if own_user and app_data.get("requires_lightning") and not permissions and app_data.get("access_type") != "command_line":
+    if own_user and app_data.get("requires_lightning") and not permissions:
         warnings.append("requires_lightning is true but lnd_permissions is empty, so the app gets no LND macaroon")
 
     service_path = os.path.join(app_dir, "{}.service".format(short_name))
@@ -358,20 +356,6 @@ def check_reserved_names():
               if int(port) not in RESERVED_PORTS]
     errors += ["RESERVED_NAMES in application_package.py needs {}".format(name) for name in sorted(names)
                if APP_NAME_REGEX.fullmatch(name) and not is_reserved_app_name(name) and not os.path.isdir(os.path.join(APPS_DIR, name))]
-    return errors
-
-def check_app_command(short_name, app_data):
-    # A command-line tool (see Command-Line Tools in doc/applications.md)
-    path = app_data.get("command_path")
-    if path == None:
-        return []
-    errors = []
-    if not is_safe_app_path(path):
-        errors.append("command_path must be a file inside the install folder, such as bin/{}".format(short_name))
-    if app_data.get("linux_user", "bitcoin") in ["bitcoin", "root", "admin"]:
-        errors.append("command_path needs the app to have its own linux_user")
-    if app_data.get("access_type") != "command_line":
-        errors.append('command_path is for command-line tools: set access_type to "command_line"')
     return errors
 
 # Runs a root step of an app in the sandbox with the device's view of the files

@@ -82,8 +82,7 @@
             "content": [
                 "PyBlock is a tool for viewing your node.",
                 "To get started, you need access to the Linux terminal of your MyNode device. A guide to access the Linux terminal is available at https://docs.mynodebtc.com/advanced/linux-terminal.html",
-                "Once you have terminal access, run the following command: sudo mynode-pyblock",
-                "Enter your MyNode password when prompted.",
+                "Once you have terminal access, run the following command: pyblock",
                 "PyBlock can read your Bitcoin node. Its Bitcoin wallet page and its Lightning pages do not work, since it has no access to your wallets.",
                 "Programs you download from its menus run only inside PyBlock. They and their files are kept in /mnt/hdd/mynode/pyblock on your device.",
                 "Enjoy PyBlock!"

@@ -459,23 +459,26 @@ ExecStopPost=+/usr/bin/mynode-app-docker setup-stop myapp
 
 The app's user cannot use Docker, so its scripts (install, uninstall, pre and post) cannot run Docker, directly or through `pull_app_docker_image` and `remove_docker_images_by_name`: MyNode pulls or builds the image once the install script has run, so the script can prepare the folder a build uses, and removes it after the uninstall script. Values for the container go in `env`, not in the service file. Its `EnvironmentFile=` can only be `/run/mynode/<app>.env`, the app's addresses, for the pre-start script, which passes the address on in `env_file` (Sphinx Relay is an example).
 
-**Apps used in a terminal.** An app with its own screens for the Linux terminal, such as PyBlock, sets `terminal`, which connects the container to the terminal it is started from. It has no service file. The user starts it with `sudo mynode-<app>`, a script in `/usr/bin` that runs `mynode_app_credentials.sh prepare <app>` if the app has credentials, then `mynode-app-docker run <app>`, and `mynode-app-docker stop <app>` when it ends, so closing the terminal does not leave the container running. Starting it again elsewhere ends the first one.
+**Apps used in a terminal.** An app people use in the Linux terminal, such as PyBlock or Balance of Satoshis, sets `terminal`. It has no service file. MyNode gives it a command with its short name, `/usr/local/bin/<short_name>`, which `admin` runs without a password:
+
+```
+"docker": {
+    "device_runtime": true,
+    "terminal": true,
+    "command": ["/opt/mynode/myapp/bin/myapp"],
+    "data_path": "/mnt/hdd/mynode/myapp",
+    "env": {"HOME": "/mnt/hdd/mynode/myapp"}
+}
+```
+
+- What is typed after the command goes to the end of `command`. The app cannot open files in the home folder of the person running it. Its own settings go in `data_path`.
+- Each start has a container of its own, so the app can run more than once at the same time. Closing the terminal ends it.
+- The command works in scripts, in `cron` and with its output sent elsewhere. What is piped in only reaches the app when one of the arguments is `-`.
+- MyNode makes the logins of `bitcoin_rpc_methods` and `lnd_permissions` when the app is started for the first time after a restart of the device. An app that needs them written to its settings can do that in a script that `command` names, which runs inside the container, as `start_lntop.sh` does.
+
+The install script puts the program in the install folder. For example, npm installs into it with `npm install -g --prefix "$(pwd)" <package>@$VERSION`, and Go with `GOBIN="$(pwd)/bin"`. `HOME` is the install folder during the install, so remove the caches these tools leave there.
 
 `app_sdk/create.py check <app>` checks the setting and the service lines. For an app with a compose file it prints notes on each service (its user, capabilities, mounts and published ports) as warnings; this needs PyYAML.
-
-## Command-Line Tools
-
-A tool people run from the Linux terminal with their own access, such as Balance of Satoshis, has no service file and sets `"access_type": "command_line"`. It is installed as its own `linux_user`, which can only write to the app's install and data folders, so the install script puts the program in the install folder and `command_path` says where:
-
-```
-"linux_user": "myapp",
-"linux_user_in_bitcoin_group": false,
-"command_path": "bin/myapp",
-```
-
-When the install script is done, MyNode gives the install folder to root and links the program as `/usr/local/bin/<short_name>`. Uninstalling removes the link. The tool then runs as whoever starts it, with that account's access, and cannot write to its install folder: settings go in the home folder of the person running it.
-
-For example, npm installs into the folder with `npm install -g --prefix "$(pwd)" <package>@$VERSION`, and Go with `GOBIN="$(pwd)/bin"`. `HOME` is the install folder during the install, so remove the caches these tools leave there.
 
 ## Versions for Older Devices
 
@@ -517,15 +520,14 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>lnd_permissions                    | <sub>[] | <sub>The LND permissions of the macaroon MyNode makes for the app, such as "uri:/lnrpc.Lightning/GetInfo" (see Bitcoin and Lightning Access). Empty means no macaroon. |
 | <sub>loop_macaroon                      | <sub>false | <sub>Gives the app a copy of Loop's macaroon (see Bitcoin and Lightning Access). |
 | <sub>access_note                        | <sub>"" | <sub>One sentence shown under App Permissions on the app's page and when it is installed, for access the other settings do not describe. |
-| <sub>access_type                        | <sub>"" | <sub>How App Permissions shows an app the other settings do not describe. "command_line": a tool that runs only when started from a terminal; one with linux_user bitcoin is taken to be started as bitcoin by its launcher, any other runs as whoever starts it. "exception": an app that needs full system access, with the reason in access_note. "removed": an app that no longer runs and can only be uninstalled; its tile says "No longer available". Empty works it out from the settings above. |
-| <sub>access_uses                        | <sub>[] | <sub>For a command-line tool that runs as whoever starts it, or an app with "access_type" "exception": the areas it uses, "Lightning" and "Bitcoin". Each gets a row under App Permissions; an exception also always gets a Device row that says it has full system access. |
+| <sub>access_type                        | <sub>"" | <sub>How App Permissions shows an app the other settings do not describe. "exception": an app that needs full system access, with the reason in access_note. "removed": an app that no longer runs and can only be uninstalled; its tile says "No longer available". Empty works it out from the settings above. |
+| <sub>access_uses                        | <sub>[] | <sub>For an app with "access_type" "exception": the areas it uses, "Lightning" and "Bitcoin". Each gets a row under App Permissions. The app also always gets a Device row that says it has full system access. |
 | <sub>access_from                        | <sub>"" | <sub>Built-in apps only: the short name of the app entry whose services are this app's, for App Permissions to show that entry's account and permissions. |
 | <sub>access_account                     | <sub>"" | <sub>Built-in apps only: the account the app's services or containers run as, when it is not linux_user. App Permissions reads it. The app's LND macaroon then belongs to root, and the app's start script passes it on; other parts of MyNode keep using linux_user. |
 | <sub>services                           | <sub>[short_name] | <sub>Built-in apps only: the app's systemd services, for an app with more than one or with one not named after the app. Each one gets the Service Restrictions when it qualifies. |
 | <sub>latest_version                     | <sub>v0.0.1 | <sub>The version of the app to install. Replaces {VERSION} in download URLs. |
 | <sub>version_overrides                  | <sub>[] | <sub>Other versions for devices that can't run latest_version (see Versions for Older Devices). |
 | <sub>previous_install_folder            | <sub>null | <sub>For apps that used to be built into MyNode: the name their folder in /opt/mynode had, if it was not the short name. It is renamed when the app is loaded. Only for apps that come with MyNode. |
-| <sub>command_path                       | <sub>null | <sub>For a command-line tool: its program inside the install folder, such as "bin/myapp" (see Command-Line Tools). |
 | <sub>minimum_debian_version             | <sub>10 | <sub>The minimum Debian version required to install the app. |
 | <sub>supported_archs                    | <sub>null | <sub>This determines which device architectures are supported. Default is null which means all architectures are supported. Otherwise, this is a list of supported architectures, like ["aarch64","x86_64"]. |
 | <sub>installed_app_dependencies         | <sub>[] | <sub>A list of app short names that must be installed before this app can be installed. |
