@@ -3,23 +3,26 @@
 
 [Unit]
 Description=CKBunker
-Wants=bitcoin.service
-After=bitcoin.service
+Wants=bitcoin.service docker_images.service
+After=bitcoin.service docker_images.service
 
 [Service]
 ExecStartPre=/usr/bin/is_not_shutting_down.sh
-ExecStartPre=+/usr/bin/mynode_root_step.sh /usr/bin/wait_on_bitcoin.sh
+ExecStartPre=+/usr/bin/wait_on_bitcoin.sh
 ExecStartPre=/bin/bash /usr/bin/service_scripts/pre_ckbunker.sh
 WorkingDirectory=/opt/mynode/ckbunker
 # nginx serves 9823 (HTTP) and 9824 (HTTPS) behind the MyNode login
-ExecStart=/bin/bash -c  'source env/bin/activate && ckbunker run -c /mnt/hdd/mynode/ckbunker/settings.yaml'
+ExecStart=+/usr/bin/mynode-app-docker run ckbunker
+ExecStop=+/usr/bin/mynode-app-docker stop ckbunker
 
 User=ckbunker
 Group=ckbunker
 # CKBunker's settings and its Coldcard data are for its own user (and root)
 UMask=0077
 Type=simple
-TimeoutSec=120
+TimeoutSec=240
+# The container's exit code after a stop
+SuccessExitStatus=143
 Restart=always
 RestartSec=30
 StandardOutput=journal

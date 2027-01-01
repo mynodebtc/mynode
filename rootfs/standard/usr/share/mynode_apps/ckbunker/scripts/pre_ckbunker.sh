@@ -7,10 +7,10 @@ set -e
 # Only CKBunker uses this folder
 chmod 700 /mnt/hdd/mynode/ckbunker
 
-# Listen on 127.0.0.1:19823 only. nginx serves PORT_NUMBER (9823, HTTP) and 9824 (HTTPS) behind the
-# MyNode login, and so does CKBunker's onion address, which MyNode makes.
-sed -i -e "s/web._run_app(app, port=settings.PORT_NUMBER/web._run_app(app, host='127.0.0.1', port=19823/" \
-    -e "s/web._run_app(app, host='127.0.0.1', port=settings.PORT_NUMBER/web._run_app(app, host='127.0.0.1', port=19823/" \
+# Listen on port 19823 of the container, which MyNode publishes on 127.0.0.1. nginx serves PORT_NUMBER
+# (9823, HTTP) and 9824 (HTTPS) behind the MyNode login, and so does CKBunker's onion address, which
+# MyNode makes.
+sed -i -E "s/web\._run_app\(app, (host='127\.0\.0\.1', )?port=(settings\.PORT_NUMBER|19823)/web._run_app(app, host='0.0.0.0', port=19823/" \
     /opt/mynode/ckbunker/webapp.py
 
 # MyNode makes the onion address, so CKBunker does not start its own (its --local option would also

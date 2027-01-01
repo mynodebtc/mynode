@@ -24,6 +24,12 @@
     "linux_user_groups": [
         "plugdev"
     ],
+    "docker": {
+        "device_runtime": true,
+        "command": ["/bin/bash", "-c", "umask 077; exec /opt/mynode/ckbunker/env/bin/ckbunker run -c /mnt/hdd/mynode/ckbunker/settings.yaml"],
+        "container_port": 19823,
+        "data_path": "/mnt/hdd/mynode/ckbunker"
+    },
     "latest_version": "v0.9.mynode1",
     "supported_archs": [
         "aarch64",
