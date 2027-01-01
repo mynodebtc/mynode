@@ -32,13 +32,13 @@
         ],
         "writable_root": true
     },
-    "latest_version": "v2.12.2",
+    "latest_version": "v2.13.2",
     "supported_archs": null,
     "download_skip": true,
     "download_type": "source",
     "download_source_url": "not_required",
     "install_env_vars": {
-        "IMAGE_DIGEST": "v2.12.2 sha256:3d00de3756e1e9150c6121080934168ab5f2ceffce6d494573316c09c18adf83"
+        "IMAGE_DIGEST": "v2.13.2 sha256:9ba00e3d37510c04ef2dde9e9a8142a7437a5afffdfd02bd016dfc60f71589cc"
     },
     "supports_testnet": false,
     "http_port": 19999,
