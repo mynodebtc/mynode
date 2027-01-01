@@ -8,10 +8,12 @@
 #   local_paths   Paths that only the device itself can open, on http_port and without the login
 #   closed_paths  Paths that nobody can open through nginx, with everything below them, in upper or
 #                 lower case. "/" is only the start page.
+#   links         false for an app that links elsewhere and bookmarks open at its start page only
+#   frames        true for an app that pages elsewhere can show in a frame. Needs login false.
 import re
 
 # websocket was needed for WebSockets before. They always work now, and it does nothing.
-NGINX_SETTINGS = ["root", "login", "paths", "local_paths", "closed_paths", "websocket"]
+NGINX_SETTINGS = ["root", "login", "paths", "local_paths", "closed_paths", "links", "frames", "websocket"]
 NGINX_ROOT_REGEX = re.compile(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*")
 NGINX_PATH_REGEX = re.compile(r"/[A-Za-z0-9_-][A-Za-z0-9_./-]*")
 
@@ -38,9 +40,14 @@ def get_app_nginx_errors(app):
     for key in settings:
         if key not in NGINX_SETTINGS:
             errors.append("nginx has unknown setting {}".format(key))
-    for key in ["login", "websocket"]:
+    for key in ["login", "links", "frames", "websocket"]:
         if not isinstance(settings.get(key, True), bool):
             errors.append("nginx {} must be true or false".format(key))
+    # The MyNode login does both
+    if settings.get("login", True) and settings.get("frames", False):
+        errors.append("nginx frames needs login false")
+    if not settings.get("login", True) and not settings.get("links", True):
+        errors.append("nginx links needs the MyNode login")
 
     root = settings.get("root", "")
     if not isinstance(root, str) or (root != "" and (NGINX_ROOT_REGEX.fullmatch(root) == None or ".." in root.split("/"))):
@@ -123,6 +130,8 @@ def get_app_nginx_server(app, is_https):
         lines.append("    include /etc/nginx/mynode/mynode_session_auth.conf;")
     else:
         lines.append("    include /etc/nginx/mynode/mynode_host_check.conf;")
+        if not settings.get("frames", False):
+            lines.append("    add_header Content-Security-Policy \"frame-ancestors 'self'\" always;")
 
     for path in settings.get("closed_paths", []):
         match = "= /" if path == "/" else "~* ^{}(/|$)".format(re.escape(path.rstrip("/")))

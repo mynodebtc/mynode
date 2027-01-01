@@ -1139,9 +1139,17 @@ def get_url_on_this_host(scheme, port, path):
         host = "[" + host + "]"
     return "{}://{}{}{}".format(scheme, host, ":" + port if port else "", path)
 
-def get_login_next_page(source):
+def get_login_next_page(source, app_port):
     next_page = get_safe_return_page(source.get("next", "") or "/")
-    return next_page if len(next_page) <= 2048 else "/"
+    return next_page if len(next_page) <= 2048 and not is_opened_at_start_page(app_port) else "/"
+
+def is_opened_at_start_page(app_port):
+    # Apps with "links": false in their nginx setting
+    for app in get_all_applications():
+        if app_port != "" and app_port in [str(app.get("http_port")), str(app.get("https_port"))]:
+            settings = app.get("nginx")
+            return isinstance(settings, dict) and settings.get("links", True) == False
+    return False
 
 def get_login_return_url(app_port, next_page):
     # The app a login leads back to, on this same host, or "" when it is not for an app. Ports share
@@ -1161,7 +1169,7 @@ def page_login():
     # An app without a session leads here with its port and the page to return to
     source = request.args if request.method == 'GET' else request.form
     app_port = source.get("app", "")
-    next_page = get_login_next_page(source)
+    next_page = get_login_next_page(source, app_port)
     return_url = get_login_return_url(app_port, next_page)
     if return_url != "":
         g.csp_form_action = " " + urllib.parse.urljoin(return_url, "/")
@@ -1206,7 +1214,7 @@ def page_open_app(app_port):
     if app_url == "":
         flash("This app has no onion address", category="error")
         return redirect("/")
-    next_page = get_login_next_page(request.args)
+    next_page = get_login_next_page(request.args, app_port)
     if app_port in get_session_login_ports():
         query = urllib.parse.urlencode({"token": make_tor_access_token(app_port), "next": next_page})
         next_page = "/mynode_ui/login?" + query
@@ -1223,7 +1231,7 @@ def page_app_login():
     app_port = request.headers.get("X-MyNode-App-Port", "")
     if app_port not in get_session_login_ports():
         return "Not found", 404
-    next_page = get_login_next_page(request.args if request.method == 'GET' else request.form)
+    next_page = get_login_next_page(request.args if request.method == 'GET' else request.form, app_port)
 
     if not is_onion_request():
         # The shared proxy params always say https, so nginx passes this page the real scheme
@@ -1285,6 +1293,17 @@ def is_app_request_from_other_page():
     # sent, of a WebSocket, and of a script that wants to read the answer.
     return origin != None and urllib.parse.urlparse(origin).netloc.lower() != request.host.lower()
 
+def is_app_request_from_own_page():
+    origin = request.headers.get("Origin")
+    site = request.headers.get("Sec-Fetch-Site")
+    if site == "same-origin":
+        return True
+    if site != None and origin == None:
+        return False
+    # Over plain HTTP, browsers name the page a request comes from, unless that page hides it
+    source = origin if origin != None else request.headers.get("Referer", "")
+    return urllib.parse.urlparse(source).netloc.lower() == request.host.lower()
+
 # Answers nginx auth_request checks for apps that share the web UI login
 @app.route("/auth/check")
 def page_auth_check():
@@ -1297,6 +1316,9 @@ def page_auth_check():
     if is_https_forced() and is_plaintext_request():
         return "", 401
     app_port = request.headers.get("X-MyNode-App-Port", "")
+    if request.headers.get("X-MyNode-App-Uri") != "/" and not is_app_request_from_own_page() and is_opened_at_start_page(app_port):
+        # The login page leads to the start page of this app
+        return "", 401
     if is_logged_in() or (is_onion_request() and has_tor_access(app_port)):
         return "", 204
     if is_app_login_skipped(app_port):
