@@ -102,13 +102,25 @@ else
         echo "# Extra LND Config" >> $NEW_LND_CONF
         echo "[Application Options]" >> $NEW_LND_CONF
         echo "" >> $NEW_LND_CONF
-        cat /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        if [ $TUNNELSATS_ENABLED = 1 ]; then
+            # LND announces the address of the tunnel instead of the user's own
+            sed -E "/^\s*(externalip|externalhosts)\s*=/Id" /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        else
+            cat /mnt/hdd/mynode/settings/lnd_extra_config.conf >> $NEW_LND_CONF
+        fi
         echo "" >> $NEW_LND_CONF
     fi
 
     # Append TunnelSats last, so the extra config can't send LND around it
     if [ $TUNNELSATS_ENABLED = 1 ]; then
         cat /usr/share/mynode/lnd_tunnelsats.conf >> $NEW_LND_CONF
+        TUNNELSATS_ADDRESS=$(/usr/bin/mynode_get_tunnelsats_address.sh || true)
+        if [ -n "$TUNNELSATS_ADDRESS" ]; then
+            # LND then also drops the addresses it saved, such as the router's
+            echo "" >> $NEW_LND_CONF
+            echo "[Application Options]" >> $NEW_LND_CONF
+            echo "externalip=$TUNNELSATS_ADDRESS" >> $NEW_LND_CONF
+        fi
     fi
 fi
 

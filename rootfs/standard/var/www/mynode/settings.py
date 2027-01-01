@@ -1086,6 +1086,9 @@ def page_save_network_settings():
 
     check_and_mark_reboot_action("save_network_settings")
 
+    # Look this up first, as it depends on the current settings
+    lnd_tunnelsats_block_reason = get_lnd_tunnelsats_block_reason()
+
     network_settings = ["btc_ipv4", "btc_tor", "btc_i2p", "lnd_tunnelsats"]
     if not request.form.get("lnd_tunnelsats_checkbox"):
         # TunnelSats replaces these, so they keep their values while it is on
@@ -1094,7 +1097,7 @@ def page_save_network_settings():
         delete_settings_file(s + "_enabled")
 
     for s in network_settings:
-        if s == "lnd_tunnelsats" and get_lnd_tunnelsats_block_reason() != "":
+        if s == "lnd_tunnelsats" and lnd_tunnelsats_block_reason != "":
             continue
         if request.form.get(s + "_checkbox"):
             create_settings_file(s + "_enabled")
