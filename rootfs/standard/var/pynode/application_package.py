@@ -298,7 +298,7 @@ SERVICE_SETTINGS = {
                 "ExecStartPre", "ExecStart", "ExecStartPost", "ExecStop", "ExecStopPost"],
     "Install": ["WantedBy"],
 }
-SERVICE_UNITS = ["bitcoin.service", "lnd.service", "loop.service", "electrs.service", "redis-server.service", "mynode.service",
+SERVICE_UNITS = ["bitcoin.service", "lnd.service", "loop.service", "electrs.service", "mynode.service",
                  "www.service", "docker_images.service", "network-online.target"]
 
 # The commands a service can run as root, with a + in front
