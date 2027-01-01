@@ -36,6 +36,12 @@ function lnbits_config() {
     # Update env file. The container path stays /app/admin.macaroon because LNbits also saves it
     # in its own settings, which take precedence over the env file.
     sed -i "s|^LND_REST_MACAROON=.*|LND_REST_MACAROON=\"/app/admin.macaroon\"|g" $LNBITS_DIR/.env
+
+    # Env files made before v0.3.38 have no extensions path. LNbits then uses its own program folder,
+    # which is read-only in the container, and does not start.
+    if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?LNBITS_EXTENSIONS_PATH[[:space:]]*=' $LNBITS_DIR/.env; then
+        printf '\n# Define extensions path for docker persistent location\nLNBITS_EXTENSIONS_PATH="./data"\n' >> $LNBITS_DIR/.env
+    fi
 }
 
 # Reads and sets the password in LNbits' database. Passwords go in on stdin.
