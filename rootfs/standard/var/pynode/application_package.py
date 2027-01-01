@@ -8,7 +8,7 @@ import re
 import stat
 
 from application_access import is_docker_app_without_root
-from application_nginx import get_app_nginx_errors, to_port
+from application_nginx import get_app_nginx_errors, get_app_tcp_ports, to_port
 from application_sandbox import get_app_sandbox_errors, get_app_sandbox_settings, uses_docker
 
 ENV_NAME_REGEX = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -209,6 +209,7 @@ def is_app_port(value):
 def get_app_ports(app):
     ports = [app.get("http_port"), app.get("https_port")] + list(app.get("extra_ports") or [])
     ports.append(app["internal_port"] if "internal_port" in app else get_app_internal_port(app))
+    ports += get_app_tcp_ports(app).values()
     return [int(p) if is_app_port(p) else p for p in ports if p not in [None, ""]]
 
 # The port the app listens on, behind nginx

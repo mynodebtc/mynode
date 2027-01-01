@@ -54,6 +54,7 @@ DIGEST_REGEX = re.compile(r"^sha256:[0-9a-f]{64}$")
 CONTAINER_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # A file or folder in the app's data folder, such as mysql/data
 DATA_FILE_REGEX = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
+PORT_REGEX = re.compile(r"^[1-9][0-9]{0,4}$")
 IPV4_REGEX = re.compile(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$")
 
 # Files of MyNode itself a container may be given, read-only, under "platform_files"
@@ -85,6 +86,7 @@ DOCKER_DEFAULTS = {
     "build": False,
     "device_runtime": False,
     "container_port": None,
+    "tcp_ports": {},
     "data_path": None,
     "data_folder": None,        # the app's data folder itself
     "credentials_path": None,
@@ -123,6 +125,11 @@ def get_internal_port(app):
         return int(app.get("http_port")) + 10000
     except (TypeError, ValueError):
         return None
+
+# Where one of the "tcp_ports" is published on localhost. nginx passes the port on to it (see
+# get_app_tcp_ports() in application_nginx.py).
+def get_local_tcp_port(port):
+    return int(port) + 10000
 
 # The settings of each of the app's containers, in the order they start. "name" is None when the
 # app has one container, described by the docker block itself.
@@ -194,6 +201,9 @@ def check_docker_block(app):
         return errors
     if len([s for s in containers if s["container_port"] != None]) > 1:
         errors.append("Only one of the docker containers can have container_port")
+    tcp_ports = [port for s in containers for port in s["tcp_ports"]]
+    if len(set(tcp_ports)) != len(tcp_ports):
+        errors.append("Two of the docker containers have the same port in tcp_ports")
     # A container that can write the folder around another's data_folder could put a link there
     folders = [get_data_folder(app, s) for s in containers if s["data_path"] != None]
     for folder in folders:
@@ -223,6 +233,7 @@ def check_container(app, settings):
             errors.append("docker container_port must be a port number")
         elif not is_port(get_internal_port(app)):
             errors.append("docker container_port needs internal_port (or http_port) to publish it on")
+    errors += check_tcp_ports(app, settings["tcp_ports"])
 
     mounts = []
     for key in ["data_path", "credentials_path"]:
@@ -275,8 +286,20 @@ def check_container(app, settings):
         errors.append("docker stop_timeout must be a number of seconds, up to 300")
     if settings["setup"] == True and settings["container_port"] == None:
         errors.append("docker setup needs container_port, the port the setup copy is reached on")
-    if settings["terminal"] == True and settings["container_port"] != None:
-        errors.append("docker terminal and container_port cannot both be set: an app used in a terminal has no port")
+    if settings["terminal"] == True and (settings["container_port"] != None or settings["tcp_ports"]):
+        errors.append("docker terminal cannot be used with container_port or tcp_ports: an app used in a terminal has no port")
+    return errors
+
+def check_tcp_ports(app, ports):
+    if not isinstance(ports, dict) or not all(PORT_REGEX.match(port) and is_port(get_local_tcp_port(port)) and is_port(ports[port]) for port in ports):
+        return ["docker tcp_ports must be an object of port: port in the container, such as {\"3333\": 3333}"]
+    errors = []
+    extra_ports = [str(port) for port in app.get("extra_ports") or []]
+    for port in sorted(ports):
+        if port not in extra_ports or port in [str(app.get("http_port")), str(app.get("https_port"))]:
+            errors.append("docker tcp_ports has {}, which must be in extra_ports and not be http_port or https_port".format(port))
+        elif get_local_tcp_port(port) == get_internal_port(app):
+            errors.append("docker tcp_ports has {}, whose port on localhost is internal_port".format(port))
     return errors
 
 def env_value(value):
@@ -374,6 +397,9 @@ def get_run_args(app, settings, user_ids, env_path=None, setup=False):
         args += ["--stop-timeout", str(settings["stop_timeout"])]
     if settings["container_port"] != None and not setup:
         args += ["--publish", "127.0.0.1:{}:{}".format(get_internal_port(app), settings["container_port"])]
+    if not setup:
+        for port, container_port in sorted(settings["tcp_ports"].items()):
+            args += ["--publish", "127.0.0.1:{}:{}".format(get_local_tcp_port(port), container_port)]
     if settings["host_access"]:
         args.append("--add-host=host.docker.internal:host-gateway")
     if settings["device_runtime"]:

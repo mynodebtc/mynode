@@ -1,4 +1,5 @@
 from utilities import *
+from application_nginx import get_app_tcp_ports
 import fcntl
 import glob
 import hashlib
@@ -198,6 +199,7 @@ def get_service_ports_in_range(apps, first, last):
     for app in apps:
         if not app.get("package_errors"):
             ports += [app.get("http_port"), app.get("https_port"), app.get("internal_port")] + list(app.get("extra_ports") or [])
+            ports += get_app_tcp_ports(app).values()
     return sorted({int(port) for port in ports if str(port).isdigit() and first <= int(port) <= last})
 
 def get_source_port_matches(first, last, service_ports):

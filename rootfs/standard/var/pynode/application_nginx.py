@@ -140,6 +140,33 @@ def get_app_nginx_server(app, is_https):
     lines.append("}")
     return lines
 
+# The ports of the app's containers that are not web pages ("tcp_ports" in its docker setting), as
+# port: the port on localhost that mynode-app-docker publishes it on
+def get_app_tcp_ports(app):
+    block = app.get("docker")
+    containers = block.get("containers", [block]) if isinstance(block, dict) else []
+    extra_ports = [to_port(port) for port in app.get("extra_ports") or []]
+    web_ports = [to_port(app.get("http_port")), to_port(app.get("https_port"))]
+    ports = {}
+    for container in containers if isinstance(containers, list) else []:
+        tcp_ports = container.get("tcp_ports") if isinstance(container, dict) else None
+        for port in map(to_port, tcp_ports if isinstance(tcp_ports, dict) else {}):
+            if port in extra_ports and port not in web_ports and to_port(port + 10000) != None:
+                ports[port] = port + 10000
+    return ports
+
+# Returns the text of mynode_app_tcp_ports.conf, for the stream block in https_electrs.conf. nginx has
+# the ports of installed apps only: something else on the device may use the others. Each server is on
+# a line of its own, which mynode_check_nginx_app_ports.sh removes when its port is in use.
+def get_app_tcp_config(apps):
+    lines = ["# Made by MyNode from the tcp_ports settings of installed apps. Changes made here are lost."]
+    for app in apps:
+        if not app.get("is_installed") or app.get("package_errors"):
+            continue
+        for port, local_port in sorted(get_app_tcp_ports(app).items()):
+            lines.append("server {{ listen {}; proxy_pass 127.0.0.1:{}; }}".format(port, local_port))
+    return "\n".join(lines) + "\n"
+
 # Returns the text of https_<short_name>.conf, or None when the settings cannot be used
 def get_app_nginx_config(app):
     if get_app_nginx_errors(app):

@@ -128,6 +128,7 @@ A web app listens only on localhost, and nginx serves it on the app's public por
 
 - The app listens on `127.0.0.1:<internal_port>`, which defaults to `http_port + 10000`. MyNode publishes the port of a Docker app there (see Docker Launcher). An app that starts Docker itself publishes on localhost only: `--publish 127.0.0.1:18000:<container port>`, never on all interfaces (`-p 8000:8000`).
 - nginx listens on `http_port` (plain HTTP) and `https_port` (HTTPS) and proxies both to the localhost port. The `http_port` and `https_port` values in the JSON are these public ports, and tiles, Tor and the firewall all use them.
+- A port in `extra_ports` that is not a web page, such as the one miners use for Public Pool, is served by nginx too when a Docker app lists it in `tcp_ports` (see Docker Launcher): MyNode publishes the container on `127.0.0.1:<port + 10000>`, and nginx passes connections to the port on to it as they are. The app sees them come from the device, not from the visitor's address.
 - The app's own scripts that call its API use the localhost port directly. Install env vars can use `{INTERNAL_PORT}`.
 - On the device, only nginx, root, `admin` and the app's own `linux_user` can connect to the localhost port, and to the network of the app's containers. Other accounts are refused, those of other apps too. The rules are made from the app definitions, in `update_app_port_rules()` in `var/pynode/firewall_info.py`.
 - An app that runs with an account of its own answers TCP connections on `internal_port` and `extra_ports` only. Its service can listen on another port, but connections to it time out, those from the device too. A helper process of the app can use a Unix socket instead. Its connections to others need a port that Linux picks, which is the default: one from a source port the app sets itself times out. That goes for apps in containers too.
@@ -155,7 +156,7 @@ Apps that follow this today:
 | Mempool | 4080 / 4081 | 14080 |
 | Netdata | 19999 / 20000 | 29999 |
 | Nostr relay | 5050 / 5051 | 15050 |
-| Public Pool UI | 4200 / 4201 | 14200 |
+| Public Pool | 3333 and 3334, not web pages | 13333 and 13334 |
 | Sphinx Relay | 53001 / none | 63001 |
 
 Before picking ports for a new app, check that neither the public ports nor the localhost port are in use (`grep -rn '<port>' rootfs/standard`).
@@ -364,6 +365,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`build` | <sub>false | <sub>Builds the image from the app's install folder, with the `Dockerfile` of the downloaded source or one the install script writes (those of Jam, LNbits, Mempool, Netdata and PyBlock start `FROM` the image pinned in `install_env_vars`), when the app is installed. Use either `pull` or `build`. |
 | <sub>`device_runtime` | <sub>false | <sub>Instead of `pull` or `build`: runs the files the install script put in the install folder, with the device's own programs and libraries (see The device's own runtime below). Needs `command`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
+| <sub>`tcp_ports` | <sub>{} | <sub>Ports from `extra_ports` that are not web pages, as port: port in the container, such as `{"3333": 3333}`. nginx passes them on to the container (see Ports), so the firewall settings apply to them. Never publish a port on all interfaces: Docker opens it past the firewall. |
 | <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
 | <sub>`data_folder` | <sub>none | <sub>A folder inside the app's data folder, such as `mysql/data`, to give the container as `data_path` instead of the whole folder. It must exist, so the pre-start script makes it. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
@@ -403,7 +405,7 @@ The command starts in the install folder. The app differs in three ways from one
 - `127.0.0.1` is the container itself. The app reaches Bitcoin, LND's gRPC and REST APIs and Electrum Server at `host.docker.internal`, with `host_access`.
 - It cannot write to its install folder. Files it makes go in `data_path`. The pre-start script can still write settings into the install folder, as it runs outside the container.
 
-`data_path` and `credentials_path` can be the paths the folders have on the device, as in RTL. The links and paths in the settings of an app that ran without a container then stay valid.
+`data_path` and `credentials_path` can be the paths the folders have on the device, as in RTL. The links and paths in the settings of an app that ran without a container then stay valid. An app that insists on writing to a folder in its install folder can have a link to the data folder there, as Public Pool does for its database.
 
 Its service has `SuccessExitStatus=143`, the code most programs end with when they are stopped, so that a stopped app is not listed as failed. Leave `requires_docker_image_installation` out: the install script does not change, and there is no image to get.
 

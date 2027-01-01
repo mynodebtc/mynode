@@ -9,7 +9,7 @@ from utilities import *
 from enable_disable_functions import * 
 from firewall_info import *
 from application_access import get_application_access
-from application_nginx import get_app_nginx_config, get_app_nginx_errors
+from application_nginx import get_app_nginx_config, get_app_nginx_errors, get_app_tcp_config
 from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_taken_app_name, load_app_definition
 from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside, has_own_account
 import copy
@@ -1568,6 +1568,24 @@ def install_app_nginx_config(app_info):
         return False
     return True
 
+# Writes the ports nginx passes on to containers of installed apps. Returns whether they changed, which
+# nginx only sees after a reload.
+def update_app_tcp_config():
+    path = "/etc/nginx/mynode/mynode_app_tcp_ports.conf"
+    config = get_app_tcp_config(get_all_applications())
+    if os.path.isfile(path) and to_string(get_file_contents(path)) == config.strip():
+        return False
+    try:
+        # The temporary name does not match the include pattern, so nginx never reads a partial file
+        with open(path + ".new", "w") as f:
+            f.write(config)
+        os.chmod(path + ".new", 0o644)
+        os.replace(path + ".new", path)
+    except Exception as e:
+        log_message("  ERROR: The nginx config of app ports was not saved: {}".format(str(e)))
+        return False
+    return True
+
 # Copies one of the app's files to where it is used, if the app has it
 def install_app_file(src, dst):
     if os.path.isfile(src):
@@ -1715,6 +1733,10 @@ def init_dynamic_apps(short_name="all", need_drive=True, at_startup=False):
     # The accounts of new apps exist now, so their ports can be limited to them
     update_app_port_rules(get_all_applications())
 
+    # nginx is not reloaded here: until the restart that follows an upgrade, an app that ran without a
+    # container before still uses its port
+    update_app_tcp_config()
+
 # Runs the app's install or uninstall script as the app's user, in its install folder. The app's
 # variables are set by the last step, which already runs as that user.
 def run_application_script(app_data, action, home_folder=None):
@@ -1817,6 +1839,11 @@ def upgrade_dynamic_apps(short_name="all"):
             except Exception as e:
                 log_message("  ERROR: Error checking app {} for upgrade ({})".format(app_name, str(e)))
 
+    # Serve the ports of an app that was not installed before
+    clear_application_cache()
+    if update_app_tcp_config():
+        os.system("systemctl reload nginx")
+
 def list_dynamic_apps():
     app_names = get_dynamic_app_names()
     print("Dynamic Apps")
@@ -1878,3 +1905,6 @@ def uninstall_dynamic_app(short_name):
     # Clear app data, including in the web UI if this is running from another process
     clear_application_cache()
     trigger_application_refresh()
+
+    if update_app_tcp_config():
+        os.system("systemctl reload nginx")

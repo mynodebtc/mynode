@@ -88,6 +88,8 @@ ufw allow from 172.17.0.0/16 to any port 28333 comment 'allow Dojo zmqrawtx'
 ufw allow from 172.28.0.0/16 to any port 28333 comment 'allow Dojo zmqrawtx'
 ufw allow from 172.17.0.0/16 to any port 28334 comment 'allow Dojo zmqhashblock'
 ufw allow from 172.28.0.0/16 to any port 28334 comment 'allow Dojo zmqhashblock'
+# Public Pool's container learns of new blocks there (mynode-app-docker names its bridge)
+ufw allow in on mn-publicpool to any port 28332 proto tcp comment 'allow Public Pool zmqrawblock'
 # WeTTY is reached through nginx on 2225
 ufw --force delete allow 2224 || true
 # The JoinMarket API is used by Jam, whose container is on the Docker network with the bridge
