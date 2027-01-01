@@ -137,6 +137,7 @@ rm -rf /etc/motd # Remove simple motd for update-motd.d
 
 mkdir -p /mnt/hdd
 mkdir -p /mnt/usb_extras
+chmod 700 /mnt/usb_extras
 
 # Add to python path
 [ -d /usr/local/lib/python2.7/dist-packages ] && echo "/var/pynode" > /usr/local/lib/python2.7/dist-packages/pynode.pth

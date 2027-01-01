@@ -254,6 +254,7 @@ def check_usb_devices():
 def main():
     # Setup
     os.system("mkdir -p /mnt/usb_extras")
+    os.chmod("/mnt/usb_extras", 0o700)
 
     # Start fresh and check USB devices once on startup 
     unmount_partition("*")
