@@ -1009,7 +1009,8 @@ def update_application_folder_owner(app_data):
 # The data drive can come from another install of MyNode, where the app's account had another number, which
 # can be another account's here. Everything in the data folder belongs to the app's account, as after an
 # install. Only the folder itself is checked. chown changes it last, so one that was cut short runs again.
-# The containers of root's apps can run as other users, so those folders are left as they are.
+# No other account opens the folder. The containers of root's apps can run as other users, so those folders
+# are left as they are.
 def correct_storage_folder_owner(app_data):
     username = app_data["linux_user"]
     data_folder = app_data["storage_folder"]
@@ -1022,6 +1023,8 @@ def correct_storage_folder_owner(app_data):
     if (info.st_uid, info.st_gid) != (account.pw_uid, account.pw_gid):
         log_message("  Changing owner of {} from {}:{} to {}...".format(data_folder, info.st_uid, info.st_gid, username))
         run_linux_cmd(["chown", "-Rh", "{}:{}".format(account.pw_uid, account.pw_gid), data_folder], ignore_failure=True)
+    if info.st_mode & 0o077:
+        run_linux_cmd(["chmod", "700", data_folder], ignore_failure=True)
 
 def take_over_built_in_install(app_data):
     # Apps that used to be built into MyNode are taken over as they are. Their install marker and
@@ -1070,6 +1073,8 @@ def create_application_storage_folder(app_data):
     # Set folder permissions (always set for now - could check to see if already proper user)
     log_message("  Updating storage folder permissions...")
     run_linux_cmd(["chown", "-R", "{}:{}".format(app_data["linux_user"], app_data["linux_user"]), data_folder])
+    if app_data["linux_user"] not in ["root", "admin"]:
+        run_linux_cmd(["chmod", "700", data_folder])
 
 def create_application_folders(app_data):
     log_message("  Running create_application_folders...")

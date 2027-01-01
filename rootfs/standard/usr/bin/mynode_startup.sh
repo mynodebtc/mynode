@@ -669,13 +669,6 @@ if id -u rtl > /dev/null 2>&1 && [ -d /mnt/hdd/mynode/rtl ] && [ -d /mnt/hdd/myn
     mv -T /mnt/hdd/mynode/rtl_backup /mnt/hdd/mynode/rtl/channel_backup && \
         ln -s rtl/channel_backup /mnt/hdd/mynode/rtl_backup || true
 fi
-# These apps keep their logins here, so only their own user opens them. The folders stay when an
-# app is uninstalled or disabled.
-for APP_FOLDER in lnbits rtl albyhub lndg sphinxrelay thunderhub specter ckbunker; do
-    if [ -d /mnt/hdd/mynode/$APP_FOLDER ] && [ ! -L /mnt/hdd/mynode/$APP_FOLDER ]; then
-        chmod 700 /mnt/hdd/mynode/$APP_FOLDER
-    fi
-done
 # Setting LndBoss's password used to give its login file to the bitcoin user
 if [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss 2> /dev/null)" = "lndboss" ] && \
    [ "$(stat -c '%U' /mnt/hdd/mynode/lndboss/auth.json 2> /dev/null)" = "bitcoin" ]; then
