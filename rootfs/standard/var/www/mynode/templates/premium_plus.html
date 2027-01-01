@@ -112,22 +112,6 @@
                     }
                 });
 
-                $('#watchtower_checkbox').change(function () {
-                    $("#watchtower_save").show();
-                });
-                $("#watchtower_save").on("click", function() {
-                    $('#loading_spinner_overlay').fadeIn();
-                    enabled=$('#watchtower_checkbox').is(":checked");
-                    if (enabled)
-                    {
-                        window.location.href='/premium-plus/toggle-setting?name=watchtower&enabled=1';
-                    }
-                    else
-                    {
-                        window.location.href='/premium-plus/toggle-setting?name=watchtower&enabled=0';
-                    }
-                });
-
                 //$( document ).tooltip();
 
                 $( document ).tooltip({
@@ -286,19 +270,6 @@
                             </td>
                             <td>
                                 <img style="width: 16px; margin-left: 10px;" src="{{ url_for('static', filename="images/tooltip_icon.png")}}" title="Remote Channel Backup" msg="Enabling Remote Channel Backup creates another layer of defense. An online backup of your encrypted SCB file is made to help prevent loss of funds in case of physical hardware failure.">
-                            </td>
-                        </tr>
-                        <tr>
-                            <th class="connected-style">Lightning Watchtower</th>
-                            <td>
-                                <label class="switch">
-                                    <input type="checkbox" id="watchtower_checkbox" {% if premium_plus_settings['watchtower'] %}checked{% endif %} {% if not is_connected %}disabled{% endif %}>
-                                    <span class="slider round"></span>
-                                </label>
-                                <button id="watchtower_save" style="display: none; margin-left: 10px; float: right;" class="ui-button ui-widget ui-corner-all settings_button_small">Save</button>
-                            </td>
-                            <td>
-                                <img style="width: 16px; margin-left: 10px;" src="{{ url_for('static', filename="images/tooltip_icon.png")}}" title="Lightning Watchtower" msg="Enabling the Lightning Watchtower starts an external node to monitor your Lightning channels, helping detect and prevent malicious actions by peers.">
                             </td>
                         </tr>
                     </table>

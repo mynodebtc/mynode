@@ -5,6 +5,7 @@ import time
 import subprocess
 import json
 import logging
+import threading
 from inotify_simple import INotify, flags
 from systemd import journal
 from utilities import *
@@ -69,55 +70,39 @@ def get_premium_plus_lightning_info():
     return info
 
 ##############################################################
-## Successful connection handlers for various features
+## Remove the retired Premium+ watchtowers from LND
 ##############################################################
-def connect_success_handler_watchtower(connect_response_data):
-    log_message("Running connect_success_handler_watchtower...")
-    try:
-        settings = get_premium_plus_settings()
-        if "watchtower_uri" in connect_response_data:
-            premium_plus_watchtower_uri = connect_response_data["watchtower_uri"]
-            parts = premium_plus_watchtower_uri.split("@")
-            premium_plus_watchtower_pubkey = parts[0]
-            output = run_lncli_command_args(["wtclient", "towers"])
-            info = json.loads(output)
-            towers = info["towers"]
-            
-            if settings["watchtower"]:
-                # Looking for P+ watchtower to add if missing
-                found_watchtower = False
-                for t in towers:
-                    for addr in t["addresses"]:
-                        #log_message("EXISTING TOWER: {}@{} active={}".format(t["pubkey"], addr, t["active_session_candidate"]))
-                        t_uri = "{}@{}".format(t["pubkey"], addr)
-                        if premium_plus_watchtower_uri == t_uri and t["active_session_candidate"] == True:
-                            found_watchtower = True
-                            log_message("Found Premium+ Tower")
-                if not found_watchtower:
-                    log_message("Adding Premium+ Tower {}".format(premium_plus_watchtower_uri))
-                    run_lncli_command_args(["wtclient", "add", premium_plus_watchtower_uri])
-            else:
-                # Look for P+ watchtower to remove it
-                for t in towers:
-                    if premium_plus_watchtower_pubkey == t["pubkey"] and t["active_session_candidate"] == True:
-                        log_message("Removing Premium+ Tower {}".format(premium_plus_watchtower_pubkey))
-                        run_lncli_command_args(["wtclient", "remove", premium_plus_watchtower_pubkey])
+RETIRED_WATCHTOWER_PUBKEYS = [
+    "02c4d34258f6d190b9de2b2369230a2664582bfcc3501ce282244ce471bc58438c",
+    "034e57d8a6a267bce14bdd287b22e9dc8868d9cae95504e30c2ad439667d8855f9",
+]
 
-    except Exception as e:
-        log_message("connect_success_handler_watchtower exception: {}".format(str(e)))
+# Returns False if it should be tried again later
+def remove_retired_watchtowers():
+    if not is_watchtower_client_enabled():
+        return False
+    output = run_lncli_command_args(["wtclient", "towers"])
+    if output == None:
+        return False
 
-##############################################################
-## Handle successful connection
-##############################################################
-def on_connect_success(connect_response_data):
-    try:
+    success = True
+    for t in json.loads(output)["towers"]:
+        if t["pubkey"] in RETIRED_WATCHTOWER_PUBKEYS and t["active_session_candidate"]:
+            log_message("Removing retired Premium+ Tower {}".format(t["pubkey"]))
+            # LND won't remove a tower with unsent backups, but it can be deactivated
+            if run_lncli_command_args(["wtclient", "remove", t["pubkey"]]) == None and \
+               run_lncli_command_args(["wtclient", "deactivate", t["pubkey"]]) == None:
+                success = False
+    return success
+
+def remove_retired_watchtowers_thread():
+    while True:
         try:
-            connect_success_handler_watchtower(connect_response_data)
+            if remove_retired_watchtowers():
+                return
         except Exception as e:
-            log_message("on_connect_success exception: {}".format(str(e)))
-    except Exception as e:
-        log_message("on_connect_success exception: {}".format(str(e)))
-        return
+            log_message("remove_retired_watchtowers exception: {}".format(str(e)))
+        time.sleep(60)
 
 ##############################################################
 ## Save and manage response data
@@ -179,7 +164,6 @@ def premium_plus_connect():
         if info["status"] == "OK":
             log_message("Premium+ Connect Success!")
             log_message(response.text)
-            on_connect_success(info)
         else:
             log_message("Premium+ Connect Error: Status ({})".format(info["status"]))
     else:
@@ -192,6 +176,9 @@ def premium_plus_connect():
 if __name__ == "__main__":
     update_in_min = 15
     update_ms = update_in_min * 60 * 1000 
+
+    # Runs without a token or active subscription too
+    threading.Thread(target=remove_retired_watchtowers_thread, daemon=True).start()
 
     while True:
         try:
