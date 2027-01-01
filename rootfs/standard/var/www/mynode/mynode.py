@@ -1373,6 +1373,7 @@ def internal_error(error):
 CROSS_SITE_ENTRY_ENDPOINTS = set([
     "static",
     "index",
+    "mynode_settings.page_settings",
     "page_login",
     "page_app_login",
     "page_logout",
@@ -1385,16 +1386,17 @@ CROSS_SITE_ENTRY_ENDPOINTS = set([
 
 def get_request_site():
     # Returns "same-origin", "cross-site" or "unknown".
-    # Modern browsers state the relationship directly.
+    # Modern browsers state the relationship directly. Our own pages moving between http:// and
+    # https:// are another site too, so those moves lead to one of the endpoints above.
     fetch_site = request.headers.get("Sec-Fetch-Site")
     if fetch_site == "same-origin":
         return "same-origin"
+    if fetch_site not in [None, "", "none"]:
+        return "cross-site"
 
     # Otherwise compare what the browser claims as the origin against the host asked for.
-    # Over plain HTTP browsers do not send Sec-Fetch-Site at all. Our own pages moving
-    # between http:// and https:// are reported as "same-site" or "cross-site", but still
-    # name this host. Our apps on other ports include the port, so they do not match -
-    # they have no need to drive the interface.
+    # Over plain HTTP browsers do not send Sec-Fetch-Site at all. Our apps on other ports
+    # include the port, so they do not match - they have no need to drive the interface.
     for header_name in ["Origin", "Referer"]:
         value = request.headers.get(header_name)
         if value != None and value != "":
@@ -1405,10 +1407,6 @@ def get_request_site():
     # "none" means no page started the request: a typed address, a bookmark, or a link opened
     # from another program. Like no header at all, it starts from the home page. Reloading or
     # going back to one of our pages keeps the Referer from our own page, checked above.
-    if fetch_site != None and fetch_site != "none":
-        return "cross-site"
-
-    # Nothing to go on - typed address, bookmark or link from another program
     return "unknown"
 
 @app.before_request
@@ -1472,6 +1470,8 @@ def set_response_headers(response):
     # The interface is never shown inside a frame, and files are used as the type we send
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['X-Content-Type-Options'] = 'nosniff'
+    # Only our own pages are told which page a request comes from, unless a page decides otherwise
+    response.headers.setdefault('Referrer-Policy', 'same-origin')
 
     csp_header = "Content-Security-Policy" if CSP_ENFORCED else "Content-Security-Policy-Report-Only"
     response.headers[csp_header] = CSP_POLICY.format(

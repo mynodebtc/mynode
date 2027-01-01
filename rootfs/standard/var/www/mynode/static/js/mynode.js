@@ -206,6 +206,11 @@ function is_using_tor() {
     return false;
 }
 
+// Opens another site, such as an app, in a new tab that is not told about this page
+function open_site_in_new_tab(url, rel="noopener noreferrer") {
+    $("<a>", {href: url, target: "_blank", rel: rel})[0].click();
+}
+
 // Open new tab
 function open_new_mynode_tab(port, protocol="same") {
     hostname=location.hostname
@@ -215,7 +220,7 @@ function open_new_mynode_tab(port, protocol="same") {
         protocol = protocol + ":"
     }
     url = protocol+'//'+hostname+':'+port
-    window.open(url,'_blank');
+    open_site_in_new_tab(url);
 }
 
 // Open app in new tab. An app with only one of the two ports is opened on that one.
@@ -225,10 +230,11 @@ function open_app_in_new_tab(http_port, https_port="NA", path="/") {
     var port = use_https ? https_port : http_port;
     var url = (use_https ? "https" : "http")+'://'+location.hostname+':'+port+path;
     if (is_using_tor()) {
-        // Leads to the app's own onion address
-        url = "/open-app/"+port+"?next="+encodeURIComponent(path);
+        // Our own page, which leads to the app's own onion address
+        open_site_in_new_tab("/open-app/"+port+"?next="+encodeURIComponent(path), "noopener");
+        return;
     }
-    window.open(url, '_blank');
+    open_site_in_new_tab(url);
 }
 // Click handlers for elements marked with data-* attributes. Pages do not use inline
 // onclick handlers, so they work under the Content Security Policy.
