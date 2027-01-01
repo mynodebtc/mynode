@@ -813,8 +813,8 @@ echo $ELECTRS_VERSION > $ELECTRS_VERSION_FILE
 
 
 # Install JoinMarket and the MyNode version of JoinInBox (64-bit, on the Python for apps). Runs
-# in /home/joinmarket after the JoinInBox archive is extracted to ./joininbox. The
-# steps in that folder run as joinmarket, its owner.
+# after the JoinInBox archive is extracted to /home/joinmarket/joininbox. The steps in that folder
+# run as joinmarket, its owner.
 function install_joininbox_mynode() {
     local jm_dir=/home/joinmarket/joinmarket-clientserver
     local jm_python
@@ -889,6 +889,7 @@ if should_install_app "joininbox"; then
             sudo -u joinmarket tar -xvf joininbox.tar.gz
             sudo -u joinmarket rm joininbox.tar.gz
             sudo -u joinmarket mv -T joininbox-* joininbox
+            cd /
 
             if install_joininbox_mynode; then
                 echo $JOININBOX_PATCH_REVISION > $JOININBOX_PATCH_REVISION_FILE

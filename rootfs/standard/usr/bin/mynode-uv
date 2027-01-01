@@ -9,6 +9,8 @@ export UV_MANAGED_PYTHON=1
 export UV_NO_CONFIG=1
 
 if [ "$(id -u)" = "0" ]; then
+    # uv looks for venvs in the current directory. Root passes full paths only.
+    cd /
     export UV_CACHE_DIR=/root/.cache/uv
     export UV_PYTHON_DOWNLOADS=manual
 else
