@@ -939,13 +939,7 @@ def get_bitcoin_pre_config():
         return "ERROR"
 
 def set_bitcoin_pre_config(config):
-    try:
-        with open("/mnt/hdd/mynode/settings/bitcoin_pre_config.conf", "w") as f:
-            f.write(config)
-        os.system("sync")
-        return True
-    except:
-        return False
+    return set_root_file_contents("/mnt/hdd/mynode/settings/bitcoin_pre_config.conf", config)
     
 def get_bitcoin_post_config():
     try:
@@ -957,13 +951,7 @@ def get_bitcoin_post_config():
         return "ERROR"
 
 def set_bitcoin_post_config(config):
-    try:
-        with open("/mnt/hdd/mynode/settings/bitcoin_post_config.conf", "w") as f:
-            f.write(config)
-        os.system("sync")
-        return True
-    except:
-        return False
+    return set_root_file_contents("/mnt/hdd/mynode/settings/bitcoin_post_config.conf", config)
 
 def get_bitcoin_custom_config():
     try:
@@ -980,13 +968,7 @@ def remove_app_rpc_include(config):
     return "".join([l for l in lines if l.strip() != "includeconf=/var/lib/mynode/bitcoin_app_rpc.conf"])
 
 def set_bitcoin_custom_config(config):
-    try:
-        with open("/mnt/hdd/mynode/settings/bitcoin_custom.conf", "w") as f:
-            f.write(remove_app_rpc_include(config))
-        os.system("sync")
-        return True
-    except:
-        return False
+    return set_root_file_contents("/mnt/hdd/mynode/settings/bitcoin_custom.conf", remove_app_rpc_include(config))
 
 def using_bitcoin_custom_config():
     return os.path.isfile("/mnt/hdd/mynode/settings/bitcoin_custom.conf")

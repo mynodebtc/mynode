@@ -320,7 +320,7 @@ bitcoin_rpc_config() {
                 fi
             done < <(bitcoin_rpc_apps)
         } > "$tmp"
-        # The mode is that of bitcoin.conf, so whoever reads that can read this too
+        # It has no passwords, only what bitcoind checks them with
         if bitcoin_rpc_file_ok "$tmp" && chmod 644 "$tmp"; then
             mv -fT "$tmp" "$BITCOIN_APP_RPC_CONF"
         else

@@ -225,7 +225,7 @@ sed -i "s/rpcauth=.*/$RPCAUTH/g" $NEW_BITCOIN_CONF
 sed -i '\|^[[:space:]]*includeconf=/var/lib/mynode/bitcoin_app_rpc\.conf[[:space:]]*$|d' $NEW_BITCOIN_CONF || true
 /usr/bin/mynode_app_credentials.sh bitcoin_rpc_config $NEW_BITCOIN_CONF || true
 
-/usr/bin/mynode_write_as_user.sh bitcoin 644 /mnt/hdd/mynode/bitcoin/bitcoin.conf < $NEW_BITCOIN_CONF || true
+/usr/bin/mynode_write_as_user.sh bitcoin 640 /mnt/hdd/mynode/bitcoin/bitcoin.conf < $NEW_BITCOIN_CONF || true
 
 # Run i2pd when Bitcoin uses it or when it was turned on in Settings
 if grep -q "^i2psam=" $NEW_BITCOIN_CONF; then

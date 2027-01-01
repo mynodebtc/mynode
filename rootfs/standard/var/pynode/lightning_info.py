@@ -918,13 +918,7 @@ def get_lnd_extra_config():
         return "ERROR"
 
 def set_lnd_extra_config(config):
-    try:
-        with open("/mnt/hdd/mynode/settings/lnd_extra_config.conf", "w") as f:
-            f.write(config)
-        os.system("sync")
-        return True
-    except:
-        return False
+    return set_root_file_contents("/mnt/hdd/mynode/settings/lnd_extra_config.conf", config)
 
 def get_lnd_custom_config():
     try:
@@ -964,13 +958,7 @@ def remove_lnd_config_block(config, begin, end):
 def set_lnd_custom_config(config):
     config = remove_lnd_config_block(config, LND_BITCOIN_LOGIN_BEGIN, LND_BITCOIN_LOGIN_END)
     config = remove_lnd_config_block(config, LND_ADDRESSES_BEGIN, LND_ADDRESSES_END)
-    try:
-        with open("/mnt/hdd/mynode/settings/lnd_custom.conf", "w") as f:
-            f.write(config)
-        os.system("sync")
-        return True
-    except:
-        return False
+    return set_root_file_contents("/mnt/hdd/mynode/settings/lnd_custom.conf", config)
 
 def using_lnd_custom_config():
     return os.path.isfile("/mnt/hdd/mynode/settings/lnd_custom.conf")

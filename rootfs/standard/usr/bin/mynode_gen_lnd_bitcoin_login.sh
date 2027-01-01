@@ -30,7 +30,7 @@ copy_cookie() {
     # Without datadir, LND looks for the cookie next to bitcoin.conf. Read as the bitcoin user, since
     # the folder is not root's
     runuser -u bitcoin -- grep -v '^[[:space:]]*datadir[[:space:]]*=' $BITCOIN_CONF | \
-        install -m 644 /dev/stdin $LND_BITCOIN_DIR/bitcoin.conf
+        install -m 640 -o root -g lnd /dev/stdin $LND_BITCOIN_DIR/bitcoin.conf
     for folder in . testnet3; do
         if [ -f $BITCOIN_DIR/$folder/.cookie ]; then
             # Read as the bitcoin user, since the folder is not root's

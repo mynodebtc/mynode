@@ -30,6 +30,13 @@ function set_private_settings_owner {
             chmod 640 "$1/$name"
         fi
     done
+    # The owner's own configs, which only root reads
+    for name in bitcoin_custom.conf bitcoin_pre_config.conf bitcoin_post_config.conf bitcoin_extra_config.conf \
+                lnd_custom.conf lnd_extra_config.conf lit_custom.conf; do
+        if [ -f "$1/$name" ]; then
+            chmod 600 "$1/$name"
+        fi
+    done
 }
 
 # Gives a folder and everything in it to the lnd user, unless it already has all of it. A link is

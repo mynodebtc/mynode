@@ -140,6 +140,18 @@ def set_private_file_contents(filename, data):
         return False
     return False
 
+# Only root can read the file. The contents are saved as they are.
+def set_root_file_contents(filename, data):
+    try:
+        fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data)
+        os.system("sync")
+        return True
+    except:
+        return False
+
 # Like set_file_contents, but for a file in a folder that belongs to another user
 def set_file_contents_as_user(filename, data, user):
     data = data.replace('\r\n','\n')
