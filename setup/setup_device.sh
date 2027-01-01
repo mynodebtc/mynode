@@ -88,9 +88,11 @@ sysctl -w net.ipv6.conf.lo.disable_ipv6=1
 #echo "nameserver 8.8.8.8" >> /etc/resolv.conf
 
 # Set DNS for install (new)
-echo "" >> /etc/dhcp/dhclient.conf
-echo "append domain-name-servers 1.1.1.1, 208.67.222.222, 8.8.8.8;" >> /etc/dhcp/dhclient.conf
-dhclient -r
+if command -v dhclient > /dev/null; then # Not on Debian 13
+    echo "" >> /etc/dhcp/dhclient.conf
+    echo "append domain-name-servers 1.1.1.1, 208.67.222.222, 8.8.8.8;" >> /etc/dhcp/dhclient.conf
+    dhclient -r
+fi
 
 # Test DNS resolution issues (may have only seen issues on bad device)
 #ping -c 2 raspberrypi.org
@@ -246,8 +248,7 @@ apt-get -y update --allow-releaseinfo-change
 apt-get -y install apt-transport-https curl gnupg ca-certificates
 # Tor (arm32 support was dropped)
 if [ $IS_64_BIT = 1 ]; then
-    grep -qxF "deb https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" /etc/apt/sources.list  || echo "deb https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" >> /etc/apt/sources.list
-    grep -qxF "deb-src https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" /etc/apt/sources.list  || echo "deb-src https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" >> /etc/apt/sources.list
+    add_tor_repo
 fi
 if [ "$DEBIAN_CODENAME" = "buster" ]; then
     # Migrate buster repos to archive
@@ -264,8 +265,6 @@ fi
 # Import Keys
 # App release signing keys ship in the rootfs (see scripts/check_release_keys.sh)
 gpg --batch --import $TMP_INSTALL_PATH/usr/share/mynode/release_keys/*.asc || true
-download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT
-apt-key add /usr/share/keyrings/tor.gpg
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 648ACFD622F3D138     # Debian Backports
 gpg --keyserver hkp://keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9     # Debian Backports
 
@@ -287,6 +286,10 @@ apt-get -y full-upgrade
 # Install other tools (run section multiple times to make sure success)
 apt-get -y install apt-transport-https lsb-release
 apt-get -y install htop git curl bash-completion jq dphys-swapfile lsof libzmq3-dev
+# Raspberry Pi OS 13 makes swap in RAM. dphys-swapfile replaces rpi-swap, but the package that makes it stays.
+if dpkg -s systemd-zram-generator > /dev/null 2>&1; then
+    apt-get -y purge systemd-zram-generator
+fi
 apt-get -y install build-essential python3-dev python3-pip python3-grpcio
 apt-get -y install fail2ban ufw tclsh redis-server
 # Use journald for the fail2ban sshd jail (no auth.log without rsyslog on Debian 12+)
@@ -299,25 +302,33 @@ apt-get -y install clang hitch zlib1g-dev libffi-dev file toilet ncdu
 apt-get -y install toilet-fonts avahi-daemon figlet
 apt-get -y install inotify-tools libssl-dev tor tmux screen fonts-dejavu
 apt-get -y install pv sysstat network-manager rsync parted unzip pkg-config
-apt-get -y install libfreetype6-dev libpng-dev libatlas-base-dev libgmp-dev libltdl-dev
+apt-get -y install libpng-dev libgmp-dev libltdl-dev
+if [ "$DEBIAN_VERSION" -lt "13" ]; then
+    apt-get -y install libatlas-base-dev libfreetype6-dev
+else
+    apt-get -y install libfreetype-dev
+fi
 apt-get -y install libffi-dev libssl-dev python3-bottle automake libtool libltdl7
 apt -y -qq install apt-transport-https ca-certificates
 apt-get -y install libevent-dev ncurses-dev
 apt-get -y install zlib1g-dev libudev-dev libusb-1.0-0-dev python3-venv gunicorn
 apt-get -y install sqlite3 libsqlite3-dev torsocks python3-requests libsystemd-dev
 apt-get -y install unattended-upgrades
+# Debian 13 prepares a change notes database every hour until it works, which it does not with MyNode's Python
+systemctl disable --now apt-listchanges.timer > /dev/null 2>&1 || true
 apt-get -y install libjpeg-dev zlib1g-dev psmisc hexyl libbz2-dev liblzma-dev netcat-openbsd
 apt-get -y install hdparm iotop nut libpq-dev socat btrfs-progs i2pd apparmor pass
 apt-get -y install gdisk xxd
 apt-get -y install cmake pkgconf libcurl4-openssl-dev libjansson-dev libmicrohttpd-dev libsodium-dev
+if [ "$IS_X86" != 1 ] && [ "$DEBIAN_VERSION" -ge 13 ]; then
+    apt-get -y install --no-install-recommends g++-12 # Builds Public Pool, see its install script
+fi
 
 # Install Java
 apt-get -y install default-jre
 
 # Install packages dependent on Debian release
-if [ "$DEBIAN_CODENAME" == "bullseye" ]; then
-    apt-get -y install wireguard
-elif [ "$DEBIAN_CODENAME" == "bookworm" ]; then
+if [[ "$DEBIAN_CODENAME" =~ ^(bullseye|bookworm|trixie)$ ]]; then
     apt-get -y install wireguard
 elif [ "$DEBIAN_CODENAME" == "buster" ]; then
     apt-get -y -t buster-backports install wireguard
@@ -924,9 +935,9 @@ touch /home/bitcoin/.mynode/install_btcpayserver
 # SKIPPING PYBLOCK - OPTIONAL APP
 
 
-# Make sure we are using legacy iptables
-update-alternatives --set iptables /usr/sbin/iptables-legacy || true
-update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy || true
+# The firewall service selects it again at every start
+source $TMP_INSTALL_PATH/usr/share/mynode/mynode_functions.sh
+select_iptables_version
 
 
 #########################################################
@@ -1030,6 +1041,11 @@ systemctl disable --now redis-server || true    # LNDHub runs it in a container
 systemctl mask redis-server || true
 systemctl disable dhcpcd || true
 systemctl disable dphys-swapfile || true
+if [ -f /var/swap ]; then # Made when dphys-swapfile is installed, the first start makes one on the data drive
+    swapoff /var/swap || true
+    rm -f /var/swap
+fi
+systemctl disable nftables || true # Clears all firewall rules when it starts, stops or is updated
 
 # QuickSync has been removed - stop seeding / downloading and remove its services
 for QS_SERVICE in quicksync bandwidth torrent_check; do

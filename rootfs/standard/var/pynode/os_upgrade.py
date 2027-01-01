@@ -11,12 +11,12 @@ OS_RELEASE_UPGRADE_ERROR = "os_release_upgrade_error"   # Settings file, set whe
 # Release being upgraded to. mynode_upgrade_os.sh keeps it until the OS packages are upgraded, so it
 # is left behind when an upgrade is interrupted (power loss, a crash), and running it again continues.
 OS_RELEASE_UPGRADE_TARGET = "/home/bitcoin/.mynode/os_release_upgrade_target"
-OS_RELEASE_CODENAME_VERSIONS = {"bullseye": 11, "bookworm": 12}
+OS_RELEASE_CODENAME_VERSIONS = {"bullseye": 11, "bookworm": 12, "trixie": 13}
 
 OS_RELEASE_UPGRADE_DEVICE_TYPES = ["raspi4", "raspi5", "debian"]
 # Debian versions mynode_upgrade_os.sh upgrades from, and the release each goes to
-OS_RELEASE_UPGRADE_NEXT = {10: (11, "bullseye"), 11: (12, "bookworm")}
-LATEST_SUPPORTED_DEBIAN_VERSION = 12
+OS_RELEASE_UPGRADE_NEXT = {10: (11, "bullseye"), 11: (12, "bookworm"), 12: (13, "trixie")}
+LATEST_SUPPORTED_DEBIAN_VERSION = 13
 
 def get_interrupted_os_release_upgrade():
     # Returns (version, codename) of an upgrade that stopped before its OS packages were upgraded, or None

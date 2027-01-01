@@ -36,27 +36,14 @@
    sudo apt-get -y install tmux
    ```
 
-6. Install Log2Ram (Armbian has own solution)
-
-   ```sh
-   cd /tmp
-   wget https://github.com/azlux/log2ram/archive/v1.2.2.tar.gz -O log2ram.tar.gz
-   tar -xvf log2ram.tar.gz
-   mv log2ram-* log2ram
-   cd log2ram
-   chmod +x install.sh
-   sudo ./install.sh
-   cd ~
-   ```
-
-7. Sync
+6. Sync
 
    ```sh
    sync
    sudo shutdown -h now
    ```
 
-8. Make image now (if imaging)
+7. Make image now (if imaging)
 
     Final results:
 

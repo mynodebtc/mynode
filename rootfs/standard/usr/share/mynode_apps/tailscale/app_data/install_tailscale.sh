@@ -286,6 +286,7 @@ main() {
 			   [ "$VERSION" != "buster" ] && \
 			   [ "$VERSION" != "bullseye" ] && \
 			   [ "$VERSION" != "bookworm" ] && \
+			   [ "$VERSION" != "trixie" ] && \
 			   [ "$VERSION" != "sid" ]
 			then
 				OS_UNSUPPORTED=1

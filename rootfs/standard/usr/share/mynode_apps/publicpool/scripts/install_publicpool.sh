@@ -12,6 +12,11 @@ echo "==================== INSTALLING APP ===================="
 # has already been downloaded and extracted. Any additional env variables specified
 # in the JSON file are also present.
 
+# On ARM this builds a ZeroMQ version that Debian 13's own compiler (GCC 14) rejects
+if [ "$IS_X86" != 1 ] && [ "$DEBIAN_VERSION" -ge 13 ]; then
+    export CC=gcc-12 CXX=g++-12
+fi
+
 # Install node app
 npm install
 npm run build

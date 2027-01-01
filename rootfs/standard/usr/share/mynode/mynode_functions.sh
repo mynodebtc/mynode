@@ -49,6 +49,17 @@ function set_lnd_folder_owner {
     return 0
 }
 
+# Selects the version of iptables that MyNode, ufw and Docker use. Debian 13 uses nftables, and so do
+# older releases on a kernel without the legacy tables (Raspberry Pi kernels from 6.18 have none).
+function select_iptables_version {
+    local version=legacy
+    if [ "${DEBIAN_VERSION%%.*}" -ge 13 ] || ! iptables-legacy -w -t filter -S > /dev/null 2>&1; then
+        version=nft
+    fi
+    update-alternatives --set iptables /usr/sbin/iptables-$version || true
+    update-alternatives --set ip6tables /usr/sbin/ip6tables-$version || true
+}
+
 function is_service_enabled {
     systemctl is-enabled "$1" > /dev/null 2>&1
 }

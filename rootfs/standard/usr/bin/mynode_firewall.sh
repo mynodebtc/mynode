@@ -1,5 +1,8 @@
 #!/bin/bash
 
+source /usr/share/mynode/mynode_device_info.sh
+source /usr/share/mynode/mynode_functions.sh
+
 set -e
 set -x
 
@@ -8,9 +11,7 @@ if ! command -v ufw > /dev/null; then
     exit 1
 fi
 
-# Make sure we are using legacy iptables
-update-alternatives --set iptables /usr/sbin/iptables-legacy || true
-update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy || true
+select_iptables_version
 
 # Drop TCP packets with IPv4 options, which normal traffic doesn't use. The raw table also sees
 # traffic to Docker containers, and ufw leaves it alone, so the rule stays through a ufw reload.

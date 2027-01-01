@@ -1,7 +1,7 @@
 # Setup Base Image (Raspberry Pi 5)
 
-**LATEST TESTED IMAGE (Debian 12 - Bookworm)**
-2023-12-11-raspios-bookworm-arm64-lite.img
+**LATEST TESTED IMAGE (Debian 13 - Trixie)**
+2026-12-24-raspios-trixie-arm64-lite.img
 
 This will setup an image that works on both the Raspberry Pi 4 and 5.
 
@@ -38,27 +38,14 @@ This will setup an image that works on both the Raspberry Pi 4 and 5.
    sudo apt-get -y install tmux
    ```
 
-6. Install Log2Ram (Armbian has own solution)
-
-   ```sh
-   cd /tmp
-   wget https://github.com/azlux/log2ram/archive/v1.2.2.tar.gz -O log2ram.tar.gz
-   tar -xvf log2ram.tar.gz
-   mv log2ram-* log2ram
-   cd log2ram
-   chmod +x install.sh
-   sudo ./install.sh
-   cd ~
-   ```
-
-7. Sync
+6. Sync
 
    ```sh
    sync
    sudo shutdown -h now
    ```
 
-8. Make image now (if imaging)
+7. Make image now (if imaging)
 
     Final results:
 

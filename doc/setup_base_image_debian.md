@@ -4,8 +4,8 @@
 
    Install latest Debian Net-install via CD
    
-   **LATEST TESTED IMAGE (12.2)** <br/>
-   Basic: https://cdimage.debian.org/mirror/cdimage/archive/12.2.0/amd64/iso-cd/ <br/>
+   **LATEST TESTED IMAGE (13.8)** <br/>
+   Basic: https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/ <br/>
    Note: No need to use "Additional Firmware" images any more
    
    **MOST RECENT DEBIAN IMAGES (not tested)** <br/>

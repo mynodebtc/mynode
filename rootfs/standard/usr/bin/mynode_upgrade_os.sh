@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Upgrades the OS one Debian release (10 -> 11, 11 -> 12), then runs MyNode's post upgrade script
+# Upgrades the OS one Debian release (10 -> 11, 11 -> 12, 12 -> 13), then runs MyNode's post upgrade script
 # so the device ends where a fresh image of the new release would, and reboots. The data drive is
 # not changed. Run it again after the reboot to go up another release.
 #
@@ -40,8 +40,8 @@ date
 rm -f $ERROR_FILE
 
 # Releases this script can upgrade to, by current Debian version
-declare -A NEXT_CODENAME=( [10]="bullseye" [11]="bookworm" )
-declare -A CODENAME_VERSION=( [buster]=10 [bullseye]=11 [bookworm]=12 )
+declare -A NEXT_CODENAME=( [10]="bullseye" [11]="bookworm" [12]="trixie" )
+declare -A CODENAME_VERSION=( [buster]=10 [bullseye]=11 [bookworm]=12 [trixie]=13 )
 
 # Supported devices: 64-bit Raspberry Pi 4 and 5, and amd64
 if [ "$IS_64_BIT" != "1" ] || [[ ! "$DEVICE_TYPE" =~ ^(raspi4|raspi5|debian)$ ]]; then
@@ -68,8 +68,12 @@ echo "Upgrading from Debian $OLD_CODENAME to $TARGET (running $CURRENT_CODENAME)
 # Pre-checks
 mountpoint -q /mnt/hdd || fail "The data drive is not mounted"
 ROOT_FREE_MB=$(df -m --output=avail / | tail -n 1 | tr -d ' ')
-if [ "$ROOT_FREE_MB" -lt 1500 ]; then
-    fail "Only ${ROOT_FREE_MB} MB free on the OS drive. At least 1500 MB is needed."
+ROOT_NEEDED_MB=1500
+if [ "$TARGET_VERSION" -ge 13 ]; then
+    ROOT_NEEDED_MB=3500 # Debian 13's packages take about 2 GB more
+fi
+if [ "$ROOT_FREE_MB" -lt $ROOT_NEEDED_MB ]; then
+    fail "Only ${ROOT_FREE_MB} MB free on the OS drive. At least $ROOT_NEEDED_MB MB is needed."
 fi
 HDD_FREE_MB=$(df -m --output=avail /mnt/hdd | tail -n 1 | tr -d ' ')
 if [ "$HDD_FREE_MB" -lt 5000 ]; then
@@ -151,21 +155,29 @@ function move_rpi_boot_partition {
 
 # Checks that the next boot uses the new kernel. Prints what is wrong and returns non-zero.
 function check_rpi_boot_files {
-    local ok=0 kver f p
+    local ok=0 kver f p flavor img initramfs dtb
     mountpoint -q $BOOT_FW || { echo "$BOOT_FW is not mounted"; ok=1; }
     grep -qE "^[^#[:space:]]+[[:space:]]+$BOOT_FW[[:space:]]+vfat[[:space:]]" /etc/fstab || \
         { echo "$BOOT_FW is not in /etc/fstab"; ok=1; }
     for p in $RPI_KERNEL_PACKAGES; do
         is_installed $p || { echo "$p is not installed"; ok=1; }
     done
-    kver=$(ls /boot/vmlinuz-*-rpi-v8 2>/dev/null | sort -V | tail -n 1 | sed 's#^/boot/vmlinuz-##')
-    if [ -z "$kver" ] || ! cmp -s /boot/vmlinuz-$kver $BOOT_FW/kernel8.img; then
-        echo "$BOOT_FW/kernel8.img is not the new kernel ($kver)"; ok=1
-    fi
-    if [ -z "$kver" ] || [ ! -d /lib/modules/$kver ]; then
-        echo "The modules for kernel $kver are missing"; ok=1
-    fi
-    for f in initramfs8 bcm2711-rpi-4-b.dtb start4.elf fixup4.dat config.txt cmdline.txt; do
+    # A Pi 5 boots its own kernel (2712) when it is installed, and kernel8.img otherwise
+    for f in "rpi-v8 kernel8.img initramfs8" "rpi-2712 kernel_2712.img initramfs_2712"; do
+        read -r flavor img initramfs <<< "$f"
+        [ $flavor = rpi-v8 ] || is_installed linux-image-$flavor || continue
+        kver=$(ls /boot/vmlinuz-*-$flavor 2>/dev/null | sort -V | tail -n 1 | sed 's#^/boot/vmlinuz-##')
+        if [ -z "$kver" ] || ! cmp -s /boot/vmlinuz-$kver $BOOT_FW/$img; then
+            echo "$BOOT_FW/$img is not the new kernel ($kver)"; ok=1
+        fi
+        if [ -z "$kver" ] || [ ! -d /lib/modules/$kver ]; then
+            echo "The modules for kernel $kver are missing"; ok=1
+        fi
+        [ -s $BOOT_FW/$initramfs ] || { echo "$BOOT_FW/$initramfs is missing"; ok=1; }
+    done
+    dtb=bcm2711-rpi-4-b.dtb
+    [ "$IS_RASPI5" = 1 ] && dtb=bcm2712-rpi-5-b.dtb
+    for f in $dtb start4.elf fixup4.dat config.txt cmdline.txt; do
         [ -s $BOOT_FW/$f ] || { echo "$BOOT_FW/$f is missing"; ok=1; }
     done
     grep -q "^arm_64bit=1" $BOOT_FW/config.txt || { echo "config.txt does not set arm_64bit=1"; ok=1; }
@@ -227,8 +239,32 @@ function remove_old_rpi_kernel {
     done
 }
 
+# /etc/network/interfaces names the network card, and a new release can name the same card differently,
+# which would leave the device without a network. Keeps the current name, by the card's own address.
+LINK_DIR=/etc/systemd/network
+function keep_interface_names {
+    local dev iface mac
+    for dev in /sys/class/net/*; do
+        iface=${dev##*/}
+        [ -e "$dev/device" ] || continue
+        grep -qsE "^[[:space:]]*iface[[:space:]]+$iface[[:space:]]" /etc/network/interfaces /etc/network/interfaces.d/* || continue
+        mac=$(cat "$dev/address")
+        [ -n "$mac" ] || continue
+        mkdir -p $LINK_DIR
+        printf '[Match]\nPermanentMACAddress=%s\n\n[Link]\nName=%s\n' "$mac" "$iface" > "$LINK_DIR/10-mynode-$iface.link"
+    done
+}
+
 if [ $RPI_BOOT_CONVERT = 1 ]; then
     move_rpi_boot_partition
+fi
+# Before the packages, so the new kernel's initramfs gets the names too
+keep_interface_names
+
+# Debian 13 renamed the cloud-init service. The start script with the old name, which the package leaves
+# behind, would then run cloud-init on devices that are not in a cloud, and hold up every start.
+if [ "$TARGET_VERSION" -ge 13 ]; then
+    rm -f /etc/init.d/cloud-init /etc/rc?.d/[SK][0-9][0-9]cloud-init
 fi
 
 COMPONENTS="main contrib non-free"
@@ -312,6 +348,10 @@ fi
 
 if [ $IS_X86 = 1 ]; then
     apt-mark hold 'grub*' || true
+    # Flashed images boot this copy of GRUB, which the packages don't update
+    if [ -f /boot/efi/EFI/BOOT/bootx64.efi ] && [ -f /boot/efi/EFI/debian/grubx64.efi ]; then
+        cp -f /boot/efi/EFI/debian/grubx64.efi /boot/efi/EFI/BOOT/bootx64.efi || fail "Updating the GRUB copy failed"
+    fi
 fi
 apt-get $APT_OPTIONS clean || true
 rm -rf $APT_ARCHIVES
@@ -347,9 +387,14 @@ fi
 
 if [ $RPI_BOOT_CONVERT = 1 ]; then
     remove_old_rpi_kernel
+fi
+if [ "$IS_RASPI" = 1 ] && [ "$TARGET_VERSION" -ge 12 ]; then
     # Don't reboot unless the device will boot the new kernel
     check_rpi_boot_files || fail "The boot partition is not ready for the new kernel, not rebooting"
 fi
+
+# ufw starts before MyNode's firewall service, which selects this at every start
+DEBIAN_VERSION=$TARGET_VERSION select_iptables_version
 
 echo "OS upgraded to Debian $TARGET_VERSION ($TARGET). Rebooting."
 chown -R admin:admin $LOG_DIR

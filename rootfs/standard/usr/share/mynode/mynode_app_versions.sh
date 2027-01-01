@@ -177,6 +177,31 @@ function download_apt_key()
     return $rc
 }
 
+# Add the Tor Project's apt repo. Older versions had it in sources.list, with its key in apt's own
+# keyring, which Debian 13 no longer reads.
+function add_tor_repo()
+{
+    local keyring=/usr/share/keyrings/tor.gpg
+    local url=https://deb.torproject.org/torproject.org
+    local list=/etc/apt/sources.list.d/tor.list
+
+    remove_tor_repo
+    if ! download_apt_key $url/$TOR_KEY_FINGERPRINT.asc $keyring $TOR_KEY_FINGERPRINT && [ ! -f $keyring ]; then
+        echo "WARNING: no key for the Tor Project's repo, using Debian's Tor"
+        return 0
+    fi
+    echo "deb [signed-by=$keyring] $url $DEBIAN_CODENAME main" > $list
+    echo "deb-src [signed-by=$keyring] $url $DEBIAN_CODENAME main" >> $list
+}
+
+function remove_tor_repo()
+{
+    rm -f /etc/apt/sources.list.d/tor.list
+    if [ -f /etc/apt/sources.list ]; then
+        sed -i -E '/^deb(-src)? https:\/\/deb.torproject.org/d' /etc/apt/sources.list
+    fi
+}
+
 # Set up the NodeSource apt repo with NodeSource's setup script, from the copy in
 # /usr/share/mynode/nodesource (or <script_dir>). Versions chosen by the user
 # download the script. Either way, the repo is removed unless its key is

@@ -78,7 +78,9 @@ if ! skip_base_upgrades ; then
     /usr/bin/mynode_migrate_version_files.sh
 
     # PwnKit vulnerability mitigation
-    chmod 0755 /usr/bin/pkexec
+    if [ -f /usr/bin/pkexec ]; then
+        chmod 0755 /usr/bin/pkexec
+    fi
 
     # Stop and disable any old services
     systemctl disable https || true
@@ -96,21 +98,18 @@ if ! skip_base_upgrades ; then
     apt-get -y install apt-transport-https
     # Tor (arm32 support was dropped)
     if [ $IS_64_BIT = 1 ]; then
-        grep -qxF "deb https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" /etc/apt/sources.list  || echo "deb https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" >> /etc/apt/sources.list
-        grep -qxF "deb-src https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" /etc/apt/sources.list  || echo "deb-src https://deb.torproject.org/torproject.org ${DEBIAN_CODENAME} main" >> /etc/apt/sources.list
+        add_tor_repo
     fi
     # Add I2P Repo
     /bin/bash /usr/share/mynode/scripts/add_i2p_repo.sh
 
     # Remove or update old repos
     if [ -f /mnt/hdd/mynode/settings/tor_repo_disabled ]; then
-        sed -i '/^deb https:\/\/deb.torproject.org/d' /etc/apt/sources.list
-        sed -i '/^deb-src https:\/\/deb.torproject.org/d' /etc/apt/sources.list
+        remove_tor_repo
     fi
     if [ "$DEBIAN_CODENAME" = "buster" ]; then
         # Disable tor repo on buster
-        sed -i '/^deb https:\/\/deb.torproject.org/d' /etc/apt/sources.list
-        sed -i '/^deb-src https:\/\/deb.torproject.org/d' /etc/apt/sources.list
+        remove_tor_repo
 
         # Disable i2pd repo on buster
         sed -i 's|^deb|#deb|g' /etc/apt/sources.list.d/i2pd.list
@@ -132,8 +131,7 @@ if ! skip_base_upgrades ; then
     fi
     if [ "$DEBIAN_CODENAME" = "bullseye" ]; then
         # The Tor Project no longer serves bullseye
-        sed -i '/^deb https:\/\/deb.torproject.org/d' /etc/apt/sources.list
-        sed -i '/^deb-src https:\/\/deb.torproject.org/d' /etc/apt/sources.list
+        remove_tor_repo
 
         # Migrate bullseye security updates to archive. The usual servers still list the packages, but
         # no longer have them. Matches the release name, since images use different servers and paths.
@@ -157,9 +155,10 @@ if ! skip_base_upgrades ; then
 
     # Import Keys (app release signing keys are imported from the rootfs above)
     set +e
-    download_apt_key https://deb.torproject.org/torproject.org/$TOR_KEY_FINGERPRINT.asc /usr/share/keyrings/tor.gpg $TOR_KEY_FINGERPRINT && apt-key add /usr/share/keyrings/tor.gpg
-    apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 648ACFD622F3D138   # Debian Backports
-    apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9   # Debian Backports
+    if command -v apt-key > /dev/null; then # Not on Debian 13
+        apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 648ACFD622F3D138   # Debian Backports
+        apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 0E98404D386FA1D9   # Debian Backports
+    fi
     gpg --no-default-keyring --keyring /usr/share/keyrings/nodesource.gpg --keyserver keyserver.ubuntu.com --recv-keys 6F71F525282841EEDAF851B42F59B5F99B1BE0B4 # NodeJS
     set -e
 
@@ -179,8 +178,13 @@ if ! skip_base_upgrades ; then
     # Install any new software
     apt-get -y install apt-transport-https lsb-release gnupg
     apt-get -y install fonts-dejavu
-    apt-get -y install pv sysstat network-manager unzip pkg-config libfreetype6-dev libpng-dev
-    apt-get -y install libatlas-base-dev libffi-dev libssl-dev python3-bottle
+    apt-get -y install pv sysstat network-manager unzip pkg-config libpng-dev
+    apt-get -y install libffi-dev libssl-dev python3-bottle
+    if [ "$DEBIAN_VERSION" -lt "13" ]; then
+        apt-get -y install libatlas-base-dev libfreetype6-dev
+    else
+        apt-get -y install libfreetype-dev
+    fi
     apt-get -y -qq install apt-transport-https ca-certificates
     apt-get -y install libgmp-dev automake libtool libltdl-dev libltdl7
     apt-get -y install libevent-dev ncurses-dev
@@ -189,6 +193,9 @@ if ! skip_base_upgrades ; then
     apt-get -y install hexyl libbz2-dev liblzma-dev netcat-openbsd hdparm iotop nut
     apt-get -y install libpq-dev socat btrfs-progs i2pd apparmor pass gdisk xxd
     apt-get -y install cmake pkgconf libcurl4-openssl-dev libjansson-dev libmicrohttpd-dev libsodium-dev
+    if [ "$IS_X86" != 1 ] && [ "$DEBIAN_VERSION" -ge 13 ]; then
+        apt-get -y install --no-install-recommends g++-12 # Builds Public Pool, see its install script
+    fi
     apt-get -y install --no-install-recommends smartmontools nvme-cli
     # nvme-cli enables NVMe over Fabrics units MyNode doesn't use (they fail on kernels without nvme-fabrics)
     systemctl mask nvmf-autoconnect.service nvmf-connect@.service nvmefc-boot-connections.service > /dev/null 2>&1 || true
@@ -196,17 +203,23 @@ if ! skip_base_upgrades ; then
     # when no drive passes SMART through. The unit is smartmontools.service on Debian 12, smartd.service on 10.
     systemctl disable --now smartmontools.service smartd.service > /dev/null 2>&1 || true
     systemctl reset-failed smartmontools.service smartd.service > /dev/null 2>&1 || true
+    # The upgrade to Debian 13 installs the exim4 mail server (gpg-wks-server needs one). MyNode doesn't use it, and it
+    # fails to start without its log folder, which is deleted above. "local" is the setting nobody has changed.
+    if grep -qs "^dc_eximconfig_configtype='local'" /etc/exim4/update-exim4.conf.conf; then
+        systemctl disable --now exim4.service > /dev/null 2>&1 || true
+        systemctl reset-failed exim4.service > /dev/null 2>&1 || true
+    fi
 
     # Install automatic OS security updates (turned on or off in mynode_unattended_upgrades.sh)
     apt-get -y install unattended-upgrades
+    # Debian 13 prepares a change notes database every hour until it works, which it does not with MyNode's Python
+    systemctl disable --now apt-listchanges.timer > /dev/null 2>&1 || true
 
     # Install Java
     apt-get -y install default-jre
 
     # Install software specific to debian version
-    if [ "$DEBIAN_CODENAME" == "bullseye" ]; then
-        apt-get -y install wireguard
-    elif [ "$DEBIAN_CODENAME" == "bookworm" ]; then
+    if [[ "$DEBIAN_CODENAME" =~ ^(bullseye|bookworm|trixie)$ ]]; then
         apt-get -y install wireguard
     elif [ "$DEBIAN_CODENAME" == "buster" ]; then
         apt-get -y -t buster-backports install wireguard
@@ -1186,6 +1199,7 @@ systemctl disable lnd_unlock > /dev/null 2>&1 || true
 systemctl disable dhcpcd > /dev/null 2>&1 || true
 systemctl disable dphys-swapfile > /dev/null 2>&1 || true
 systemctl disable usb_driver_check > /dev/null 2>&1 || true
+systemctl disable nftables > /dev/null 2>&1 || true # Clears all firewall rules when it starts, stops or is updated
 rm -f /etc/systemd/system/bitcoind.service
 rm -f /etc/systemd/system/btc_rpc_explorer.service
 rm -f /etc/systemd/system/mempoolspace.service
