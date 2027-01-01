@@ -1323,7 +1323,7 @@
                         {% if lnd_tunnelsats_block_reason != "" %}
                         <div class="mn_setting_note">{{ lnd_tunnelsats_block_reason }}</div>
                         {% else %}
-                        <div class="mn_setting_note" id="lnd_tunnelsats_note" {% if not is_lnd_tunnelsats_enabled %}style="display: none;"{% endif %}>TunnelSats manages the Lightning network settings, using its VPN and Tor. Your other Lightning choices come back when you turn it off.</div>
+                        <div class="mn_setting_note" id="lnd_tunnelsats_note" {% if not is_lnd_tunnelsats_enabled %}style="display: none;"{% endif %}>TunnelSats manages the Lightning network settings, using its VPN and Tor. Your other Lightning choices come back when you turn it off here. Disabling the app switches Lightning to Tor only.</div>
                         {% endif %}
                         {% endif %}
                         <div class="mn_setting_note">Saving will trigger a reboot.</div>
