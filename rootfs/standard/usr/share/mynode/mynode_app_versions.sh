@@ -251,7 +251,7 @@ EOF
     fi
 }
 
-BTC_VERSION="32.1"
+BTC_VERSION="32.2"
 if [ "$DEBIAN_VERSION" -lt "12" ]; then
     BTC_VERSION="27.2"
 fi
