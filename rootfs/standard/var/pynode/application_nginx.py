@@ -90,7 +90,10 @@ def get_app_nginx_location(app, is_https, path, port):
         lines.append("        try_files $uri $uri/ /index.html =404;")
         return lines + ["    }"]
 
-    lines.append("        proxy_pass http://127.0.0.1:{};".format(port))
+    # nginx looks at closed_paths and local_paths after it has worked out "..", "//" and "%2F" in the
+    # address. An app with these settings gets that address too, and not the one that was asked for.
+    address = path if settings.get("closed_paths") or settings.get("local_paths") else ""
+    lines.append("        proxy_pass http://127.0.0.1:{}{};".format(port, address))
     lines.append("        proxy_http_version 1.1;")
     lines.append("        proxy_set_header Upgrade $http_upgrade;")
     lines.append("        proxy_set_header Connection $connection_upgrade;")
@@ -133,13 +136,16 @@ def get_app_nginx_server(app, is_https):
         if not settings.get("frames", False):
             lines.append("    add_header Content-Security-Policy \"frame-ancestors 'self'\" always;")
 
+    if settings.get("closed_paths") or settings.get("local_paths"):
+        # No backslash in the address: some apps take it for a slash
+        lines += ["", "    location ~ \\x5c {", "        return 403;", "    }"]
     for path in settings.get("closed_paths", []):
         match = "= /" if path == "/" else "~* ^{}(/|$)".format(re.escape(path.rstrip("/")))
         lines += ["", "    location {} {{".format(match), "        return 403;", "    }"]
     if not is_https:
         for path in settings.get("local_paths", []):
             lines += ["", "    location = {} {{".format(path), "        allow 127.0.0.1;", "        deny all;",
-                      "        proxy_pass http://127.0.0.1:{};".format(to_port(app["internal_port"])),
+                      "        proxy_pass http://127.0.0.1:{}{};".format(to_port(app["internal_port"]), path),
                       "        proxy_set_header Cookie $mynode_proxy_cookie;", "    }"]
     paths = settings.get("paths", {})
     for path in sorted(paths):

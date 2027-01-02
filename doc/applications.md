@@ -172,7 +172,7 @@ With `"nginx": {}`, `http_port` and `https_port` both require the MyNode login a
 | `login` | `false` | Opens the app without the MyNode login (see Apps without the MyNode login). |
 | `paths` | `{"/api/": 3334}` | Sends the paths that start with this to another port. That is one of the app's own ports, from `extra_ports` or `internal_port`, or one in the `extra_ports` of an app listed in `installed_app_dependencies`. |
 | `local_paths` | `["/NOTIFY"]` | Paths that programs on the device, such as Bitcoin's `blocknotify`, can open on `http_port` without the login. Other apps cannot (see Ports). Tor connects from the device too, so list only paths that are harmless for anyone with the app's onion address. |
-| `closed_paths` | `["/info"]` | Paths that nobody can open through nginx, with everything below them, in upper or lower case. `"/"` closes only the start page. |
+| `closed_paths` | `["/info"]` | Paths that nobody can open through nginx, with everything below them, in upper or lower case. `"/"` closes only the start page. The app then gets every address as nginx reads it: with `..` and `//` worked out, and `%2F` as `/`. Addresses with a backslash are refused. |
 | `links` | `false` | Links elsewhere, bookmarks and the way back from the login open the app at its start page only. Set it for an app that changes something on a `GET`, as LndBoss does with its payment pages. |
 | `frames` | `true` | Pages elsewhere can show the app in a frame. Only for an app without the MyNode login that shows the same to everyone, such as Mempool. |
 
