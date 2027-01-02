@@ -421,8 +421,8 @@ rm -rf $MYNODE_DIR/.mynode_bitcoin_synced
 
 
 # Sync product key (SD preferred)
-for f in /home/bitcoin/.mynode/.product_key*; do cp -f "$f" /mnt/hdd/mynode/settings/ || true; done
-for f in /mnt/hdd/mynode/settings/.product_key*; do cp -f "$f" /home/bitcoin/.mynode/ || true; done
+for f in /home/bitcoin/.mynode/.product_key*; do cp -f --remove-destination "$f" /mnt/hdd/mynode/settings/ || true; done
+for f in /mnt/hdd/mynode/settings/.product_key*; do cp -f --remove-destination "$f" /home/bitcoin/.mynode/ || true; done
 set_private_settings_owner /home/bitcoin/.mynode
 set_private_settings_owner /mnt/hdd/mynode/settings
 # Upgrade logs written by older versions hold the product key

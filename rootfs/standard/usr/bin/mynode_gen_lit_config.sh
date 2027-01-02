@@ -52,10 +52,12 @@ LIT_RPC_PASSWORD_FILE=${APP_CREDENTIALS_DIR:-/var/lib/mynode/app_credentials}/li
 sed -i 's/^faraday.bitcoin.user=.*/faraday.bitcoin.user=lit/' $NEW_LIT_CONF
 case $- in *x*) LIT_CONFIG_XTRACE=1 ;; *) LIT_CONFIG_XTRACE=0 ;; esac
 set +x
-if [ -s $LIT_RPC_PASSWORD_FILE ]; then
-    printf 's/^faraday.bitcoin.password=.*/faraday.bitcoin.password=%s/\n' "$(head -n 1 $LIT_RPC_PASSWORD_FILE)" | \
+LIT_RPC_PASSWORD=$(head -n 1 $LIT_RPC_PASSWORD_FILE 2>/dev/null) || true
+if [[ "$LIT_RPC_PASSWORD" =~ ^[A-Za-z0-9]+$ ]]; then
+    printf 's/^faraday.bitcoin.password=.*/faraday.bitcoin.password=%s/\n' "$LIT_RPC_PASSWORD" | \
         sed -i -f - $NEW_LIT_CONF
 fi
+unset LIT_RPC_PASSWORD
 if [ "$LIT_CONFIG_XTRACE" = "1" ]; then
     set -x
 fi

@@ -54,7 +54,7 @@ has_cert() {
 # replaces a temporary certificate made before the drive was mounted.
 if [ $DRIVE_MOUNTED = 1 ] && has_cert $HDD_DIR; then
     if ! cmp -s $HDD_DIR/$domain.pem $OUTPUT_DIR/$domain.pem; then
-        cp -f $HDD_DIR/$domain.crt $HDD_DIR/$domain.key $HDD_DIR/$domain.pem $OUTPUT_DIR/
+        cp -f --remove-destination $HDD_DIR/$domain.crt $HDD_DIR/$domain.key $HDD_DIR/$domain.pem $OUTPUT_DIR/
     fi
 fi
 
@@ -62,15 +62,15 @@ fi
 # files get at the end of this script.
 set_file_modes() {
     if has_cert $1; then
-        chmod 600 $1/$domain.key $1/$domain.pem
-        chmod 644 $1/$domain.crt
+        find $1/$domain.key $1/$domain.pem -type f -exec chmod 600 {} +
+        find $1/$domain.crt -type f -exec chmod 644 {} +
     fi
 }
 
 if has_cert $OUTPUT_DIR; then
     # Verify files are stored on HDD
     if [ $DRIVE_MOUNTED = 1 ] && ! has_cert $HDD_DIR; then
-        cp -f $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
+        cp -f --remove-destination $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
     fi
     set_file_modes $OUTPUT_DIR
     if [ $DRIVE_MOUNTED = 1 ]; then

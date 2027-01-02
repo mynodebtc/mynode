@@ -264,7 +264,7 @@ if [ $DRIVE_MOUNTED = 1 ]; then
     # Use the copy on the drive when the OS drive has none, or has one that no longer passes, such
     # as the temporary certificate made before the drive was mounted
     if ! leaf_is_current && has_leaf_files $HDD_DIR; then
-        cp -f $HDD_DIR/$domain.crt $HDD_DIR/$domain.key $HDD_DIR/$domain.pem $OUTPUT_DIR/
+        cp -f --remove-destination $HDD_DIR/$domain.crt $HDD_DIR/$domain.key $HDD_DIR/$domain.pem $OUTPUT_DIR/
     fi
 else
     # Without the drive there is no CA, so the only job is letting nginx start. Keep any certificate
@@ -279,7 +279,7 @@ fi
 if leaf_is_current; then
     # Verify files are stored on HDD
     if [ $DRIVE_MOUNTED = 1 ] && ! has_leaf_files $HDD_DIR; then
-        cp -f $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
+        cp -f --remove-destination $OUTPUT_DIR/$domain.crt $OUTPUT_DIR/$domain.key $OUTPUT_DIR/$domain.pem $HDD_DIR/
     fi
     remove_old_names
     echo "Certificate is current."

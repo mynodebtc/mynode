@@ -21,8 +21,25 @@ set_top_folder_owner() {
     fi
 }
 
+# Links that were not made by root become files, with what the bitcoin user can read. That user had
+# the settings folders up to v0.3.57.
+replace_links() {
+    local link
+    local copy
+    find "$1" -type l ! -user root -print0 | while IFS= read -r -d '' link; do
+        copy=$(mktemp)
+        if [ -f "$link" ] && runuser -u bitcoin -- cat "$link" > "$copy"; then
+            install -m 644 -o root -g root "$copy" "$link"
+        else
+            rm -f "$link"
+        fi
+        rm -f "$copy"
+    done
+}
+
 set_settings_folder_owner() {
     if [ -d "$1" ]; then
+        replace_links "$1"
         chown -Rh root:root "$1"
         find "$1" ! -type l -perm /022 -exec chmod go-w {} +
         set_private_settings_owner "$1"

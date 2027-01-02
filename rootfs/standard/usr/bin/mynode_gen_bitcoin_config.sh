@@ -166,7 +166,7 @@ else
     # Append "post" config
     if [ -f /mnt/hdd/mynode/settings/bitcoin_extra_config.conf ]; then
         # Migrate old file to new name
-        cp -f /mnt/hdd/mynode/settings/bitcoin_extra_config.conf /mnt/hdd/mynode/settings/bitcoin_post_config.conf
+        cp -f --remove-destination /mnt/hdd/mynode/settings/bitcoin_extra_config.conf /mnt/hdd/mynode/settings/bitcoin_post_config.conf
         rm -f /mnt/hdd/mynode/settings/bitcoin_extra_config.conf
         sleep 1s
         sync
