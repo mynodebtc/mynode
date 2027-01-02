@@ -85,7 +85,11 @@ SETTINGS = {name: kind for kind, names in SETTING_KINDS.items() for name in name
 OVERRIDE_SETTINGS = {"maximum_debian_version": "a number", "archs": "a list of text"}
 OVERRIDE_SETTINGS.update({name: SETTINGS[name] for name in ["latest_version", "download_source_url", "download_source_sha256",
                                                             "download_binary_url", "install_env_vars"]})
-LINK_REGEX = re.compile(r"(#.*|/([^/\\].*)?|https?://.*)?")
+# A link leads to a website, an app's page or the Bitcoin or Lightning page. A website has a public name: no
+# address, and no name for devices on the local network (see LOCAL_HOST_SUFFIXES in device_info.py).
+LINK_REGEX = re.compile(r"(#.*|/app/[a-z0-9_-]+/info|/bitcoin|/lnd|"
+                        r"https?://([a-z0-9_-]+\.)+(?!(local|lan|home|arpa|localdomain|localhost|internal|onion)([:/?#]|$))"
+                        r"[a-z][a-z0-9-]*(:[0-9]+)?([/?#].*)?)?", re.IGNORECASE | re.ASCII)
 # plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
 LINUX_USER_GROUPS = ["plugdev", "debian-tor"]
 
@@ -128,6 +132,12 @@ def is_setting_kind(value, kind):
         return isinstance(value, dict) or value is False
     return True     # Ports have their own check
 
+# For the page of an app that cannot be used: it shows the app's links, but none that an app may not have
+def remove_refused_links(app):
+    for name in ["author", "website", "app_tile_button_href", "app_page_additional_buttons"]:
+        if name in app and get_app_setting_kind_errors({name: app[name]}):
+            del app[name]
+
 # Returns the settings that hold another kind of value than they should, or an empty list
 def get_app_setting_kind_errors(app):
     errors = []
@@ -139,10 +149,10 @@ def get_app_setting_kind_errors(app):
 
     for name in ["author", "website"]:
         if not is_setting_kind((app.get(name) or {}).get("link", ""), "a link"):
-            errors.append("The link of {} must start with https:// or http://".format(name))
+            errors.append("The link of {} must lead to a website, with https:// or http://".format(name))
     for button in app.get("app_page_additional_buttons") or []:
         if not is_setting_kind(button.get("title"), "text") or not is_setting_kind(button.get("href"), "a link"):
-            errors.append("app_page_additional_buttons needs a title and an href for each button")
+            errors.append("app_page_additional_buttons needs a title and an href for each button, which leads to a website, /app/<name>/info, /bitcoin or /lnd")
     for section in app.get("app_page_content") or []:
         if not is_setting_kind(section.get("heading"), "text") or not is_setting_kind(section.get("content"), "a list of text"):
             errors.append("app_page_content needs a heading and a content list for each part")

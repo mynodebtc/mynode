@@ -10,7 +10,7 @@ from enable_disable_functions import *
 from firewall_info import *
 from application_access import get_application_access
 from application_nginx import get_app_nginx_config, get_app_nginx_errors, get_app_tcp_config
-from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_taken_app_name, load_app_definition
+from application_package import LINUX_USER_GROUPS, get_all_app_package_errors, get_app_script_variables, get_app_service, get_shipped_app_names, is_taken_app_name, load_app_definition, remove_refused_links
 from application_sandbox import SANDBOX_FILE, SANDBOX_LND_USER, get_app_sandbox_errors, get_app_sandbox_paths_config, get_app_sandbox_settings, get_custom_config_paths_outside, has_own_account
 import copy
 import glob
@@ -448,6 +448,7 @@ def initialize_applications():
         try:
             app = load_app_definition(dynamic_app_dir + "/" + app_name)
             app["package_errors"] = package_errors.get(app_name, [])
+            remove_refused_links(app)
             app["is_dynamic"] = True
             apps.append(initialize_application_defaults(app))
 

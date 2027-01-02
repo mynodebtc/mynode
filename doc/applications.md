@@ -508,8 +508,8 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | -------------------------- | ---------------------- | ------------------------------------------------------------------------- |
 | <sub>name                               | <sub>Sample App | <sub>This is the display name of the application. Shown on the Marketplace and Manage Apps pages. |
 | <sub>short_name                         | <sub>sampleapp | <sub>This is the "name id" of the app. It identifies the app, its files and its folders. It must match the app folder name. |
-| <sub>author                             | <sub>Dictionary | <sub>This defines the "Author" item on the app's Marketplace page. It must contain a "name" and an optional "link" field. |
-| <sub>website                            | <sub>Dictionary | <sub>This defines the "Website" item on the app's Marketplace page. It must contain a "name" and an optional "link" field. |
+| <sub>author                             | <sub>Dictionary | <sub>This defines the "Author" item on the app's Marketplace page. It must contain a "name" and an optional "link" field with the address of a website. |
+| <sub>website                            | <sub>Dictionary | <sub>This defines the "Website" item on the app's Marketplace page. It must contain a "name" and an optional "link" field with the address of a website. |
 | <sub>category                           | <sub>lightning_app | <sub>This defines the section the app appears within the Marketplace. Options are bitcoin_app, lightning_app, communication, networking, device_management, and uncategorized. |
 | <sub>short_description                  | <sub>Sample Data | <sub>This defines the short description of the app on an app tile before it is enabled. Ideally, it should be less than 20 characters. |
 | <sub>description                        | <sub>Sample Data | <sub>This is the long description of an application that is displayed on the app's Marketplace page. It can be a single string or a list of strings to be displayed as paragraphs. |
@@ -561,14 +561,14 @@ After changing which settings MyNode reads, run `app_sdk/create.py check_doc` to
 | <sub>app_tile_name                      | <sub>"Sample Application" | <sub>This defines the display name of the application on the app tile on the home page. Some apps require a shorter name to fit on the app tile. |
 | <sub>app_tile_running_status_text       | <sub>"Running" | <sub>This defines the status text of an application when it has been enabled and is running properly according to systemd. |
 | <sub>app_tile_button_text               | <sub>"Info" | <sub>This defines the text of the link displayed in the application tile on the home page. |
-| <sub>app_tile_button_href               | <sub>"/app/sampleapp/info" | <sub>This defines the destination of the link displayed on the application tile on the home page. |
+| <sub>app_tile_button_href               | <sub>"/app/sampleapp/info" | <sub>This defines the destination of the link displayed on the application tile on the home page. It can be a website, "/app/sampleapp/info", "/bitcoin" or "/lnd". |
 | <sub>app_tile_button_open_app_directly | <sub>false | <sub>Makes the app tile button open the app itself instead of app_tile_button_href. Requires a port to be set. |
 | <sub>always_open_with_https           | <sub>false | <sub>Makes the Open buttons use https_port even when the web UI is opened over HTTP, for an app whose login only works over HTTPS. |
 | <sub>app_tile_button_always_shown | <sub>false | <sub>Shows the app tile button on the home page even while the app is disabled, instead of an Enable button. For apps whose own page has an on/off control. |
 | <sub>app_page_show_open_button          | <sub>true | <sub>This toggles whether or not the Open button is displayed on the application page. It should be true for web-based applications. |
 | <sub>app_page_content                   | <sub>Sample Data | <sub>This defines the application page content if using the generic application page (ex. /app/[app]/info). It is a list of dictionaries with two items - heading and content. Content can be a list of string to be displayed as paragraphs. |
 | <sub>app_page_secret                    | <sub>None | <sub>A value the app page shows after the owner enters the MyNode password, such as a code to pair a phone: `{"title": "Connection String", "file": "connection_string.txt"}`. The file is in the app's data folder (/mnt/hdd/mynode/[app]), where the app writes it. |
-| <sub>app_page_additional_buttons       | <sub>[] | <sub>Extra buttons on the app page. A list of dictionaries with a title and an href. |
+| <sub>app_page_additional_buttons       | <sub>[] | <sub>Extra buttons on the app page. A list of dictionaries with a title and an href, which can be a website, "/app/sampleapp/info", "/bitcoin" or "/lnd". |
 | <sub>login_optional_since               | <sub>"" | <sub>The first version of the app that the MyNode login can be turned off for in Settings, for example "v1.2.0" (see Turning off the MyNode login). Leave it out for an app that needs the MyNode login. |
 | <sub>login_username                     | <sub>"" | <sub>The username shown on the app page next to the app password, for apps whose pre script sets a password with save_app_default_password (see mynode_functions.sh). |
 | <sub>can_uninstall                      | <sub>true | <sub>Indicates if the application can be uninstalled. |
