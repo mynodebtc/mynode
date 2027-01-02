@@ -36,7 +36,7 @@ function local_port_rules()
 {
     echo "*filter"
     echo ":MYNODE_LOCAL - [0:0]"
-    local_port_rules 18010:18014 root www-data
+    local_port_rules 18010:18014 www-data
     if id joinmarket > /dev/null 2>&1; then
         local_port_rules 27183:27283 joinmarket
         local_port_rules 28183 root joinmarket admin
