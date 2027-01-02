@@ -36,7 +36,7 @@ fi
 # once the node exists. When there is no node and no settings, put MyNode's settings back, so
 # Specter makes the node again the way it does on its first start.
 if ! ls /mnt/hdd/mynode/specter/nodes/*.json > /dev/null 2>&1; then
-    /usr/bin/mynode-python - <<'EOF'
+    /usr/bin/mynode-python -I - <<'EOF'
 import json, os
 
 CONFIG_FILE = "/mnt/hdd/mynode/specter/config.json"
@@ -58,7 +58,7 @@ export SPECTER_HASH_ITERATIONS=${SPECTER_HASH_ITERATIONS:-10000}
 # password login back on with the existing admin password, which the app page shows or the
 # user knows. A missing or default admin password gets a new one below instead.
 if has_app_password specter; then
-    /usr/bin/mynode-python - <<'EOF'
+    /usr/bin/mynode-python -I - <<'EOF'
 import binascii, hashlib, json, os, sys
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"
@@ -94,7 +94,7 @@ fi
 if ! has_app_password specter; then
     SPECTER_PASSWORD=$(generate_app_password) || exit 1
     export SPECTER_PASSWORD
-    /usr/bin/mynode-python - <<'EOF'
+    /usr/bin/mynode-python -I - <<'EOF'
 import binascii, hashlib, json, os, sys
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"
@@ -173,7 +173,7 @@ elif ! is_app_password_user_set specter; then
     # with fewer iterations. Do that here first, so the saved hash stays the same as Specter's.
     SPECTER_PASSWORD=$(head -n 1 /mnt/hdd/mynode/specter/.app_password)
     export SPECTER_PASSWORD
-    /usr/bin/mynode-python - <<'EOF'
+    /usr/bin/mynode-python -I - <<'EOF'
 import binascii, hashlib, json, os, sys
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"

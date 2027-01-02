@@ -31,7 +31,7 @@ export APP_PASSWORD_USER_SET
 # The iteration count in the hashes LNDg's Django makes
 LNDG_HASH_ITERATIONS=$(grep -m 1 -ohP '^    iterations = \K[0-9_]+' /opt/mynode/lndg/.venv/lib/python3*/site-packages/django/contrib/auth/hashers.py || true)
 export LNDG_HASH_ITERATIONS
-PASSWORD_OWNER=$(/usr/bin/mynode-python - <<'EOF'
+PASSWORD_OWNER=$(/usr/bin/mynode-python -I - <<'EOF'
 import base64, hashlib, hmac, os, secrets, sqlite3
 DIR = "/mnt/hdd/mynode/lndg/"
 # Django hash of the last password MyNode set

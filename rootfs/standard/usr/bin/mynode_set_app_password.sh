@@ -34,7 +34,7 @@ case "$APP" in
         stop_app_until_exit
         # Run as RTL's own user
         export RTL_PASSWORD="$PASSWORD"
-        runuser -u rtl -- /usr/bin/mynode-python - <<'EOF'
+        runuser -u rtl -- /usr/bin/mynode-python -I - <<'EOF'
 import hashlib, os, re
 path = "/mnt/hdd/mynode/rtl/RTL-Config.json"
 digest = hashlib.sha256(os.environ["RTL_PASSWORD"].encode("utf-8")).hexdigest()
@@ -53,7 +53,7 @@ EOF
         stop_app_until_exit
         # Run as Thunderhub's own user
         export THUNDERHUB_PASSWORD="$PASSWORD"
-        runuser -u thunderhub -- /usr/bin/mynode-python - <<'EOF'
+        runuser -u thunderhub -- /usr/bin/mynode-python -I - <<'EOF'
 import bcrypt, os, re
 path = "/mnt/hdd/mynode/thunderhub/thub_config.yaml"
 password_hash = bcrypt.hashpw(os.environ["THUNDERHUB_PASSWORD"].encode("utf-8"), bcrypt.gensalt()).decode("ascii")
@@ -74,7 +74,7 @@ EOF
         # Run as LNDg's own user, but not with LNDg's own programs. The hash is in the format of
         # Django's PBKDF2PasswordHasher, which LNDg uses (and pre_lndg.sh checks).
         export LNDG_PASSWORD="$PASSWORD"
-        runuser -u lndg -- /usr/bin/mynode-python - <<'EOF'
+        runuser -u lndg -- /usr/bin/mynode-python -I - <<'EOF'
 import base64, hashlib, os, secrets, sqlite3
 ITERATIONS = 1000000
 salt = secrets.token_hex(16)
@@ -94,7 +94,7 @@ EOF
         # Run as LndBoss's own user. LndBoss reads auth.json at each login, so no restart is needed,
         # and the new file takes the old one's place in one step.
         export LNDBOSS_PASSWORD="$PASSWORD"
-        runuser -u lndboss -- /usr/bin/mynode-python - <<'EOF'
+        runuser -u lndboss -- /usr/bin/mynode-python -I - <<'EOF'
 import bcrypt, json, os
 path = "/mnt/hdd/mynode/lndboss/auth.json"
 try:
@@ -116,7 +116,7 @@ EOF
         stop_app_until_exit
         # Run as Specter's own user
         export SPECTER_PASSWORD="$PASSWORD"
-        runuser -u specter -- /usr/bin/mynode-python - <<'EOF'
+        runuser -u specter -- /usr/bin/mynode-python -I - <<'EOF'
 import binascii, hashlib, json, os
 
 SPECTER_DIR = "/mnt/hdd/mynode/specter"
