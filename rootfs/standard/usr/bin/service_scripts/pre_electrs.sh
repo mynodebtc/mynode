@@ -103,7 +103,7 @@ function index_rocksdb_major() {
     fi
 }
 
-ELECTRS_INSTALLED_VERSION=$($ELECTRS_DST --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1) || true
+ELECTRS_INSTALLED_VERSION=$(/usr/bin/mynode_run_as_user.sh $ELECTRS_USER $ELECTRS_DST --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1) || true
 if [ -n "$ELECTRS_INSTALLED_VERSION" ]; then
     INDEX_FORMAT=$(echo "$ELECTRS_INSTALLED_VERSION" | cut -d. -f1,2)
     INDEX_FORMAT_ON_DISK=""

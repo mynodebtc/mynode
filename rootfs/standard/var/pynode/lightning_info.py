@@ -51,7 +51,7 @@ LND_REST_PORT = "10080"
 # Functions
 def run_lncli_command_args(args):
     try:
-        cmd = ["lncli", "--lnddir=/mnt/hdd/mynode/lnd"]
+        cmd = ["/usr/bin/mynode_run_as_user.sh", LND_USER, "lncli", "--lnddir=/mnt/hdd/mynode/lnd"]
         if is_testnet_enabled():
             cmd.append("--network=testnet")
         cmd += args
@@ -872,19 +872,19 @@ def get_lnd_status_color():
 def get_lnd_version():
     global lnd_version
     if lnd_version == None:
-        lnd_version = to_string(subprocess.check_output("lnd --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
+        lnd_version = to_string(subprocess.check_output("/usr/bin/mynode_run_as_user.sh lnd lnd --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
     return "v{}".format(lnd_version)
 
 def get_loop_version():
     global loop_version
     if loop_version == None:
-        loop_version = to_string(subprocess.check_output("loopd --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
+        loop_version = to_string(subprocess.check_output("/usr/bin/mynode_run_as_user.sh lnd loopd --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
     return "v{}".format(loop_version)
 
 def get_pool_version():
     global pool_version
     if pool_version == None:
-        pool_version = to_string(subprocess.check_output("poold --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
+        pool_version = to_string(subprocess.check_output("/usr/bin/mynode_run_as_user.sh lnd poold --version | egrep -o '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1", shell=True))
     return "v{}".format(pool_version)
 
 def get_lit_version():

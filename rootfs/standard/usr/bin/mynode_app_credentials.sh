@@ -354,7 +354,7 @@ lncli_cmd() {
     if [ -f $IS_TESTNET_ENABLED_FILE ]; then
         network=testnet
     fi
-    lncli --network=$network --lnddir /mnt/hdd/mynode/lnd "$@"
+    /usr/bin/mynode_run_as_user.sh lnd lncli --network=$network --lnddir /mnt/hdd/mynode/lnd "$@"
 }
 
 # Bakes the app's macaroon. The old root key is deleted first, which revokes every macaroon
@@ -370,7 +370,9 @@ bake_lnd_macaroon() {
         echo "Failed to revoke the old $app macaroon" >&2
         return 1
     fi
-    lncli_cmd bakemacaroon --root_key_id "$id" --save_to "$tmp" "${LND_PERMISSIONS[@]}" > /dev/null
+    # Without --save_to it is printed in hex
+    lncli_cmd bakemacaroon --root_key_id "$id" "${LND_PERMISSIONS[@]}" | \
+        python3 -I -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' > "$tmp"
     if [ ! -s "$tmp" ]; then
         rm -f "$tmp"
         echo "Failed to create $app macaroon" >&2

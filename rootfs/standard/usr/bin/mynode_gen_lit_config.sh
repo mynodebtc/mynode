@@ -39,7 +39,7 @@ if [ -f /mnt/hdd/mynode/settings/.testnet_enabled ]; then
     TAPD_BACKUP_FILE=/home/bitcoin/lnd_backup/taproot_assets_testnet.backup
 fi
 if ! grep -q '^[[:space:]]*taproot-assets.backup.filepath[[:space:]]*=' $NEW_LIT_CONF && \
-   litd --help 2>&1 | grep 'taproot-assets.backup.filepath' > /dev/null; then
+   /usr/bin/mynode_run_as_user.sh lnd litd --help 2>&1 | grep 'taproot-assets.backup.filepath' > /dev/null; then
     sed -i "1i taproot-assets.backup.filepath=$TAPD_BACKUP_FILE" $NEW_LIT_CONF
 fi
 

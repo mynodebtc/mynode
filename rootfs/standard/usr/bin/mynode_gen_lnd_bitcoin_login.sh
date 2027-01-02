@@ -83,7 +83,7 @@ if grep -qiE '^[[:space:]]*bitcoind\.(rpcuser|rpcpass|rpccookie|zmqpubrawblock|z
 fi
 
 # LND reads a password from the environment since v0.18.0
-LND_VERSION_NOW=$(/usr/local/bin/lnd --version 2> /dev/null | sed -n 's/^lnd version \([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p' | head -n 1)
+LND_VERSION_NOW=$(/usr/bin/mynode_run_as_user.sh lnd /usr/local/bin/lnd --version 2> /dev/null | sed -n 's/^lnd version \([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p' | head -n 1)
 LND_MAJOR=${LND_VERSION_NOW% *}
 LND_MINOR=${LND_VERSION_NOW#* }
 if [[ ! "$LND_MAJOR" =~ ^[0-9]+$ ]] || [[ ! "$LND_MINOR" =~ ^[0-9]+$ ]]; then

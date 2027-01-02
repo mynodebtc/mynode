@@ -10,6 +10,7 @@ set pw [read $f]
 close $f
 
 set seed $env(LND_SEED)
+unset env(LND_SEED)
 set backup_args ""
 if { [file exists "/run/mynode/lnd_channel_backup"] == 1} {      
     set backup_args "--multi_file=/run/mynode/lnd_channel_backup"
@@ -23,7 +24,7 @@ if { [file exists "/mnt/hdd/mynode/settings/.testnet_enabled"] == 1} {
     set network "--network=testnet"
 }
 
-spawn lncli $network --tlscertpath $tls_cert --macaroonpath $macaroon create $backup_args
+spawn /usr/bin/mynode_run_as_user.sh lnd lncli $network --tlscertpath $tls_cert --macaroonpath $macaroon create $backup_args
 expect {
         "recover funds from a static channel backup? (Enter y/n):" {
                 send -- "y\n"

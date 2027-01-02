@@ -8,6 +8,20 @@ rm -rf /run/mynode/mynode_lndconnect
 mkdir -m 700 /run/mynode/mynode_lndconnect || exit 1
 cd /run/mynode/mynode_lndconnect/ || exit 1
 
+# lndconnect runs as the lnd user. It saves its image in the folder it runs in, so it has one of its own.
+run_lndconnect() {
+    /usr/bin/mynode_run_as_user.sh lnd lndconnect --lnddir=/mnt/hdd/mynode/lnd $net "$@"
+}
+generate_qr_code() {
+    local file="$1" folder=/run/mynode/mynode_lndconnect_image
+    shift
+    rm -rf $folder
+    install -d -o lnd -g lnd -m 700 $folder
+    (cd $folder && run_lndconnect -o "$@")
+    /usr/bin/mynode_run_as_user.sh lnd cat $folder/lndconnect-qr.png > "$file"
+    rm -rf $folder
+}
+
 echo "Starting lndconnect script..."
 
 echo "Waiting on lnd wallet file..."
@@ -46,27 +60,22 @@ while true; do
     fi
 
     # Generate QR Codes
-    lndconnect --lnddir=/mnt/hdd/mynode/lnd -o $net --host=$LOCAL_IP_ADDR
-    cp -f lndconnect-qr.png lndconnect_local_grpc.png
-    lndconnect --lnddir=/mnt/hdd/mynode/lnd -o $net --host=$LOCAL_IP_ADDR -p 10080
-    cp -f lndconnect-qr.png lndconnect_local_rest.png
+    generate_qr_code lndconnect_local_grpc.png --host=$LOCAL_IP_ADDR
+    generate_qr_code lndconnect_local_rest.png --host=$LOCAL_IP_ADDR -p 10080
     if [ "$LND_TOR_ADDR" != "" ]; then
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -o $net --host=$LND_TOR_ADDR
-        cp -f lndconnect-qr.png lndconnect_tor_grpc.png
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -o $net --host=$LND_TOR_ADDR -p 10080
-        cp -f lndconnect-qr.png lndconnect_tor_rest.png
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -o $net --host=$LND_TOR_ADDR --nocert
-        cp -f lndconnect-qr.png zap_tor.png
+        generate_qr_code lndconnect_tor_grpc.png --host=$LND_TOR_ADDR
+        generate_qr_code lndconnect_tor_rest.png --host=$LND_TOR_ADDR -p 10080
+        generate_qr_code zap_tor.png --host=$LND_TOR_ADDR --nocert
     fi
 
 
     # Generate Text Files
-    lndconnect --lnddir=/mnt/hdd/mynode/lnd -j $net --host=$LOCAL_IP_ADDR | grep lndconnect > lndconnect_local_grpc.txt
-    lndconnect --lnddir=/mnt/hdd/mynode/lnd -j $net --host=$LOCAL_IP_ADDR -p 10080 | grep lndconnect > lndconnect_local_rest.txt
+    run_lndconnect -j --host=$LOCAL_IP_ADDR | grep lndconnect > lndconnect_local_grpc.txt
+    run_lndconnect -j --host=$LOCAL_IP_ADDR -p 10080 | grep lndconnect > lndconnect_local_rest.txt
     if [ "$LND_TOR_ADDR" != "" ]; then
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -j $net --host=$LND_TOR_ADDR | grep lndconnect > lndconnect_tor_grpc.txt
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -j $net --host=$LND_TOR_ADDR -p 10080 | grep lndconnect > lndconnect_tor_rest.txt
-        lndconnect --lnddir=/mnt/hdd/mynode/lnd -j $net --host=$LND_TOR_ADDR --nocert | grep lndconnect > zap_tor.txt
+        run_lndconnect -j --host=$LND_TOR_ADDR | grep lndconnect > lndconnect_tor_grpc.txt
+        run_lndconnect -j --host=$LND_TOR_ADDR -p 10080 | grep lndconnect > lndconnect_tor_rest.txt
+        run_lndconnect -j --host=$LND_TOR_ADDR --nocert | grep lndconnect > zap_tor.txt
     fi
 
     echo "Done! Waiting until LND changes, then regen lndconnect codes! (or 24 hours)"

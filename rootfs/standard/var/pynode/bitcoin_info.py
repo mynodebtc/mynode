@@ -68,7 +68,7 @@ def get_bitcoin_version():
     global bitcoin_version
     if bitcoin_version == None:
         try:
-            bitcoin_version = to_string(subprocess.check_output("bitcoind --version | egrep -o 'v[0-9]+\\.[0-9]+\\.[a-z0-9]+'", shell=True))
+            bitcoin_version = to_string(subprocess.check_output("/usr/bin/mynode_run_as_user.sh bitcoin bitcoind --version | egrep -o 'v[0-9]+\\.[0-9]+\\.[a-z0-9]+'", shell=True))
         except Exception as e:
             bitcoin_version = "unknown"
     return bitcoin_version

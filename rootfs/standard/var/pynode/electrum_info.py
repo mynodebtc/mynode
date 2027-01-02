@@ -92,7 +92,7 @@ def get_electrs_version():
     if electrs_version == None:
         # The binary is installed by pre_electrs.sh, so it is missing until electrs is enabled
         try:
-            electrs_version = to_string(subprocess.check_output("electrs --version", shell=True))
+            electrs_version = to_string(subprocess.check_output("/usr/bin/mynode_run_as_user.sh electrs electrs --version", shell=True))
         except:
             return "Unknown"
     return "{}".format(electrs_version)

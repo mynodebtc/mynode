@@ -13,7 +13,7 @@ if { [file exists "/mnt/hdd/mynode/settings/.testnet_enabled"] == 1} {
 set f [open "/mnt/hdd/mynode/settings/.lndpw"]
 set pw [read $f]
 
-spawn lncli $network --tlscertpath $tls_cert --macaroonpath $macaroon unlock
+spawn /usr/bin/mynode_run_as_user.sh lnd lncli $network --tlscertpath $tls_cert --macaroonpath $macaroon unlock
 expect {
         "wallet password:" {
                 send -- "$pw\n"

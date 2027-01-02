@@ -15,4 +15,4 @@ fi
 LND_PASS=$(cat /mnt/hdd/mynode/settings/.lndpw)
 LND_TLS_CERT="/home/bitcoin/.lnd/tls.cert"
 LND_MACAROON="/home/bitcoin/.lnd/data/chain/$NETWORK/admin.macaroon"
-echo $LND_PASS | lncli --network=$NETWORK --tlscertpath $LND_TLS_CERT --macaroonpath $LND_MACAROON unlock --stdin
+echo $LND_PASS | /usr/bin/mynode_run_as_user.sh lnd lncli --network=$NETWORK --tlscertpath $LND_TLS_CERT --macaroonpath $LND_MACAROON unlock --stdin
