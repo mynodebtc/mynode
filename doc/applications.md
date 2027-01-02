@@ -384,7 +384,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`device_runtime` | <sub>false | <sub>Instead of `pull` or `build`: runs the files the install script put in the install folder, with the device's own programs and libraries (see The device's own runtime below). Needs `command`. |
 | <sub>`container_port` | <sub>none | <sub>The port the app listens on inside the container. It is published on `127.0.0.1:<internal_port>` (see Ports). |
 | <sub>`tcp_ports` | <sub>{} | <sub>Ports from `extra_ports` that are not web pages, as port: port in the container, such as `{"3333": 3333}`. nginx passes them on to the container (see Ports), so the firewall settings apply to them. Never publish a port on all interfaces: Docker opens it past the firewall. |
-| <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. |
+| <sub>`data_path` | <sub>none | <sub>Where the app's data folder, `/mnt/hdd/mynode/<app>`, appears in the container. Not in `/dev`. |
 | <sub>`data_folder` | <sub>none | <sub>A folder inside the app's data folder, such as `mysql/data`, to give the container as `data_path` instead of the whole folder. It must exist, so the pre-start script makes it. |
 | <sub>`credentials_path` | <sub>none | <sub>Where the app's credentials folder appears in the container, read-only (see Bitcoin and Lightning Access). The files keep their names, for example `<credentials_path>/lnd.macaroon`. |
 | <sub>`platform_files` | <sub>{} | <sub>Files of MyNode itself the container gets read-only, as name: path in the container. Today: `bitcoin_cli` and `lnd_tls_cert`. |
@@ -394,7 +394,7 @@ The `+` runs those two lines as root. The container itself runs as the app's `li
 | <sub>`env` | <sub>{} | <sub>Environment variables for the container. `{NGINX_ADDRESS}` in a value becomes the address that nginx's requests come from in the container, for an app that has to be told which proxy to trust. |
 | <sub>`env_file` | <sub>none | <sub>A file in the app's data folder with more variables, one `NAME=value` per line, that the pre-start script writes. For passwords: values in `env` can be seen by every user of the device while the container runs. |
 | <sub>`command` | <sub>[] | <sub>Arguments for the image's entry point. |
-| <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system, owned by the app's user. |
+| <sub>`tmpfs` | <sub>["/tmp"] | <sub>Paths in the container that are a temporary file system, owned by the app's user. Not in `/dev`. |
 | <sub>`memory` | <sub>1g | <sub>The container's memory limit, such as `512m`. Docker leaves it out, with a warning, on a device whose kernel has the memory cgroup turned off, which is the Raspberry Pi default. |
 | <sub>`pids_limit` | <sub>512 | <sub>The most processes and threads the container may have. |
 | <sub>`stop_timeout` | <sub>10 | <sub>Seconds the container gets to finish when it is stopped, up to 300. The service's `TimeoutSec` must be longer. |
@@ -429,7 +429,7 @@ The command starts in the install folder. The app differs in three ways from one
 
 Its service has `SuccessExitStatus=143`, the code most programs end with when they are stopped, so that a stopped app is not listed as failed. Leave `requires_docker_image_installation` out: the install script does not change, and there is no image to get.
 
-**USB hardware wallets.** With `"linux_user_groups": ["plugdev"]`, the container of an app gets the USB devices and USB serial ports (`/dev/bus/usb`, `/dev/ttyACM*`, `/dev/ttyUSB*`) that the rules in `/etc/udev/rules.d` give to this group, and no others. A wallet that is plugged in later shows up in the container too, and libraries that wait for that, such as libusb, notice it. This is for an app with one container. Specter and CKBunker are examples.
+**USB hardware wallets.** With `"linux_user_groups": ["plugdev"]`, the container of an app gets the USB devices and USB serial ports (`/dev/bus/usb`, `/dev/ttyACM*`, `/dev/ttyUSB*`) that the rules in `/etc/udev/rules.d` give to this group, and no others. A wallet that is plugged in later shows up in the container too, and libraries that wait for that, such as libusb, notice it. This is for an app with one container, whose image has no volume in `/dev`. Specter and CKBunker are examples.
 
 **Several containers.** An app that needs more than one lists them in `containers`, each with a `name` and the settings above, and has nothing else in `docker`:
 

@@ -100,6 +100,8 @@ UDEV_CONTROL = "/run/udev/control"
 NETLINK_KOBJECT_UEVENT = 15
 UDEV_MESSAGE_GROUP = 2
 CLONE_NEWNET = 0x40000000
+# What Docker itself mounts in a container's /dev
+DEV_MOUNTS = {"/dev": "tmpfs", "/dev/mqueue": "mqueue", "/dev/pts": "devpts", "/dev/shm": "tmpfs"}
 
 # "tor_proxy": the container finds Tor's proxy where it is on the device. This program of systemd passes
 # the connections on.
@@ -150,7 +152,7 @@ def is_port(value):
     return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 65536
 
 def is_container_path(value):
-    if not isinstance(value, str) or not CONTAINER_PATH_REGEX.match(value):
+    if not isinstance(value, str) or not CONTAINER_PATH_REGEX.fullmatch(value):
         return False
     return not any(part in [".", ".."] for part in value.split("/"))
 
@@ -304,6 +306,8 @@ def check_container(app, settings):
         errors.append("docker tmpfs must be a list of paths in the container, such as /tmp")
     else:
         mounts += settings["tmpfs"]
+    for path in sorted(set(p for p in mounts if (p + "/").startswith("/dev/"))):
+        errors.append("docker cannot use the container path {}: /dev is for devices".format(path))
     for path in sorted(set(p for p in mounts if mounts.count(p) > 1)):
         errors.append("docker uses the container path {} more than once".format(path))
 
@@ -714,6 +718,16 @@ def find_usb_nodes():
 def get_container_folder(name):
     return "/proc/{}".format(docker_output(["container", "inspect", "--format", "{{.State.Pid}}", name]))
 
+# The wallets are put in the container's /dev as root, so the app can have nothing of its own there.
+# check_container() sees to that for the app's settings, but an image can have volumes too.
+def check_container_dev(name):
+    with open(get_container_folder(name) + "/mountinfo") as f:
+        for line in f:
+            mount, source = line.split(" - ")
+            path = mount.split()[4]
+            if (path + "/").startswith("/dev/") and DEV_MOUNTS.get(path) != source.split()[0]:
+                fail("{} has a volume at {}, which an app with USB devices cannot have".format(name, path))
+
 # What make() returns when it runs in the container's network. A socket it makes stays in that network.
 def run_in_network(name, make):
     libc = ctypes.CDLL(None, use_errno=True)
@@ -753,8 +767,9 @@ class UsbWallets:
         self.messages.setblocking(False)
         self.nodes = find_usb_nodes()
 
-    # Called when the container runs. Nothing in it can change its /dev.
+    # Called when the container runs. Nothing in it can change its /dev after this check.
     def connect(self, name):
+        check_container_dev(name)
         self.dev = os.open(get_container_folder(name) + "/root/dev", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         self.container = run_in_network(name, lambda: socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_KOBJECT_UEVENT))
         self.update_nodes()
