@@ -58,7 +58,7 @@ RESERVED_PORTS = set([
 # The settings an app can have, by the kind of value they hold. Any other name in the JSON file is left
 # out: MyNode fills in the rest itself, and services, access_account and access_from are for built-in apps.
 SETTING_KINDS = {
-    "text": """access_note access_type app_tile_button_text app_tile_default_status_text app_tile_name
+    "text on one line": """access_note access_type app_tile_button_text app_tile_default_status_text app_tile_name
         app_tile_running_status_text app_type category deprecated_reason download_source_sha256
         download_source_url download_type homepage_section journalctl_log_name latest_version linux_user log_file
         login_optional_since login_username name previous_install_folder short_description short_name tor_service_name""",
@@ -92,6 +92,8 @@ LINK_REGEX = re.compile(r"(#.*|/app/[a-z0-9_-]+/info|/bitcoin|/lnd|"
                         r"[a-z][a-z0-9-]*(:[0-9]+)?([/?#].*)?)?", re.IGNORECASE | re.ASCII)
 # plugdev: USB hardware wallets (see /etc/udev/rules.d). debian-tor: Tor's control port.
 LINUX_USER_GROUPS = ["plugdev", "debian-tor"]
+# Control characters and the other characters that can end a line
+CONTROL_CHARACTER_REGEX = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 # Reads the JSON file of the app in this folder. Everything that belongs to an app is named after
 # its short_name, so that has to be the name of the folder.
@@ -108,8 +110,8 @@ def is_list_of(value, kind):
     return isinstance(value, list) and all(isinstance(v, kind) for v in value)
 
 def is_setting_kind(value, kind):
-    if kind == "text":
-        return isinstance(value, str)
+    if kind == "text on one line":
+        return isinstance(value, str) and CONTROL_CHARACTER_REGEX.search(value) == None
     if kind == "a link":
         return isinstance(value, str) and LINK_REGEX.fullmatch(value) != None
     if kind == "true or false":
@@ -151,10 +153,10 @@ def get_app_setting_kind_errors(app):
         if not is_setting_kind((app.get(name) or {}).get("link", ""), "a link"):
             errors.append("The link of {} must lead to a website, with https:// or http://".format(name))
     for button in app.get("app_page_additional_buttons") or []:
-        if not is_setting_kind(button.get("title"), "text") or not is_setting_kind(button.get("href"), "a link"):
+        if not is_setting_kind(button.get("title"), "text on one line") or not is_setting_kind(button.get("href"), "a link"):
             errors.append("app_page_additional_buttons needs a title and an href for each button, which leads to a website, /app/<name>/info, /bitcoin or /lnd")
     for section in app.get("app_page_content") or []:
-        if not is_setting_kind(section.get("heading"), "text") or not is_setting_kind(section.get("content"), "a list of text"):
+        if not is_setting_kind(section.get("heading"), "text on one line") or not is_setting_kind(section.get("content"), "a list of text"):
             errors.append("app_page_content needs a heading and a content list for each part")
     for override in app.get("version_overrides") or []:
         for name, value in override.items():
@@ -212,8 +214,9 @@ def get_app_script_variables(app):
             raise ValueError("install_env_vars has a name that cannot be used: {}".format(name))
     return ["{}={}".format(name, value) for name, value in variables.items()]
 
+# A port has one spelling, without a zero in front
 def is_app_port(value):
-    return re.fullmatch(r"[0-9]{1,5}", str(value)) != None and 0 < int(value) < 65536 and not isinstance(value, bool)
+    return re.fullmatch(r"[1-9][0-9]{0,4}", str(value)) != None and int(value) < 65536 and not isinstance(value, bool)
 
 # The ports the app uses: the ones it can be opened at, then the ones only the device itself reaches
 def get_app_ports(app):

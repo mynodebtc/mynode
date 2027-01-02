@@ -308,6 +308,8 @@ def get_firewall_services(apps):
         by_id[s["id"]] = service
 
     for app in apps:
+        if app.get("package_errors"):
+            continue
         app_ports = [app.get("http_port"), app.get("https_port")] + list(app.get("extra_ports") or [])
         ports = []
         for p in app_ports:
