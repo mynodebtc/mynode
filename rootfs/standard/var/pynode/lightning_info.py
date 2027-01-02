@@ -984,8 +984,9 @@ def disable_watchtower_server():
     delete_settings_file("watchtower_enabled")
 
 
+# The Premium+ watchtower needs the client too. mynode_gen_lnd_config.sh checks both files.
 def is_watchtower_client_enabled():
-    return settings_file_exists("watchtower_client_enabled")
+    return settings_file_exists("watchtower_client_enabled") or settings_file_exists("watchtower")
 
 def enable_watchtower_client():
     create_settings_file("watchtower_client_enabled")

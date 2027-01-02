@@ -45,7 +45,7 @@ else
     fi
 
     # Append Watchtower Client Section
-    if [ -f /mnt/hdd/mynode/settings/watchtower_client_enabled ]; then
+    if [ -f /mnt/hdd/mynode/settings/watchtower_client_enabled ] || [ -f /mnt/hdd/mynode/settings/watchtower ]; then
         cat /usr/share/mynode/lnd_watchtower_client.conf >> $NEW_LND_CONF
     fi
 

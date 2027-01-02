@@ -637,6 +637,7 @@ def page_lnd_watchtower():
         "watchtower_server_enabled": is_watchtower_server_enabled(),
         "watchtower_server_uri": watchtower_server_info["watchtower_server_uri"],
         "watchtower_client_enabled": is_watchtower_client_enabled(),
+        "premium_plus_watchtower_enabled": get_premium_plus_settings()["watchtower"],
         "watchtower_client_towers": watchtower_client_towers,
         "watchtower_client_stats": watchtower_client_stats,
         "watchtower_client_policy": watchtower_client_policy,

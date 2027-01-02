@@ -71,40 +71,49 @@ def get_premium_plus_lightning_info():
 ##############################################################
 ## Successful connection handlers for various features
 ##############################################################
+# Towers that MyNode no longer runs
+RETIRED_WATCHTOWER_PUBKEYS = ["02c4d34258f6d190b9de2b2369230a2664582bfcc3501ce282244ce471bc58438c"]
+
+def remove_watchtower(pubkey):
+    log_message("Removing Premium+ Tower {}".format(pubkey))
+    # LND won't remove a tower with unsent backups, but it can be deactivated
+    return run_lncli_command_args(["wtclient", "remove", pubkey]) != None or \
+           run_lncli_command_args(["wtclient", "deactivate", pubkey]) != None
+
+# Returns False if it should be tried again. LND may be starting, or connecting to the tower.
+def update_watchtower(premium_plus_watchtower_uri):
+    premium_plus_watchtower_pubkey = premium_plus_watchtower_uri.split("@")[0]
+    enabled = get_premium_plus_settings()["watchtower"]
+    output = run_lncli_command_args(["wtclient", "towers"])
+    if output == None:
+        return False
+
+    success = True
+    found_watchtower = False
+    for t in json.loads(output)["towers"]:
+        # LND has a client per channel type, and a failed remove can leave the tower in some of them
+        active = [s["active_session_candidate"] for s in t["session_info"]]
+        if enabled and t["pubkey"] == premium_plus_watchtower_pubkey:
+            uris = ["{}@{}".format(t["pubkey"], addr) for addr in t["addresses"]]
+            if premium_plus_watchtower_uri in uris and all(active):
+                found_watchtower = True
+                log_message("Found Premium+ Tower")
+        elif t["pubkey"] in [premium_plus_watchtower_pubkey] + RETIRED_WATCHTOWER_PUBKEYS and any(active):
+            success = remove_watchtower(t["pubkey"]) and success
+
+    if enabled and not found_watchtower:
+        log_message("Adding Premium+ Tower {}".format(premium_plus_watchtower_uri))
+        success = run_lncli_command_args(["wtclient", "add", premium_plus_watchtower_uri]) != None and success
+    return success
+
 def connect_success_handler_watchtower(connect_response_data):
     log_message("Running connect_success_handler_watchtower...")
-    try:
-        settings = get_premium_plus_settings()
-        if "watchtower_uri" in connect_response_data:
-            premium_plus_watchtower_uri = connect_response_data["watchtower_uri"]
-            parts = premium_plus_watchtower_uri.split("@")
-            premium_plus_watchtower_pubkey = parts[0]
-            output = run_lncli_command_args(["wtclient", "towers"])
-            info = json.loads(output)
-            towers = info["towers"]
-            
-            if settings["watchtower"]:
-                # Looking for P+ watchtower to add if missing
-                found_watchtower = False
-                for t in towers:
-                    for addr in t["addresses"]:
-                        #log_message("EXISTING TOWER: {}@{} active={}".format(t["pubkey"], addr, t["active_session_candidate"]))
-                        t_uri = "{}@{}".format(t["pubkey"], addr)
-                        if premium_plus_watchtower_uri == t_uri and t["active_session_candidate"] == True:
-                            found_watchtower = True
-                            log_message("Found Premium+ Tower")
-                if not found_watchtower:
-                    log_message("Adding Premium+ Tower {}".format(premium_plus_watchtower_uri))
-                    run_lncli_command_args(["wtclient", "add", premium_plus_watchtower_uri])
-            else:
-                # Look for P+ watchtower to remove it
-                for t in towers:
-                    if premium_plus_watchtower_pubkey == t["pubkey"] and t["active_session_candidate"] == True:
-                        log_message("Removing Premium+ Tower {}".format(premium_plus_watchtower_pubkey))
-                        run_lncli_command_args(["wtclient", "remove", premium_plus_watchtower_pubkey])
-
-    except Exception as e:
-        log_message("connect_success_handler_watchtower exception: {}".format(str(e)))
+    if "watchtower_uri" not in connect_response_data:
+        return
+    for i in range(10):
+        if update_watchtower(connect_response_data["watchtower_uri"]) or not is_watchtower_client_enabled():
+            return
+        time.sleep(30)
 
 ##############################################################
 ## Handle successful connection

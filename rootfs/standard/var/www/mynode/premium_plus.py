@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, session, abort, Markup, request, r
 from pprint import pprint, pformat
 from device_info import *
 from application_info import *
+from lightning_info import is_watchtower_client_enabled, restart_lnd
 from user_management import check_logged_in
 from enable_disable_functions import restart_service
 import json
@@ -91,6 +92,9 @@ def premium_plus_toggle_setting_page():
         flash("Missing Parameter", category="error")
         return redirect("/premium-plus")
 
+    # LND has to restart to start its watchtower client
+    needs_lnd_restart = name == "watchtower" and enabled == "1" and not is_watchtower_client_enabled()
+
     # Save value
     premium_plus_setting_names = get_premium_plus_setting_names()
     if   (name in premium_plus_setting_names):
@@ -104,6 +108,9 @@ def premium_plus_toggle_setting_page():
     
     restart_service("premium_plus_connect")
     restart_service("lnd_backup")
+    # Last, as starting lnd_backup waits for LND
+    if needs_lnd_restart:
+        restart_lnd()
 
     time.sleep(5)
     flash("Setting Updated!", category="message")
