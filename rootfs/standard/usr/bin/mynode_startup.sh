@@ -602,7 +602,9 @@ chown root:root /etc/udev/rules.d/* || true
 udevadm trigger
 udevadm control --reload-rules
 groupadd plugdev || true
-sudo usermod -aG plugdev bitcoin
+# USB wallets are for admin and the apps that use them, which have their own accounts
+usermod -aG plugdev admin || true
+gpasswd -d bitcoin plugdev || true
 
 # Debian 10's NUT (2.7.4) starts its services without a UPS set up (MODE=none), and they fail. Keep
 # them off until a UPS is set up in /etc/nut/nut.conf. Debian 12's NUT skips them by itself.
