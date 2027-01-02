@@ -149,10 +149,10 @@ remove_unused_root_venvs || true
 remove_old_app_pythons || true
 
 # Customize logo for resellers
-if [ -f /opt/mynode/custom/logo_custom.png ]; then
+if [ -f /opt/mynode/custom/logo_custom.png ] && [ ! -L /opt/mynode/custom/logo_custom.png ]; then
     cp -f /opt/mynode/custom/logo_custom.png /var/www/mynode/static/images/logo_custom.png 
 fi
-if [ -f /opt/mynode/custom/logo_dark_custom.png ]; then
+if [ -f /opt/mynode/custom/logo_dark_custom.png ] && [ ! -L /opt/mynode/custom/logo_dark_custom.png ]; then
     cp -f /opt/mynode/custom/logo_dark_custom.png /var/www/mynode/static/images/logo_dark_custom.png
 fi
 
@@ -635,7 +635,7 @@ BTCRPCPW=$(cat /mnt/hdd/mynode/settings/.btcrpcpw)
 # Services installed before no longer read the password from this file, but may still load it
 install -m 600 -o root -g root /dev/null /mnt/hdd/mynode/settings/.btcrpc_environment
 # Upgrade logs written by older versions can hold the RPC password
-if [ -n "$BTCRPCPW" ] && [ -d /home/admin/upgrade_logs ]; then
+if [[ "$BTCRPCPW" =~ ^[A-Za-z0-9_.-]+$ ]] && [ -d /home/admin/upgrade_logs ]; then
     # The password is passed on stdin, never in a command line
     grep -lFf <(printf '%s\n' "$BTCRPCPW") /home/admin/upgrade_logs/* 2>/dev/null | while read -r f; do
         printf 's/%s/<hidden>/g\n' "$BTCRPCPW" | sed -i -f - "$f"
@@ -689,8 +689,10 @@ fi
 # The owners in /mnt/hdd/mynode/electrs are set by pre_electrs.sh
 
 
-# Setup swap on new HDD
-if [ ! -f /mnt/hdd/mynode/settings/swap_size ]; then
+# Setup swap on new HDD, or if the saved size is not a whole number of GB
+SWAP=$(cat /mnt/hdd/mynode/settings/swap_size 2> /dev/null) || true
+if [[ ! "$SWAP" =~ ^(0|[1-9][0-9]{0,2})$ ]]; then
+    rm -f /mnt/hdd/mynode/settings/swap_size
     # Set defaults. Devices with 8 GB of RAM or more get no swap: the swap file is on the data
     # drive, and swapping there slows the Bitcoin sync down badly.
     if [ "$TOTAL_RAM_GB" -ge 8 ]; then
@@ -702,7 +704,6 @@ if [ ! -f /mnt/hdd/mynode/settings/swap_size ]; then
     fi
 else
     # Update swap config file in case upgrade overwrote file
-    SWAP=$(cat /mnt/hdd/mynode/settings/swap_size)
     SWAP_MB=$(($SWAP * 1024))
     sed -i "s|CONF_SWAPSIZE=.*|CONF_SWAPSIZE=$SWAP_MB|" /etc/dphys-swapfile
 fi
