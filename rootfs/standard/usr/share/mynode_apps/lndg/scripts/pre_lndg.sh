@@ -28,8 +28,11 @@ fi
 # "mynode" (the last one MyNode set), "unknown" (never tracked, e.g. the random one LNDg sets
 # on a fresh install) or "user" (set from the MyNode settings page)
 export APP_PASSWORD_USER_SET
+# The iteration count in the hashes LNDg's Django makes
+LNDG_HASH_ITERATIONS=$(grep -m 1 -ohP '^    iterations = \K[0-9_]+' /opt/mynode/lndg/.venv/lib/python3*/site-packages/django/contrib/auth/hashers.py || true)
+export LNDG_HASH_ITERATIONS
 PASSWORD_OWNER=$(/usr/bin/mynode-python - <<'EOF'
-import base64, hashlib, hmac, os, sqlite3
+import base64, hashlib, hmac, os, secrets, sqlite3
 DIR = "/mnt/hdd/mynode/lndg/"
 # Django hash of the last password MyNode set
 SET_HASH_FILE = DIR + ".app_password_hash"
@@ -64,14 +67,24 @@ if verifies("bolt"):
 
 set_value = read(SET_HASH_FILE)
 saved = read(DIR + ".app_password")
-# A password saved before the hash file existed was set by MyNode if it still matches the database
-if set_value is None and saved and saved != os.environ["APP_PASSWORD_USER_SET"] and verifies(saved):
-    # Always a new file
-    if os.path.lexists(SET_HASH_FILE):
-        os.remove(SET_HASH_FILE)
-    with open(SET_HASH_FILE, "x") as f:
-        f.write(value)
-    set_value = value
+# The password MyNode saved is still LNDg's if it works, whatever its hash: Django makes a new hash at
+# a sign-in when the one it has was made with another iteration count. Do that here first, so the
+# saved hash stays the same as LNDg's.
+if saved and saved != os.environ["APP_PASSWORD_USER_SET"] and verifies(saved):
+    iterations = int(os.environ["LNDG_HASH_ITERATIONS"] or 0)
+    if iterations and int(value.split("$")[1]) != iterations:
+        salt = secrets.token_hex(16)
+        digest = hashlib.pbkdf2_hmac("sha256", saved.encode("utf-8"), salt.encode("ascii"), iterations)
+        value = "pbkdf2_sha256${}${}${}".format(iterations, salt, base64.b64encode(digest).decode("ascii"))
+        with db:
+            db.execute("UPDATE auth_user SET password = ? WHERE username = 'admin'", (value,))
+    if set_value != value:
+        # Always a new file
+        if os.path.lexists(SET_HASH_FILE):
+            os.remove(SET_HASH_FILE)
+        with open(SET_HASH_FILE, "x") as f:
+            f.write(value)
+        set_value = value
 if set_value is None:
     # Untracked, unless it was set from the settings page before MyNode tracked one
     print("user" if saved == os.environ["APP_PASSWORD_USER_SET"] else "unknown")
